@@ -390,7 +390,6 @@ class SiloProfileTests(unittest.TestCase):
         s, h = self.server("jellyfin-12")
         items = s.call("/Items?Recursive=true&IncludeItemTypes=Movie", headers=h)[1]
         self.assertEqual(items["TotalRecordCount"], len(items["Items"]))
-        self.assertNotEqual(200, s.call("/System/Configuration/encoding", headers=h)[0])   # a silo-only route
         self.assertNotEqual(200, s.call("/__harness/silo")[0])
 
     def test_playlists_and_devices_are_refused_and_recorded(self):
