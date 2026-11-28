@@ -699,9 +699,12 @@ class LibraryRepository @Inject constructor(
         // Nixie (TV-S1): a list someone waits for comes in small pages, counted in [progress]; one nobody waits for
         // (the background index) in big pages, two at once, so the server is asked less often and the pages the grid
         // asks for meanwhile stay quick. Only the first page asks the server to count.
-        val pageSize = if (waitedFor) NixieLibraryPaging.WAITED_PAGE else NixieLibraryPaging.BACKGROUND_PAGE
-        val first = fetch(session, query, start = 0, limit = pageSize, light = light)
+        val asked = if (waitedFor) NixieLibraryPaging.WAITED_PAGE else NixieLibraryPaging.BACKGROUND_PAGE
+        val first = fetch(session, query, start = 0, limit = asked, light = light)
         val total = first.totalRecordCount.coerceAtMost(MAX_WHOLE)
+        // Nixie (TV 1.0.2, Silo): a server may cap a page below what was asked (Silo: 1,000 rows). The first page then
+        // says the real size, and the rest goes by that, so no rows between two pages are skipped.
+        val pageSize = NixieLibraryPaging.pageStride(asked, first.items.size, total)
         val counted = waitedFor && total > pageSize // Nixie (TV-S1): pageSize
         val loaded = AtomicInteger(first.items.size)
         if (counted) _progress.value = LoadProgress(query, loaded.get(), total)

@@ -19,6 +19,15 @@ class NixieLibraryPagingTest {
     private val movies = LibraryQuery(LibraryKind.Movies)
 
     @Test
+    fun `a first page cut short by the server sets the step of the others`() {
+        assertEquals(1000, NixieLibraryPaging.pageStride(asked = 2000, firstSize = 1000, total = 5000))
+        assertEquals(2000, NixieLibraryPaging.pageStride(asked = 2000, firstSize = 2000, total = 5000))
+        // The whole list fits in the first page, or nothing came: the step stays what was asked.
+        assertEquals(2000, NixieLibraryPaging.pageStride(asked = 2000, firstSize = 700, total = 700))
+        assertEquals(2000, NixieLibraryPaging.pageStride(asked = 2000, firstSize = 0, total = 5000))
+    }
+
+    @Test
     fun `movies and shows by title page on the server by sort name, either way`() {
         assertEquals(
             ServerSort(

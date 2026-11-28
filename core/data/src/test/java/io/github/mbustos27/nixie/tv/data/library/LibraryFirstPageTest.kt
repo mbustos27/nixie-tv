@@ -84,6 +84,10 @@ class LibraryFirstPageTest {
     private val open = AtomicInteger()
     private val mostOpen = AtomicInteger()
 
+    /** The most rows a page returns (Silo: 1,000); the count still says the whole list. */
+    @Volatile
+    private var pageCap = Int.MAX_VALUE
+
     private val repository: LibraryRepository by lazy { newRepository() }
 
     /** A repository as the app makes one when it starts: nothing in memory, the indexes saved before on the device. */
@@ -244,6 +248,29 @@ class LibraryFirstPageTest {
     }
 
     @Test
+    fun `a server that caps a page at 1000 rows loses no titles of a 10000 title index`() = runBlocking {
+        pageCap = SILO_PAGE_CAP
+        repository.firstPage(movies, limit = 70)
+        requests.clear()
+        repository.availableLetters(movies, background = true)
+        val starts = requests.map { it["startIndex"] as Int }.sorted()
+        assertEquals((0 until FILMS step SILO_PAGE_CAP).toList(), starts)
+        assertTrue(requests.all { (it["limit"] as Int) <= SILO_PAGE_CAP })
+        assertTrue(repository.indexReady(movies))
+    }
+
+    @Test
+    fun `a page the server cuts short sets the step, so no rows between two pages are skipped`() = runBlocking {
+        pageCap = 400 // below the 1,000 asked: the first page comes back with 400 of 10,000
+        repository.firstPage(movies, limit = 70)
+        requests.clear()
+        repository.availableLetters(movies, background = true)
+        val starts = requests.map { it["startIndex"] as Int }.sorted()
+        assertEquals((0 until FILMS step 400).toList(), starts)
+        assertTrue(requests.all { it["limit"] == 400 || it["startIndex"] == 0 })
+    }
+
+    @Test
     fun `a jump in the same list waits for the index in small pages, counted on screen`() = runBlocking {
         repository.firstPage(movies, limit = 70)
         requests.clear()
@@ -377,7 +404,7 @@ class LibraryFirstPageTest {
                     below == null || film.name.lowercase() < below
                 }
                 val start = queryParameters["startIndex"] as? Int ?: 0
-                val limit = queryParameters["limit"] as? Int ?: pool.size
+                val limit = (queryParameters["limit"] as? Int ?: pool.size).coerceAtMost(pageCap)
                 val page = pool.drop(start).take(limit)
                 val items = page.joinToString(",") {
                     val year = it.year?.let { y -> ""","ProductionYear":$y""" }.orEmpty()
@@ -408,6 +435,7 @@ class LibraryFirstPageTest {
     private companion object {
         const val FILMS = 10_000
         const val REQUEST_MS = 15L
+        const val SILO_PAGE_CAP = 1000
         val USER: UUID = UUID.nameUUIDFromBytes("anna".toByteArray())
     }
 }

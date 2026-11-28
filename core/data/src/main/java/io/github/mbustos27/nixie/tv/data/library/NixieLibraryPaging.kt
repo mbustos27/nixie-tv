@@ -63,7 +63,15 @@ object NixieLibraryPaging {
     const val WAITED_PARALLEL = 4
 
     /** Titles per request of an index nobody waits for (the background index): big, so the server is asked less often. */
-    const val BACKGROUND_PAGE = 2000
+    const val BACKGROUND_PAGE = 1000
+
+    /**
+     * The step between pages of a whole-list fetch: [asked] rows per page, unless the first page came back shorter
+     * ([firstSize]) while the list ([total]) goes on, which means the server caps a page (Silo: 1,000 rows). The rows
+     * that came are then the real page size; asking for more would skip the rows between two pages.
+     */
+    fun pageStride(asked: Int, firstSize: Int, total: Int): Int =
+        if (firstSize in 1 until asked && firstSize < total) firstSize else asked
 
     /** Requests at once while an index comes in the background: the pages the grid asks for meanwhile stay quick. */
     const val BACKGROUND_PARALLEL = 2
