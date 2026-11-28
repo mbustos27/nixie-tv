@@ -327,6 +327,175 @@ class RefusingServerTests(unittest.TestCase):
             s.close()
 
 
+class SiloProfileTests(unittest.TestCase):
+    """Nixie TV 1.0.2: the silo profile (silofake.py), from the contract and not yet a live Silo, and the other profiles
+    staying as they were."""
+
+    @staticmethod
+    def raw(s, path, method="GET", body=None, headers=None):
+        """(status, headers, parsed body or None), with the headers of an error answer too."""
+        req = urllib.request.Request(s.srv.url + path, method=method, headers=headers or {},
+                                     data=None if body is None else json.dumps(body).encode())
+        if body is not None:
+            req.add_header("Content-Type", "application/json")
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r:
+                data = r.read()
+                return r.status, r.headers, json.loads(data) if data else None
+        except urllib.error.HTTPError as e:
+            data = e.read()
+            e.close()
+            try:
+                parsed = json.loads(data) if data else None
+            except ValueError:
+                parsed = None
+            return e.code, e.headers, parsed
+
+    def server(self, name="silo", **silo):
+        s = ProfileServer(name, silo=silo)
+        self.addCleanup(s.close)
+        h = {"Authorization": mb_header("dev-silo", s.password_login("dev-silo"))}
+        return s, h
+
+    def movie(self, s):
+        return s.call("/__harness/fixture")[1]["movie"]["id"]
+
+    def test_identity_of_both_silo_profiles(self):
+        for name, version in (("silo", "12.1.0"), ("silo-10.12", "10.12.0")):
+            with self.subTest(name):
+                s, h = self.server(name)
+                self.assertEqual(version, s.call("/System/Info/Public")[1]["Version"])
+                self.assertEqual("Jellyfin Server", s.call("/System/Info/Public")[1]["ProductName"])
+                _, _, ping = self.raw(s, "/System/Ping")
+                self.assertEqual("Jellyfin Server", ping)
+                self.assertEqual({"EnableFallbackFont": False, "EnableSubtitleExtraction": True},
+                                 s.call("/System/Configuration/encoding", headers=h)[1])
+                self.assertEqual(401, s.call("/System/Configuration/encoding")[0])
+
+    def test_a_page_never_exceeds_the_cap_and_no_limit_gets_the_default(self):
+        s, h = self.server(page_cap=3, default_page=2)
+        status, items = s.call("/Items?Recursive=true&IncludeItemTypes=Movie&Limit=5000", headers=h)
+        self.assertEqual(200, status)
+        self.assertEqual(3, len(items["Items"]))
+        self.assertGreater(items["TotalRecordCount"], 3)         # the full count stays
+        items = s.call("/Items?Recursive=true&IncludeItemTypes=Movie", headers=h)[1]
+        self.assertEqual(2, len(items["Items"]))
+        count = s.call("/Items?Recursive=true&IncludeItemTypes=Movie&Limit=0", headers=h)[1]
+        self.assertEqual([], count["Items"])
+        self.assertEqual(items["TotalRecordCount"], count["TotalRecordCount"])
+        ids = ",".join(i["Id"] for i in s.call("/Items?Recursive=true&IncludeItemTypes=Movie&Limit=3", headers=h)[1]["Items"])
+        self.assertEqual(3, len(s.call("/Items?Ids=" + ids, headers=h)[1]["Items"]))  # Ids: every named item
+
+    def test_the_other_profiles_page_as_before(self):
+        s, h = self.server("jellyfin-12")
+        items = s.call("/Items?Recursive=true&IncludeItemTypes=Movie", headers=h)[1]
+        self.assertEqual(items["TotalRecordCount"], len(items["Items"]))
+        self.assertNotEqual(200, s.call("/System/Configuration/encoding", headers=h)[0])   # a silo-only route
+        self.assertNotEqual(200, s.call("/__harness/silo")[0])
+
+    def test_playlists_and_devices_are_refused_and_recorded(self):
+        s, h = self.server()
+        for path in ("/Playlists/abc/Items", "/Devices", "/ClientLog/Document"):
+            self.assertEqual(404, s.call(path, headers=h)[0], path)
+        self.assertEqual(404, s.call("/Playlists", "POST", {"Name": "x"}, h)[0])
+        refused = s.call("/__harness/summary", headers=h)[1]["unhandled"]
+        self.assertTrue(any("/Playlists" in k for k in refused), refused)
+        self.assertEqual("Movies", next(v["Name"] for v in s.call("/UserViews", headers=h)[1]["Items"]
+                                         if v["Name"] == "Movies"))
+        self.assertFalse([v for v in s.call("/UserViews", headers=h)[1]["Items"] if v.get("CollectionType") == "playlists"])
+
+    def test_media_sources_have_their_own_ids_and_stand_in_paths(self):
+        s, h = self.server()
+        movie = self.movie(s)
+        detail = s.call("/Items/%s" % movie, headers=h)[1]
+        source = detail["MediaSources"][0]
+        self.assertNotEqual(movie.replace("-", ""), source["Id"])
+        self.assertRegex(source["Id"], r"^[0-9a-f]{32}$")
+        self.assertEqual("/silo/%s.mkv" % source["Id"], source["Path"])
+        self.assertRegex(source["ETag"], r"^[0-9a-f]{48}$")
+        info = s.call("/Items/%s/PlaybackInfo" % movie, "POST", {}, h)[1]
+        self.assertEqual(source["Id"], info["MediaSources"][0]["Id"])
+        self.assertEqual(info["PlaySessionId"], info["MediaSources"][0]["ETag"][:32])
+
+    def test_a_source_id_that_is_the_item_id_falls_back_or_is_refused(self):
+        s, h = self.server()
+        movie = self.movie(s)
+        body = {"MediaSourceId": movie}
+        info = s.call("/Items/%s/PlaybackInfo" % movie, "POST", body, h)[1]
+        self.assertEqual(1, len(info["MediaSources"]))
+        self.assertNotIn("ErrorCode", info)
+        s.call("/__harness/silo", "POST", {"foreign_source": "refuse"})
+        info = s.call("/Items/%s/PlaybackInfo" % movie, "POST", body, h)[1]
+        self.assertEqual([], info["MediaSources"])
+        self.assertEqual("NoCompatibleStream", info["ErrorCode"])
+        own = s.call("/Items/%s" % movie, headers=h)[1]["MediaSources"][0]["Id"]
+        info = s.call("/Items/%s/PlaybackInfo" % movie, "POST", {"MediaSourceId": own}, h)[1]
+        self.assertEqual(1, len(info["MediaSources"]))
+
+    def test_playback_unavailable_in_both_forms_and_no_compatible_stream(self):
+        s, h = self.server(cap_kbps=1)
+        movie = self.movie(s)
+        status, _, body = self.raw(s, "/Items/%s/PlaybackInfo" % movie, "POST", {}, h)
+        self.assertEqual((400, "PlaybackUnavailable"), (status, body["Error"]))
+        s.call("/__harness/silo", "POST", {"unavailable_form": "200"})
+        status, _, body = self.raw(s, "/Items/%s/PlaybackInfo" % movie, "POST", {}, h)
+        self.assertEqual((200, "PlaybackUnavailable", []), (status, body["ErrorCode"], body["MediaSources"]))
+        s.call("/__harness/silo", "POST", {"cap_kbps": 0, "playback": "no-compatible"})
+        body = s.call("/Items/%s/PlaybackInfo" % movie, "POST", {}, h)[1]
+        self.assertEqual(("NoCompatibleStream", []), (body["ErrorCode"], body["MediaSources"]))
+
+    def test_refuse_smaller_leaves_the_unlimited_ask_alone(self):
+        s, h = self.server(refuse_smaller=True)
+        movie = self.movie(s)
+        self.assertNotIn("ErrorCode", s.call("/Items/%s/PlaybackInfo" % movie, "POST",
+                                              {"MaxStreamingBitrate": 120_000_000}, h)[1])
+        self.assertEqual(400, s.call("/Items/%s/PlaybackInfo" % movie, "POST", {"MaxStreamingBitrate": 400_000}, h)[0])
+
+    def test_429_and_503_carry_retry_after_and_run_out(self):
+        s, h = self.server()
+        s.call("/__harness/silo", "POST", {"throttle": [{"route": "signin", "status": 429, "retry_after": 7, "times": 1},
+                                                        {"route": "signin", "status": 503, "retry_after": 1, "times": 1},
+                                                        {"route": "qc-connect", "status": 429, "retry_after": 2, "times": 1}]})
+        login = {"Username": CREDS["username"], "Pw": CREDS["password"]}
+        auth = {"Authorization": mb_header("dev-t")}
+        status, headers, body = self.raw(s, "/Users/AuthenticateByName", "POST", login, auth)
+        self.assertEqual((429, "7", "TooManyRequests"), (status, headers["Retry-After"], body["Error"]))
+        self.assertEqual("0", headers["X-RateLimit-Remaining"])
+        status, headers, body = self.raw(s, "/Users/AuthenticateByName", "POST", login, auth)
+        self.assertEqual((503, "1", "ServiceUnavailable"), (status, headers["Retry-After"], body["Error"]))
+        self.assertEqual(200, self.raw(s, "/Users/AuthenticateByName", "POST", login, auth)[0])
+        start = s.call("/QuickConnect/Initiate", "POST", headers=auth)[1]
+        status, headers, _ = self.raw(s, "/QuickConnect/Connect?secret=" + start["Secret"])
+        self.assertEqual((429, "2"), (status, headers["Retry-After"]))
+        self.assertFalse(s.call("/QuickConnect/Connect?secret=" + start["Secret"])[1]["Authenticated"])
+
+    def test_quick_connect_pending_denied_and_repeated_exchange(self):
+        s, h = self.server()
+        auth = {"Authorization": mb_header("dev-q")}
+        start = s.call("/QuickConnect/Initiate", "POST", headers=auth)[1]
+        self.assertEqual(200, s.call("/QuickConnect/Initiate", headers=auth)[0])          # GET works as well
+        self.assertFalse(s.call("/QuickConnect/Connect?secret=" + start["Secret"])[1]["Authenticated"])
+        s.call("/__harness/quickconnect/approve", "POST", {"code": start["Code"]})
+        self.assertTrue(s.call("/QuickConnect/Connect?secret=" + start["Secret"])[1]["Authenticated"])
+        first = s.call("/Users/AuthenticateWithQuickConnect", "POST", {"Secret": start["Secret"]}, auth)[1]
+        again = s.call("/Users/AuthenticateWithQuickConnect", "POST", {"Secret": start["Secret"]}, auth)[1]
+        self.assertEqual(first["AccessToken"], again["AccessToken"])
+        s.call("/__harness/silo", "POST", {"qc_deny": True})
+        self.assertEqual(404, s.call("/QuickConnect/Connect?secret=" + start["Secret"])[0])
+
+    def test_sign_in_with_a_profile_and_with_a_temporary_password(self):
+        s, h = self.server()
+        auth = {"Authorization": mb_header("dev-p")}
+        ok = {"Username": CREDS["username"] + "#kids", "Pw": CREDS["password"]}
+        self.assertEqual(200, self.raw(s, "/Users/AuthenticateByName", "POST", ok, auth)[0])
+        bad = {"Username": CREDS["username"] + "#nobody", "Pw": CREDS["password"]}
+        self.assertEqual(401, self.raw(s, "/Users/AuthenticateByName", "POST", bad, auth)[0])
+        temp = {"Username": CREDS["second_user"]["username"], "Pw": CREDS["second_user"]["password"]}
+        status, _, body = self.raw(s, "/Users/AuthenticateByName", "POST", temp, auth)
+        self.assertEqual(401, status)
+        self.assertIn("Silo", body["Message"])
+
+
 class PinTests(unittest.TestCase):
     def test_the_desktop_server_is_the_pinned_copy(self):
         # Bug hunt M5: a change in the desktop repository's live checkout broke every sign-in.

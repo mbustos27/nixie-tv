@@ -15,6 +15,9 @@ server profile from profiles.json laid over it. Standard library only.
 - The server listens on 127.0.0.1 only. The emulator reaches it at 10.0.2.2; a real TV through `adb reverse`.
 - NIXIE_TV_LOCAL_TRAILER=1: the showcase movie also has a local trailer file (its own test video), so the trailer
   player can be checked on the emulator without YouTube. Off by default.
+- --profile silo | silo-10.12 (Nixie TV 1.0.2): a Silo server's Jellyfin-compatible API as its contract reads, laid over
+  the same fake (silofake.py names every option and what a live Silo must still settle). --silo-opt KEY=JSON sets an
+  option; POST /__harness/silo changes one while the server runs. <out>/silo.json lists the refused and unhandled routes.
 - --refuse-transcodes (Nixie TV 1.0.1): a server where the test user may not transcode, as a shared server answers: a
   PlaybackInfo whose MaxStreamingBitrate is below a file's bitrate gets that file with nothing allowed and the
   ErrorCode NoCompatibleStream (route "playbackinfo-refused" in the summary); an unlimited one plays the file.
@@ -31,8 +34,12 @@ import re
 import sys
 import threading
 import time
+from collections import Counter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import silofake  # noqa: E402  (the silo profile's behaviour)
+
 REPO = os.path.dirname(os.path.dirname(HERE))
 # The desktop fake server, pinned (desktop/SOURCE.md): never the desktop repository's live checkout.
 DEFAULT_DESKTOP = os.path.join(HERE, "desktop")
@@ -61,7 +68,7 @@ def load_desktop(folder):
     return server
 
 
-def tv_server_class(desktop, profile, refuse_transcodes=False, bitrate_test_kbps=0):
+def tv_server_class(desktop, profile, refuse_transcodes=False, bitrate_test_kbps=0, silo=None):
     """A subclass of the desktop Server with `profile` applied (and the 1.0.1 options: --refuse-transcodes,
     --bitrate-test-kbps)."""
 
@@ -69,6 +76,7 @@ def tv_server_class(desktop, profile, refuse_transcodes=False, bitrate_test_kbps
         tv_profile = profile
         tv_refuse_transcodes = refuse_transcodes
         tv_bitrate_test_kbps = bitrate_test_kbps
+        is_silo = bool(profile.get("silo"))
 
         def __init__(self, *args, **kwargs):
             kwargs["auth"] = profile["auth"]
@@ -79,6 +87,10 @@ def tv_server_class(desktop, profile, refuse_transcodes=False, bitrate_test_kbps
             self.version = profile["version"]
             self.profile_log = open(os.path.join(self.out, "device-profiles.jsonl"), "a", encoding="utf-8")
             self.profile_lock = threading.Lock()
+            # the silo profile (silofake.py): its options, the refused routes and the quick-connect exchanges it repeats
+            self.silo = silofake.new_state(dict(profile.get("silo_options") or {}, **(silo or {})))
+            self.silo_refused = Counter()
+            self.silo_exchanged = {}
 
         def user_dto(self, uid):
             """The desktop's user, with the policy fields Jellyfin 12 always sends: SDK 1.9.4 (Glacier's) refuses a
@@ -143,6 +155,10 @@ def tv_server_class(desktop, profile, refuse_transcodes=False, bitrate_test_kbps
                     m = PLAYBACK_INFO_RE.fullmatch(low)
                     if m and method == "POST":
                         outer.record_profile(m.group(1), self._body())
+                    if outer.is_silo:
+                        self.silo_item = None
+                        if silofake.route(self, outer, method, path, low):
+                            return None
                     if method == "POST" and low in ("/users/authenticatebyname", "/users/authenticatewithquickconnect"):
                         device_id = self._tv_device_id(low)
                         with outer.lock:
@@ -182,6 +198,10 @@ def tv_server_class(desktop, profile, refuse_transcodes=False, bitrate_test_kbps
                         if refuse_smaller(obj, self._body(), self._one("maxstreamingbitrate")):
                             self.route = "playbackinfo-refused"
                     complete_media_streams(obj)
+                    if outer.is_silo:
+                        obj = silofake.rewrite(self, obj)
+                        if code == 200 and "authenticatewithquickconnect" in self.path.lower():
+                            outer.silo_exchanged[str(self._body().get("Secret") or "")] = obj
                     if os.environ.get(ENV_LOCAL_TRAILER):
                         count_local_trailer(outer.lib, obj)
                     # Jellyfin 12's SessionInfoDto members that SDK 1.9.4 requires (the desktop's fake leaves them out).
@@ -211,6 +231,10 @@ def tv_server_class(desktop, profile, refuse_transcodes=False, bitrate_test_kbps
             super().write_summary()
             with open(os.path.join(self.out, "profile.json"), "w", encoding="utf-8") as f:
                 json.dump(dict(profile, url=self.url), f, indent=2)
+            if self.is_silo:
+                with open(os.path.join(self.out, "silo.json"), "w", encoding="utf-8") as f:
+                    json.dump({"refused": dict(self.silo_refused), "unhandled": dict(self.unhandled),
+                               "options": {k: v for k, v in self.silo.items() if not k.startswith("_")}}, f, indent=2)
 
     return TvServer
 
@@ -356,10 +380,13 @@ def main(argv=None):
     ap.add_argument("--refuse-transcodes", action="store_true",
                     help="refuse every PlaybackInfo below a file's bitrate with NoCompatibleStream")
     ap.add_argument("--bitrate-test-kbps", type=int, default=0, help="GET /Playback/BitrateTest at this many kbit/s")
+    ap.add_argument("--silo-opt", action="append", default=[], metavar="KEY=JSON",
+                    help="a silo profile option (silofake.py), e.g. --silo-opt cap_kbps=1000 --silo-opt unavailable_form='\"200\"'")
     a, rest = ap.parse_known_args(argv)
     desktop = load_desktop(a.desktop_fakeserver)
     profile = profiles[a.profile]
-    desktop.Server = tv_server_class(desktop, profile, a.refuse_transcodes, a.bitrate_test_kbps)
+    desktop.Server = tv_server_class(desktop, profile, a.refuse_transcodes, a.bitrate_test_kbps,
+                                          {kv.split("=", 1)[0]: json.loads(kv.split("=", 1)[1]) for kv in a.silo_opt})
     print("tvserver: profile %s (Jellyfin %s, %s auth)%s%s" % (
         a.profile, profile["version"], profile["auth"], ", refusing transcodes" if a.refuse_transcodes else "",
         ", link test at %d kbit/s" % a.bitrate_test_kbps if a.bitrate_test_kbps else ""), flush=True)

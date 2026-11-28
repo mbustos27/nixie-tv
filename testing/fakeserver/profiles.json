@@ -20,5 +20,21 @@
     "getInitiate": true,
     "oneTokenPerDeviceId": true,
     "use": "Below the 12.0 minimum, like jellyfin-10.11. Only this folder's tests use it."
+  },
+  "silo": {
+    "version": "12.1.0",
+    "auth": "strict",
+    "getInitiate": true,
+    "oneTokenPerDeviceId": true,
+    "silo": true,
+    "use": "A Silo server's Jellyfin-compatible API as its contract reads (a new install reports 12.1.0). From the contract, not yet a live Silo. See silofake.py."
+  },
+  "silo-10.12": {
+    "version": "10.12.0",
+    "auth": "strict",
+    "getInitiate": true,
+    "oneTokenPerDeviceId": true,
+    "silo": true,
+    "use": "Silo as an install from before the 12.1 defaults reports itself: 10.12.0, a version Jellyfin never released."
   }
 }
