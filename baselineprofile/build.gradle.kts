@@ -38,6 +38,10 @@ baselineProfile {
 }
 
 dependencies {
+    // Dependabot #1 (high): androidx.benchmark pulls wire-runtime 6.4.0; 6.4.5 fixes the decoder crash (ByteArrayProtoReader32).
+    constraints {
+        implementation("com.squareup.wire:wire-runtime:6.4.5")
+    }
     implementation("androidx.test.ext:junit:1.3.0")
     implementation("androidx.test.uiautomator:uiautomator:2.4.1")
     implementation("androidx.benchmark:benchmark-macro-junit4:1.5.0")

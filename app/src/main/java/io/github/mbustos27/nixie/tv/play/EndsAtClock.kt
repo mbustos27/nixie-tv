@@ -17,7 +17,7 @@ import java.util.Locale
 @Composable
 fun rememberEndsAtClock(): DateTimeFormatter {
     val twentyFour = DateFormat.is24HourFormat(LocalContext.current)
-    val locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
+    val locale = LocalConfiguration.current.locales[0]
     return remember(twentyFour, locale) { endsAtClock(twentyFour, locale) }
 }
 

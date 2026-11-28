@@ -24,6 +24,23 @@ versions, Glacier's release notes up to that version are kept as the base.
 
 ## [Unreleased]
 
+### New
+- Silo servers: type a Silo server's own address and sign in with a code shown on the TV (or a name and password), pick
+  a profile and its PIN, and Nixie signs you in through the server's Jellyfin address
+
+### Improved
+- When a server asks you to wait (too many tries, or busy), Nixie says so in plain words and for how long, in sign-in,
+  Quick Connect and playback
+- Older Silo servers that report version 10.12.0 are accepted
+
+### Fixed
+- Libraries of more than 2,000 titles on Silo no longer lose every second thousand of the A-Z index, and a collection's
+  members, a person's credits and the list of all collections show every title (Silo answers 24 at a time)
+- A title whose file has its own id on Silo opens with the chosen audio and subtitle; a refused stream over the
+  account's limit says so instead of failing without a word
+- CI's lint check is green again (the clock's language no longer falls back to the device default)
+- Updated a build-only library (`wire-runtime`, used by the start-up profile generator) to 6.4.5 for a security fix
+
 ## [1.0.1] - 2026-11-27
 
 ### Install
