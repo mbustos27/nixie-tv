@@ -19,6 +19,7 @@ Options (profile "silo_options", then --silo-opt key=json, then POST /__harness/
   profiles ["kids"]      profiles the signed-in account has, for name#profile (the bare name is the main profile)
   qc_deny false          GET /QuickConnect/Connect answers 404 (a denied or expired request)
   missing []             path prefixes (lower case) that answer 404 and are recorded, to prove an "unknown" route
+The native routes (silonative.py): /api/v2/system/info, auth/login, auth/device/*, profiles, compat/connect-info.
 Refused for good (404, recorded in silo.json "refused"): /Playlists*, /Devices, /Auth/Keys, /ClientLog/Document,
 /JellyfinEnhanced/*. /UserViews carries no Playlists, Music or Live TV view. Unhandled routes of the desktop fake are
 in the summary's "unhandled" and copied to silo.json.
@@ -28,10 +29,13 @@ import hashlib
 import json
 import re
 
+import silonative
+
 DEFAULTS = {
     "page_cap": 1000, "default_page": 24, "foreign_source": "fallback", "playback": "ok", "cap_kbps": 0,
     "refuse_smaller": False, "unavailable_form": "400", "throttle": [], "temp_password_user": "harness-two",
-    "profiles": ["kids"], "qc_deny": False, "missing": [],
+    "profiles": ["kids"], "qc_deny": False, "missing": [], "native_layer": "on", "native_profiles": "one",
+    "native_password_login": False, "lock_after": 0,
 }
 REFUSED = ("/playlists", "/devices", "/auth/keys", "/clientlog/document", "/jellyfinenhanced/")
 HIDDEN_VIEWS = ("playlists", "music", "livetv", "musicvideos")
@@ -116,6 +120,8 @@ def route(handler, outer, method, path, low):
                         outer.quick.clear()
             return handler._json(200, {k: v for k, v in state.items() if not k.startswith("_")})
         return False
+    if silonative.is_native(low):
+        return silonative.handle(outer, handler, method, path)
     kind = route_kind(low, method)
     rule = throttle_for(state, kind)
     if rule is not None:

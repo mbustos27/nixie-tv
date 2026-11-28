@@ -495,6 +495,48 @@ class SiloProfileTests(unittest.TestCase):
         self.assertIn("Silo", body["Message"])
 
 
+    def test_native_routes_sign_in_by_password_and_device_code_and_hand_off(self):
+        s, h = self.server()
+        s.call("/__harness/silo", "POST", {"native_profiles": "pin", "native_password_login": True})
+        self.assertEqual(2, s.call("/api/v2/system/info")[1]["api_major"])
+        status, _, _ = self.raw(s, "/api/v2/auth/login", "POST", {"username": CREDS["username"], "password": "wrong"})
+        self.assertEqual(401, status)
+        token = self.raw(s, "/api/v2/auth/login", "POST", {"username": CREDS["username"], "password": CREDS["password"]})[2]["access_token"]
+        bearer = {"Authorization": "Bearer " + token}
+        profiles = self.raw(s, "/api/v2/profiles", headers=bearer)[2]["items"]
+        self.assertEqual(["Main", "locked"], [p["name"] for p in profiles])
+        self.assertFalse(self.raw(s, "/api/v2/profiles/prof-locked/verify-pin", "POST", {"pin": "0000"}, bearer)[2]["valid"])
+        pin = self.raw(s, "/api/v2/profiles/prof-locked/verify-pin", "POST", {"pin": "1234"}, bearer)[2]
+        self.assertTrue(pin["valid"] and pin["profile_token"])
+        info = self.raw(s, "/api/v2/compat/connect-info", headers=bearer)[2]
+        self.assertEqual((True, True), (info["jellyfin"]["enabled"], info["account"]["password_login_available"]))
+        # device code: start, pending, approved by a signed-in session, then the poll carries the tokens
+        start = self.raw(s, "/api/v2/auth/device/start", "POST", {})[2]
+        poll = {"device_code": start["device_code"]}
+        self.assertEqual("pending", self.raw(s, "/api/v2/auth/device/poll", "POST", poll)[2]["status"])
+        self.raw(s, "/api/v2/auth/device/approve", "POST", {"code": start["user_code"]}, bearer)
+        done = self.raw(s, "/api/v2/auth/device/poll", "POST", poll)[2]
+        self.assertTrue(done["tokens"]["access_token"])
+        # handoff: a Jellyfin Quick Connect request approved with the native session and a profile
+        auth = {"Authorization": mb_header("dev-n")}
+        qc = s.call("/QuickConnect/Initiate", "POST", headers=auth)[1]
+        no_profile = self.raw(s, "/api/v2/auth/device/approve-handoff", "POST", {"code": qc["Code"]}, bearer)[0]
+        self.assertEqual(422, no_profile)
+        ok = dict(bearer, **{"X-Profile-Id": "prof-main"})
+        self.assertEqual(200, self.raw(s, "/api/v2/auth/device/approve-handoff", "POST", {"code": qc["Code"]}, ok)[0])
+        self.assertTrue(s.call("/QuickConnect/Connect?secret=" + qc["Secret"])[1]["Authenticated"])
+        locked = dict(bearer, **{"X-Profile-Id": "prof-locked"})
+        self.assertEqual(403, self.raw(s, "/api/v2/auth/device/approve-handoff", "POST", {"code": qc["Code"]}, locked)[0])
+        for mode, enabled, url in (("off", False, ""), ("nourl", True, ""), ("badurl", True, "http://127.0.0.1:9")):
+            s.call("/__harness/silo", "POST", {"native_layer": mode})
+            got = self.raw(s, "/api/v2/compat/connect-info", headers=bearer)[2]["jellyfin"]
+            self.assertEqual((enabled, url), (got["enabled"], got["public_url"]) if mode != "off" else (got["enabled"], ""))
+        s.call("/__harness/silo", "POST", {"lock_after": 1})
+        status, headers, _ = self.raw(s, "/api/v2/auth/login", "POST", {"username": CREDS["username"], "password": "x"})
+        status, headers, _ = self.raw(s, "/api/v2/auth/login", "POST", {"username": CREDS["username"], "password": "x"})
+        self.assertEqual((429, "900"), (status, headers["Retry-After"]))
+
+
 class PinTests(unittest.TestCase):
     def test_the_desktop_server_is_the_pinned_copy(self):
         # Bug hunt M5: a change in the desktop repository's live checkout broke every sign-in.
