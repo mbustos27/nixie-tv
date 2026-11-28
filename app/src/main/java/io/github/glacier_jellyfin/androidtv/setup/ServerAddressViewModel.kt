@@ -56,9 +56,8 @@ class ServerAddressViewModel @Inject constructor(
                     // Nixie (TV 1.0.2, Silo native): one look at /api/v2/system/info, so a Silo server's own address is
                     // recognised; never after a slow answer (a timeout says nothing about what is there).
                     val base = silo.baseAddress(input)
-                    val quick = base?.trimEnd(
-                        '/',
-                    )?.lowercase() !in result.inconclusive && System.nanoTime() - started < SLOW_NS
+                    val certain = base?.trimEnd('/')?.lowercase() !in result.inconclusive
+                    val quick = certain && System.nanoTime() - started < SLOW_NS
                     val address = if (quick) silo.baseAddress(input)?.takeIf { silo.create(it).detect() } else null
                     _state.update { it.copy(connecting = null) }
                     if (address != null) {
