@@ -19,4 +19,9 @@
     <string name="nixie_server_removing">Quitando %1$s …</string>
     <string name="nixie_signin_server_gone">Ese servidor ya no está en esta TV. Elige un servidor o vuelve a añadirlo.</string>
     <string name="nixie_install_link">Instalar en otro televisor</string>
+    <!-- TV 1.0.2 (Silo): un servidor ocupado, o con el nombre bloqueado, pide esperar (429, 503). -->
+    <string name="nixie_server_busy">El servidor está ocupado. Inténtalo de nuevo en un momento.</string>
+    <string name="nixie_server_busy_seconds">El servidor está ocupado. Inténtalo de nuevo en %1$d segundos.</string>
+    <string name="nixie_server_busy_minutes">El servidor está ocupado. Inténtalo de nuevo en unos %1$d minutos.</string>
+    <string name="nixie_server_over_limit">El servidor no reproduce esto con el límite de la cuenta.</string>
 </resources>

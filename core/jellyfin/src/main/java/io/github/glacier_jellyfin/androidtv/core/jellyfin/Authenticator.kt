@@ -1,6 +1,8 @@
 package io.github.glacier_jellyfin.androidtv.core.jellyfin
 
 import io.github.mbustos27.nixie.tv.jellyfin.DeviceIds
+import io.github.mbustos27.nixie.tv.jellyfin.NixieRetryAfter
+import io.github.mbustos27.nixie.tv.jellyfin.ServerBusyException
 import io.github.mbustos27.nixie.tv.jellyfin.deviceFor
 import java.util.UUID
 import javax.inject.Inject
@@ -51,6 +53,9 @@ sealed interface SignInResult {
     data class Success(val user: SignedInUser) : SignInResult
     data object InvalidCredentials : SignInResult
     data class Failed(val cause: Throwable) : SignInResult
+
+    /** Nixie (TV 1.0.2, Silo): the server asked to wait (429 or 503); [busy] says how long, when it said. */
+    data class Busy(val busy: ServerBusyException) : SignInResult
 }
 
 sealed interface QuickConnectState {
@@ -66,6 +71,9 @@ sealed interface QuickConnectState {
 
 @Singleton
 class Authenticator @Inject constructor(private val jellyfin: Jellyfin) {
+
+    /** Seconds between Quick Connect polls; a test makes it short. */
+    internal var pollInterval = QUICK_CONNECT_POLL_INTERVAL
 
     suspend fun publicUsers(address: String): List<PublicUser> = withContext(Dispatchers.IO) {
         jellyfin.createApi(baseUrl = address).userApi.getPublicUsers().content.map { it.toPublicUser() }
@@ -89,7 +97,11 @@ class Authenticator @Inject constructor(private val jellyfin: Jellyfin) {
         result.toSignedInUser(server, deviceId)?.let(SignInResult::Success)
             ?: SignInResult.Failed(IllegalStateException("Server returned no access token"))
     } catch (e: InvalidStatusException) {
-        if (e.status == HTTP_UNAUTHORIZED) SignInResult.InvalidCredentials else SignInResult.Failed(e)
+        if (e.status == HTTP_UNAUTHORIZED) {
+            SignInResult.InvalidCredentials
+        } else {
+            NixieRetryAfter.of(e)?.let(SignInResult::Busy) ?: SignInResult.Failed(e)
+        }
     } catch (e: Exception) {
         SignInResult.Failed(e)
     }
@@ -124,17 +136,27 @@ class Authenticator @Inject constructor(private val jellyfin: Jellyfin) {
             }
             var session = api.initiateQuickConnect().content
             emit(QuickConnectState.WaitingForApproval(session.code))
+            var busyPolls = 0
             while (true) {
-                delay(QUICK_CONNECT_POLL_INTERVAL)
+                delay(pollInterval)
                 val state = try {
                     api.getQuickConnectState(session.secret).content
                 } catch (e: InvalidStatusException) {
+                    // Nixie (TV 1.0.2, Silo): a busy server (429 from the poll budget, 503) is waited for, as long as it
+                    // says, a few times; then said. Never a loop of requests.
+                    val busy = NixieRetryAfter.of(e)
+                    if (busy != null) {
+                        if (++busyPolls > NixieRetryAfter.MAX_BUSY_POLLS) throw busy
+                        delay(maxOf(pollInterval, NixieRetryAfter.waitSeconds(busy, floorSeconds = 0).seconds))
+                        continue
+                    }
                     if (e.status != HTTP_NOT_FOUND) throw e
                     // Expired: start over with a new code.
                     session = api.initiateQuickConnect().content
                     emit(QuickConnectState.WaitingForApproval(session.code))
                     continue
                 }
+                busyPolls = 0
                 if (state.authenticated) {
                     val result = api.authenticateWithQuickConnect(session.secret).content
                     val user = result.toSignedInUser(server, deviceId)
@@ -146,7 +168,7 @@ class Authenticator @Inject constructor(private val jellyfin: Jellyfin) {
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            emit(QuickConnectState.Failed(e))
+            emit(QuickConnectState.Failed(NixieRetryAfter.of(e) ?: e))
         }
     }.flowOn(Dispatchers.IO)
 

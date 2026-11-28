@@ -59,6 +59,7 @@ class NixieTimedApiClient(private val inner: ApiClient) : ApiClient() {
         requestBody: Any?,
     ): RawResponse = inner.request(method, pathTemplate, pathParameters, queryParameters, requestBody).also {
         coroutineContext[NixieRequestClock]?.received()
+        NixieRetryAfter.note(it.status, it.headers) // TV 1.0.2 (Silo): a 429 or 503 says when to come back
     }
 
     companion object {

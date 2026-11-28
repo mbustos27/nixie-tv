@@ -24,6 +24,8 @@ dependencies {
     api(libs.jellyfin.core)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.hilt.android)
+    // Nixie (TV 1.0.2): the interceptor that notes a 429 or 503's Retry-After (NixieRetryAfterInterceptor); as core:data.
+    implementation("com.squareup.okhttp3:okhttp:5.5.1")
     ksp(libs.hilt.compiler)
 
     testImplementation(libs.junit)

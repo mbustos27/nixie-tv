@@ -17,8 +17,10 @@ import io.github.glacier_jellyfin.androidtv.navigation.QuickConnectRoute
 import io.github.glacier_jellyfin.androidtv.navigation.ServerListRoute
 import io.github.glacier_jellyfin.androidtv.navigation.SignInRoute
 import io.github.glacier_jellyfin.androidtv.ui.UiEvent
+import io.github.mbustos27.nixie.tv.start.NixieServerBusy
 import javax.inject.Inject
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -107,6 +109,14 @@ class SignInViewModel @Inject constructor(
                 SignInResult.InvalidCredentials -> {
                     _state.update { it.copy(busy = false, password = "", field = SignInField.Password) }
                     _events.send(UiEvent.Toast(R.string.signin_invalid))
+                }
+
+                // Nixie (TV 1.0.2, Silo): the server asked to wait (429, 503): said in words, the button off for that long.
+                is SignInResult.Busy -> {
+                    val (message, args) = NixieServerBusy.message(result.busy)
+                    _events.send(UiEvent.Toast(message, args))
+                    delay(NixieServerBusy.buttonOffMs(result.busy))
+                    _state.update { it.copy(busy = false) }
                 }
 
                 is SignInResult.Failed -> {

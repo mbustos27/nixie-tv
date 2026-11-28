@@ -16,6 +16,8 @@ import io.github.glacier_jellyfin.androidtv.core.log.Log
 import io.github.glacier_jellyfin.androidtv.navigation.HomeRoute
 import io.github.glacier_jellyfin.androidtv.navigation.QuickConnectRoute
 import io.github.glacier_jellyfin.androidtv.ui.UiEvent
+import io.github.mbustos27.nixie.tv.jellyfin.ServerBusyException
+import io.github.mbustos27.nixie.tv.start.NixieServerBusy
 import javax.inject.Inject
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -87,7 +89,14 @@ class QuickConnectViewModel @Inject constructor(
 
                     is QuickConnectState.Failed -> {
                         Log.w(TAG, "Quick Connect failed", qc.cause)
-                        close(R.string.quick_connect_failed)
+                        // Nixie (TV 1.0.2, Silo): a busy server is said so, with how long (429, 503).
+                        val busy = qc.cause as? ServerBusyException
+                        if (busy != null) {
+                            val (message, args) = NixieServerBusy.message(busy)
+                            close(message, args)
+                        } else {
+                            close(R.string.quick_connect_failed)
+                        }
                     }
                 }
             }
@@ -105,9 +114,9 @@ class QuickConnectViewModel @Inject constructor(
         }
     }
 
-    private suspend fun close(message: Int) {
+    private suspend fun close(message: Int, args: List<Any> = emptyList()) {
         countdown?.cancel()
-        _events.send(UiEvent.Toast(message))
+        _events.send(UiEvent.Toast(message, args))
         _state.update { it.copy(closed = true) }
     }
 

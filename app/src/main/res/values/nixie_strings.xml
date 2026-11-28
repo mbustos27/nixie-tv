@@ -22,4 +22,9 @@
     <string name="nixie_signin_server_gone">That server is no longer on this TV. Pick a server or add it again.</string>
     <!-- tv-1.0.1: Settings › System › About, beside the source link: is.gd/nixietv and the Downloader code. -->
     <string name="nixie_install_link">Install on another TV</string>
+    <!-- TV 1.0.2 (Silo): a server that is busy or has locked the name asks to wait (429, 503). -->
+    <string name="nixie_server_busy">The server is busy. Try again in a moment.</string>
+    <string name="nixie_server_busy_seconds">The server is busy. Try again in %1$d seconds.</string>
+    <string name="nixie_server_busy_minutes">The server is busy. Try again in about %1$d minutes.</string>
+    <string name="nixie_server_over_limit">The server won't play this at the account's limit.</string>
 </resources>
