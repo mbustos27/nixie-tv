@@ -28,10 +28,10 @@ import io.github.glacier_jellyfin.androidtv.search.SearchScreen
 import io.github.glacier_jellyfin.androidtv.seerr.SeerrScreen
 import io.github.glacier_jellyfin.androidtv.settings.SettingsScreen
 import io.github.glacier_jellyfin.androidtv.setup.QuickConnectScreen
-import io.github.glacier_jellyfin.androidtv.setup.SiloSignInScreen
 import io.github.glacier_jellyfin.androidtv.setup.ServerAddressScreen
 import io.github.glacier_jellyfin.androidtv.setup.ServerListScreen
 import io.github.glacier_jellyfin.androidtv.setup.SignInScreen
+import io.github.glacier_jellyfin.androidtv.setup.SiloSignInScreen
 import io.github.glacier_jellyfin.androidtv.trailer.TrailerScreen
 import io.github.glacier_jellyfin.androidtv.ui.UiEvent
 import io.github.mbustos27.nixie.tv.diagnostics.NixieLogText

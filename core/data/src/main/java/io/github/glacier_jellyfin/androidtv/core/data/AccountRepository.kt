@@ -26,7 +26,11 @@ class AccountRepository @Inject constructor(private val store: DataStore<Account
 
     /** Nixie (TV 1.0.2, Silo native): [siloUrl] is where this server's Silo answers; kept for later steps. */
     suspend fun rememberSilo(serverId: String, siloUrl: String) {
-        update { state -> state.copy(servers = state.servers.map { if (it.id == serverId) it.copy(siloUrl = siloUrl) else it }) }
+        update { state ->
+            state.copy(
+                servers = state.servers.map { if (it.id == serverId) it.copy(siloUrl = siloUrl) else it },
+            )
+        }
     }
 
     suspend fun rememberSignIn(user: SignedInUser) {

@@ -117,6 +117,7 @@ class NixieLogTextTest {
             "PersonRoute.role",
             "SearchRoute.query",
             "SignInRoute.username",
+            "SiloSignInRoute.address",
         )
     }
 }

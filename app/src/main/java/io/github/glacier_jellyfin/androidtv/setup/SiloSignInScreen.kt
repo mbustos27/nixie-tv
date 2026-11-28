@@ -35,10 +35,7 @@ import io.github.glacier_jellyfin.androidtv.ui.UiEvent
  * address that answers, the Jellyfin address to type. See [SiloSignInViewModel].
  */
 @Composable
-fun SiloSignInScreen(
-    onNavigate: (UiEvent.Navigate) -> Unit,
-    viewModel: SiloSignInViewModel = hiltViewModel(),
-) {
+fun SiloSignInScreen(onNavigate: (UiEvent.Navigate) -> Unit, viewModel: SiloSignInViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     CollectEvents(viewModel.events, onNavigate)
     val first = remember { FocusRequester() }
@@ -63,12 +60,20 @@ fun SiloSignInScreen(
             }
             when (state.stage) {
                 SiloStage.Code -> CodeStage(state, first, viewModel)
+
                 SiloStage.Password -> PasswordStage(state, first, viewModel, ::typing, keyboardOpen)
+
                 SiloStage.Profiles -> Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Text(stringResource(R.string.nixie_silo_profiles), style = GlacierText.body(18), color = GlacierColors.Mist)
+                    Text(
+                        stringResource(R.string.nixie_silo_profiles),
+                        style = GlacierText.body(18),
+                        color = GlacierColors.Mist,
+                    )
                     state.profiles.forEachIndexed { index, profile ->
+                        val pinned = stringResource(R.string.nixie_silo_profile_pin, profile.name)
+                        val label = if (profile.hasPin) pinned else profile.name
                         SetupButton(
-                            if (profile.hasPin) stringResource(R.string.nixie_silo_profile_pin, profile.name) else profile.name,
+                            label,
                             onClick = { viewModel.pickProfile(profile) },
                             primary = index == 0,
                             modifier = if (index == 0) Modifier.focusRequester(first) else Modifier,
@@ -100,7 +105,11 @@ fun SiloSignInScreen(
                         onClick = { typing(SiloField.Address) },
                         focusRequester = first,
                     )
-                    SetupButton(stringResource(R.string.nixie_silo_address_use), onClick = viewModel::useJellyfinAddress, primary = true)
+                    SetupButton(
+                        stringResource(R.string.nixie_silo_address_use),
+                        onClick = viewModel::useJellyfinAddress,
+                        primary = true,
+                    )
                 }
 
                 SiloStage.Working -> Unit
@@ -123,6 +132,7 @@ fun SiloSignInScreen(
                 onClose = { done ->
                     when {
                         done && field == SiloField.Username -> viewModel.edit(SiloField.Password)
+
                         else -> {
                             keyboardOpen = false
                             viewModel.edit(null)
@@ -141,15 +151,27 @@ fun SiloSignInScreen(
 }
 
 @Composable
-private fun CodeStage(state: SiloUiState, first: FocusRequester, viewModel: SiloSignInViewModel) {
+private fun CodeStage(
+    state: SiloUiState,
+    first: FocusRequester,
+    viewModel: SiloSignInViewModel,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
         if (state.userCode.isNotEmpty()) {
-            Text(stringResource(R.string.nixie_silo_code_open), style = GlacierText.body(20), color = GlacierColors.Mist)
+            Text(
+                stringResource(R.string.nixie_silo_code_open),
+                style = GlacierText.body(20),
+                color = GlacierColors.Mist,
+            )
             Text(state.verificationUri, style = GlacierText.mono(26), color = GlacierColors.Ice)
             Text(state.userCode, style = GlacierText.mono(72), color = GlacierColors.Ice)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 PulseDot()
-                Text(stringResource(R.string.nixie_silo_code_waiting), style = GlacierText.body(18), color = GlacierColors.Mist)
+                Text(
+                    stringResource(R.string.nixie_silo_code_waiting),
+                    style = GlacierText.body(18),
+                    color = GlacierColors.Mist,
+                )
             }
         }
         Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {

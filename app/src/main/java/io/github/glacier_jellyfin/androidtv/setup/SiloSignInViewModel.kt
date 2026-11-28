@@ -138,7 +138,11 @@ class SiloSignInViewModel @Inject constructor(
             } catch (e: SiloException) {
                 if (e.failure == SiloFailure.Refused) {
                     _state.update {
-                        it.copy(stage = SiloStage.Password, password = "", message = R.string.nixie_silo_wrong_password to emptyList())
+                        it.copy(
+                            stage = SiloStage.Password,
+                            password = "",
+                            message = R.string.nixie_silo_wrong_password to emptyList(),
+                        )
                     }
                     return@run
                 }
@@ -151,7 +155,12 @@ class SiloSignInViewModel @Inject constructor(
     }
 
     fun pickProfile(profile: SiloProfile) {
-        _state.update { it.copy(profileName = profile.name.takeIf { _ -> !profile.isPrimary }.orEmpty(), message = null) }
+        _state.update {
+            it.copy(
+                profileName = profile.name.takeIf { _ -> !profile.isPrimary }.orEmpty(),
+                message = null,
+            )
+        }
         if (profile.hasPin) {
             profileId = profile.id
             _state.update { it.copy(stage = SiloStage.Pin, pin = "") }
@@ -194,7 +203,11 @@ class SiloSignInViewModel @Inject constructor(
 
     // ---- the steps
 
-    private suspend fun pollCode(deviceCode: String, interval: Int, expiresIn: Int) {
+    private suspend fun pollCode(
+        deviceCode: String,
+        interval: Int,
+        expiresIn: Int,
+    ) {
         var waited = 0
         var pause = interval
         while (waited <= expiresIn) {
@@ -210,7 +223,9 @@ class SiloSignInViewModel @Inject constructor(
             pause = poll.pollAfter
             when (poll.status) {
                 "denied", "canceled" -> return fail(R.string.nixie_silo_denied)
+
                 "expired" -> return fail(R.string.nixie_silo_expired)
+
                 else -> if (poll.accessToken != null) {
                     token = poll.accessToken
                     profileId = poll.profileId?.takeIf { it.isNotEmpty() }
@@ -223,7 +238,12 @@ class SiloSignInViewModel @Inject constructor(
     }
 
     private suspend fun chooseProfile() {
-        _state.update { it.copy(stage = SiloStage.Working, status = R.string.nixie_silo_status_profiles to emptyList()) }
+        _state.update {
+            it.copy(
+                stage = SiloStage.Working,
+                status = R.string.nixie_silo_status_profiles to emptyList(),
+            )
+        }
         val profiles = api.profiles(token!!)
         val only = profiles.singleOrNull()
         when {
@@ -246,7 +266,13 @@ class SiloSignInViewModel @Inject constructor(
 
     /** Asks where the Jellyfin layer is, and checks that address. */
     private suspend fun handoff() {
-        _state.update { it.copy(stage = SiloStage.Working, message = null, status = R.string.nixie_silo_status_asking to emptyList()) }
+        _state.update {
+            it.copy(
+                stage = SiloStage.Working,
+                message = null,
+                status = R.string.nixie_silo_status_asking to emptyList(),
+            )
+        }
         val connect = api.connectInfo(token!!)
         info = connect
         if (!connect.enabled) return fail(R.string.nixie_silo_layer_off)
@@ -261,7 +287,12 @@ class SiloSignInViewModel @Inject constructor(
     /** One look at an address: the Jellyfin server answering there (the address is only a hint), or null. */
     private suspend fun checkJellyfin(address: String): ServerInfo? {
         val host = address.substringAfter("://").substringBefore('/')
-        _state.update { it.copy(stage = SiloStage.Working, status = R.string.nixie_silo_status_checking to listOf(host)) }
+        _state.update {
+            it.copy(
+                stage = SiloStage.Working,
+                status = R.string.nixie_silo_status_checking to listOf(host),
+            )
+        }
         return finder.identify(address.trimEnd('/'))
     }
 
@@ -272,8 +303,15 @@ class SiloSignInViewModel @Inject constructor(
         try {
             authenticator.quickConnect(server).collect { qc ->
                 when (qc) {
-                    is QuickConnectState.WaitingForApproval -> api.approveHandoff(token!!, profileId!!, profileToken, qc.code)
+                    is QuickConnectState.WaitingForApproval -> api.approveHandoff(
+                        token!!,
+                        profileId!!,
+                        profileToken,
+                        qc.code,
+                    )
+
                     is QuickConnectState.Authorized -> user = qc.user
+
                     else -> Unit
                 }
             }
@@ -316,7 +354,12 @@ class SiloSignInViewModel @Inject constructor(
             else -> R.string.nixie_silo_refused to emptyList()
         }
         _state.update {
-            it.copy(stage = if (token != null) SiloStage.Password else SiloStage.Code, status = null, message = words, userCode = "")
+            it.copy(
+                stage = if (token != null) SiloStage.Password else SiloStage.Code,
+                status = null,
+                message = words,
+                userCode = "",
+            )
         }
     }
 

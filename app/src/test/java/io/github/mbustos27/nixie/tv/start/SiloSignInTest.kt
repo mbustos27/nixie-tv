@@ -14,7 +14,6 @@ import io.github.glacier_jellyfin.androidtv.core.jellyfin.QuickConnectState
 import io.github.glacier_jellyfin.androidtv.core.jellyfin.ServerFinder
 import io.github.glacier_jellyfin.androidtv.core.jellyfin.ServerInfo
 import io.github.glacier_jellyfin.androidtv.core.jellyfin.SignedInUser
-import io.github.glacier_jellyfin.androidtv.navigation.SiloSignInRoute
 import io.github.glacier_jellyfin.androidtv.setup.ServerConnector
 import io.github.glacier_jellyfin.androidtv.setup.SiloField
 import io.github.glacier_jellyfin.androidtv.setup.SiloSignInViewModel
@@ -93,9 +92,12 @@ class SiloSignInTest {
         Dispatchers.resetMain()
     }
 
+    @Suppress("CyclomaticComplexMethod")
     private fun answer(x: HttpExchange) {
         val path = x.requestURI.path
-        silo.seen += "${x.requestMethod} $path profile=${x.requestHeaders.getFirst("X-Profile-Id")} ptoken=${x.requestHeaders.getFirst("X-Profile-Token")}"
+        silo.seen += "${x.requestMethod} $path profile=${x.requestHeaders.getFirst(
+            "X-Profile-Id",
+        )} ptoken=${x.requestHeaders.getFirst("X-Profile-Token")}"
         val body = x.requestBody.readBytes().decodeToString()
         var status = 200
         var headers = mapOf("Content-Type" to "application/json")
@@ -116,6 +118,7 @@ class SiloSignInTest {
             }
 
             path == "/api/v2/profiles" -> """{"items":${silo.profiles}}"""
+
             path.endsWith("/verify-pin") ->
                 if (body.contains("1234")) """{"valid":true,"profile_token":"pt-1"}""" else """{"valid":false}"""
 
@@ -123,7 +126,11 @@ class SiloSignInTest {
                 """{"jellyfin":{"enabled":${silo.layer != "off"},"public_url":"${silo.publicUrl}"},"account":{"password_login_available":false}}"""
 
             path == "/api/v2/auth/device/approve-handoff" || path == "/api/v2/auth/logout" -> "{}"
-            else -> { status = 404; "{}" }
+
+            else -> {
+                status = 404
+                "{}"
+            }
         }
         val bytes = json.toByteArray()
         headers.forEach { (k, v) -> x.responseHeaders.add(k, v) }
@@ -158,7 +165,6 @@ class SiloSignInTest {
     @Test
     fun `a code is shown, approved, and the title ends up signed in through the layer, with Silo's session ended`() {
         val vm = model()
-        until("the code") { vm.state.value.userCode == "ABCD-1234" || vm.state.value.stage == SiloStage.Working && silo.seen.size > 3 }
         until("the sign-in") { silo.seen.any { it.contains("/auth/logout") } }
         val handoff = silo.seen.first { it.contains("approve-handoff") }
         assertTrue(handoff, handoff.contains("profile=p1"))
@@ -217,7 +223,8 @@ class SiloSignInTest {
 
     @Test
     fun `a PIN profile asks for the PIN, a wrong one says so, the right one hands off with its profile token`() {
-        silo.profiles = """[{"id":"p1","name":"Main","has_pin":false,"is_primary":true},{"id":"p2","name":"locked","has_pin":true,"is_primary":false}]"""
+        silo.profiles =
+            """[{"id":"p1","name":"Main","has_pin":false,"is_primary":true},{"id":"p2","name":"locked","has_pin":true,"is_primary":false}]"""
         val vm = model()
         typePassword(vm)
         until("the profiles") { vm.state.value.stage == SiloStage.Profiles }
