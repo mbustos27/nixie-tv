@@ -13,7 +13,6 @@ import io.github.mbustos27.nixie.tv.jellyfin.NixieRetryAfter
 import io.github.mbustos27.nixie.tv.jellyfin.ServerBusyException
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.runBlocking
-import org.jellyfin.sdk.model.api.PlaybackInfoDto
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -174,8 +173,11 @@ class SiloPlaybackTest {
         assertFalse(server.asked.isEmpty())
     }
 
-    private fun open(repository: PlaybackRepository, audio: Int? = null, version: String? = null): PlaybackSource =
-        runBlocking { repository.open(FakePlaybackServer.ITEM, 0, audio, null, versionId = version) }
+    private fun open(
+        repository: PlaybackRepository,
+        audio: Int? = null,
+        version: String? = null,
+    ): PlaybackSource = runBlocking { repository.open(FakePlaybackServer.ITEM, 0, audio, null, versionId = version) }
 
     private companion object {
         const val AUTO = 120_000_000

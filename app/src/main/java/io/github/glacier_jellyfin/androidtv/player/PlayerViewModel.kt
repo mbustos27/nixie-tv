@@ -75,10 +75,10 @@ import io.github.mbustos27.nixie.tv.data.skips.SkipChain
 import io.github.mbustos27.nixie.tv.data.skips.SkipSources
 import io.github.mbustos27.nixie.tv.jellyfin.ServerBusyException
 import io.github.mbustos27.nixie.tv.play.PlayerReturn
-import io.github.mbustos27.nixie.tv.start.NixieServerBusy
 import io.github.mbustos27.nixie.tv.play.Standby
 import io.github.mbustos27.nixie.tv.play.StandbyOpen
 import io.github.mbustos27.nixie.tv.play.StartTiming
+import io.github.mbustos27.nixie.tv.start.NixieServerBusy
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
@@ -1898,7 +1898,11 @@ class PlayerViewModel @Inject constructor(
      * phone can fetch it for a report straight from the dialog; nothing is served until Yes ([answerLog]). The log
      * already holds the failure, written just before.
      */
-    private fun fail(code: String, onDevice: Boolean, note: Pair<Int, List<Any>>? = null) {
+    private fun fail(
+        code: String,
+        onDevice: Boolean,
+        note: Pair<Int, List<Any>>? = null,
+    ) {
         _state.update {
             it.copy(
                 failed = true,

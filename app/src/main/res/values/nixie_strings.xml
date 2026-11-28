@@ -26,5 +26,5 @@
     <string name="nixie_server_busy">The server is busy. Try again in a moment.</string>
     <string name="nixie_server_busy_seconds">The server is busy. Try again in %1$d seconds.</string>
     <string name="nixie_server_busy_minutes">The server is busy. Try again in about %1$d minutes.</string>
-    <string name="nixie_server_over_limit">The server won't play this at the account's limit.</string>
+    <string name="nixie_server_over_limit">The server won\'t play this at the account\'s limit.</string>
 </resources>

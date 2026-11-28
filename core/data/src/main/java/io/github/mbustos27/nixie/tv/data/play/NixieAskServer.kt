@@ -6,15 +6,6 @@ import io.github.mbustos27.nixie.tv.jellyfin.NixieRetryAfter
 import kotlinx.coroutines.delay
 import org.jellyfin.sdk.api.client.exception.InvalidStatusException
 
-/**
- * TV 1.0.2 (Silo): the server refused to start a stream because the account's bitrate limit rules out every source it
- * could offer (HTTP 400, `PlaybackUnavailable`). The original file is over that limit too, so there is nothing to fall
- * back to; a smaller ask refused this way keeps the answer before it (see PlaybackRepository.askAgain). From the
- * contract, not yet a live Silo: whether it comes as a 400 or as a 200 with an ErrorCode a live server must settle.
- */
-class PlaybackUnavailableException(cause: Throwable? = null) :
-    RuntimeException("The server will not play this at the account's limit", cause)
-
 /** The longest `Retry-After` an open waits for by itself, once; a longer one is told to the viewer. */
 internal const val OPEN_BUSY_WAIT_MAX_SECONDS = 5
 
@@ -32,22 +23,17 @@ private const val MS_PER_SECOND = 1_000L
 internal suspend fun <T> askServer(call: suspend () -> T): T {
     var waited = false
     while (true) {
-        try {
+        val failure = try {
             return call()
         } catch (e: InvalidStatusException) {
-            val busy = NixieRetryAfter.of(e)
-            when {
-                busy != null -> {
-                    val seconds = busy.seconds ?: OPEN_BUSY_WAIT_DEFAULT_SECONDS
-                    if (waited || seconds > OPEN_BUSY_WAIT_MAX_SECONDS) throw busy
-                    waited = true
-                    delay(seconds * MS_PER_SECOND)
-                }
-
-                e.status == HTTP_BAD_REQUEST -> throw PlaybackUnavailableException(e)
-
-                else -> throw e
-            }
+            e
         }
+        val busy = NixieRetryAfter.of(failure)
+        val seconds = busy?.let { it.seconds ?: OPEN_BUSY_WAIT_DEFAULT_SECONDS }
+        if (seconds == null || waited || seconds > OPEN_BUSY_WAIT_MAX_SECONDS) {
+            throw busy ?: failure.takeIf { it.status != HTTP_BAD_REQUEST } ?: PlaybackUnavailableException(failure)
+        }
+        waited = true
+        delay(seconds * MS_PER_SECOND)
     }
 }

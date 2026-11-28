@@ -139,6 +139,7 @@ class Authenticator @Inject constructor(private val jellyfin: Jellyfin) {
             var busyPolls = 0
             while (true) {
                 delay(pollInterval)
+                // Null after a busy poll or an expired code: nothing to read this time round.
                 val state = try {
                     api.getQuickConnectState(session.secret).content
                 } catch (e: InvalidStatusException) {
@@ -148,16 +149,16 @@ class Authenticator @Inject constructor(private val jellyfin: Jellyfin) {
                     if (busy != null) {
                         if (++busyPolls > NixieRetryAfter.MAX_BUSY_POLLS) throw busy
                         delay(maxOf(pollInterval, NixieRetryAfter.waitSeconds(busy, floorSeconds = 0).seconds))
-                        continue
+                    } else {
+                        if (e.status != HTTP_NOT_FOUND) throw e
+                        // Expired: start over with a new code.
+                        session = api.initiateQuickConnect().content
+                        emit(QuickConnectState.WaitingForApproval(session.code))
                     }
-                    if (e.status != HTTP_NOT_FOUND) throw e
-                    // Expired: start over with a new code.
-                    session = api.initiateQuickConnect().content
-                    emit(QuickConnectState.WaitingForApproval(session.code))
-                    continue
+                    null
                 }
-                busyPolls = 0
-                if (state.authenticated) {
+                if (state != null) busyPolls = 0
+                if (state?.authenticated == true) {
                     val result = api.authenticateWithQuickConnect(session.secret).content
                     val user = result.toSignedInUser(server, deviceId)
                         ?: throw IllegalStateException("Server returned no access token")

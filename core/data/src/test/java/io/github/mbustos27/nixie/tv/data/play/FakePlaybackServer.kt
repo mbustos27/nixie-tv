@@ -19,6 +19,7 @@ import io.github.glacier_jellyfin.androidtv.core.data.settings.profileKey
 import io.github.glacier_jellyfin.androidtv.core.jellyfin.Authenticator
 import io.github.glacier_jellyfin.androidtv.core.jellyfin.playback.DeviceCapabilities
 import io.github.glacier_jellyfin.androidtv.core.jellyfin.playback.MediaCapabilityDetector
+import io.github.mbustos27.nixie.tv.jellyfin.NixieRetryAfter
 import io.mockk.every
 import io.mockk.mockk
 import java.util.UUID
@@ -32,7 +33,6 @@ import org.jellyfin.sdk.api.client.HttpClientOptions
 import org.jellyfin.sdk.api.client.HttpMethod
 import org.jellyfin.sdk.api.client.RawResponse
 import org.jellyfin.sdk.api.client.exception.InvalidStatusException
-import io.github.mbustos27.nixie.tv.jellyfin.NixieRetryAfter
 import org.jellyfin.sdk.api.sockets.SocketApi
 import org.jellyfin.sdk.api.sockets.SocketConnectionFactory
 import org.jellyfin.sdk.model.ClientInfo

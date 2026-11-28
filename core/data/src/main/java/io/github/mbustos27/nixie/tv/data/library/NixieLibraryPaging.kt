@@ -70,8 +70,11 @@ object NixieLibraryPaging {
      * ([firstSize]) while the list ([total]) goes on, which means the server caps a page (Silo: 1,000 rows). The rows
      * that came are then the real page size; asking for more would skip the rows between two pages.
      */
-    fun pageStride(asked: Int, firstSize: Int, total: Int): Int =
-        if (firstSize in 1 until asked && firstSize < total) firstSize else asked
+    fun pageStride(
+        asked: Int,
+        firstSize: Int,
+        total: Int,
+    ): Int = if (firstSize in 1 until asked && firstSize < total) firstSize else asked
 
     /** Requests at once while an index comes in the background: the pages the grid asks for meanwhile stay quick. */
     const val BACKGROUND_PARALLEL = 2

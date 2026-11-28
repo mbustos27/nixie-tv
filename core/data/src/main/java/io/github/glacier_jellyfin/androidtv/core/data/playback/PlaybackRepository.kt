@@ -774,32 +774,35 @@ class PlaybackRepository @Inject constructor(
             maxWidth: Int? = null,
             segmentSeconds: Int = DeviceProfiles.HLS_SEGMENT_SECONDS,
             smallAudio: Boolean = StreamBudget.smallAudioFor(bitrate),
-        ) = askServer { patientApi(api).mediaInfoApi.getPostedPlaybackInfo(
-            itemId = itemId,
-            data = PlaybackInfoDto(
-                userId = session.userId,
-                maxStreamingBitrate = bitrate,
-                maxAudioChannels = if (smallAudio) minOf(2, device.maxAudioChannels) else device.maxAudioChannels,
-                startTimeTicks = startMs * TICKS_PER_MS,
-                audioStreamIndex = audioIndex,
-                subtitleStreamIndex = subtitleIndex,
-                mediaSourceId = sourceId,
-                deviceProfile = DeviceProfiles.build(
-                    if (forLadder && DebugOptions.fitDisplay) device.fittingDisplay(maxHeight, maxWidth) else device,
-                    bitrate,
-                    playback.subtitleBurnIn,
-                    segments ?: HlsSegments.preferredFor(device),
-                    segmentSeconds,
-                    smallAudioBitrate = StreamBudget.SMALL_AUDIO_BITRATE.takeIf { smallAudio },
+        ) = askServer {
+            val shown = if (forLadder && DebugOptions.fitDisplay) device.fittingDisplay(maxHeight, maxWidth) else device
+            patientApi(api).mediaInfoApi.getPostedPlaybackInfo(
+                itemId = itemId,
+                data = PlaybackInfoDto(
+                    userId = session.userId,
+                    maxStreamingBitrate = bitrate,
+                    maxAudioChannels = if (smallAudio) minOf(2, device.maxAudioChannels) else device.maxAudioChannels,
+                    startTimeTicks = startMs * TICKS_PER_MS,
+                    audioStreamIndex = audioIndex,
+                    subtitleStreamIndex = subtitleIndex,
+                    mediaSourceId = sourceId,
+                    deviceProfile = DeviceProfiles.build(
+                        shown,
+                        bitrate,
+                        playback.subtitleBurnIn,
+                        segments ?: HlsSegments.preferredFor(device),
+                        segmentSeconds,
+                        smallAudioBitrate = StreamBudget.SMALL_AUDIO_BITRATE.takeIf { smallAudio },
+                    ),
+                    enableDirectPlay = true,
+                    enableDirectStream = true,
+                    enableTranscoding = true,
+                    allowVideoStreamCopy = true,
+                    allowAudioStreamCopy = true,
+                    autoOpenLiveStream = true,
                 ),
-                enableDirectPlay = true,
-                enableDirectStream = true,
-                enableTranscoding = true,
-                allowVideoStreamCopy = true,
-                allowAudioStreamCopy = true,
-                autoOpenLiveStream = true,
-            ),
-        ).content }
+            ).content
+        }
 
         // The bitrate setting only caps transcodes (design): ask without it first, so a
         // file above the cap still plays directly, and again with it when the server transcodes.
@@ -960,7 +963,8 @@ class PlaybackRepository @Inject constructor(
             // Nixie (TV 1.0.2, Silo): and a source id made from the item's own, which a server whose files have ids of
             // their own may not know (it answers NoCompatibleStream, no sources, as for an unreadable file).
             val madeUp = versionId == null && info.errorCode == PlaybackErrorCode.NO_COMPATIBLE_STREAM
-            if (sourceId != null && (info.errorCode == null || madeUp) && info.mediaSources.isEmpty()) {
+            val unknownSource = (info.errorCode == null || madeUp) && info.mediaSources.isEmpty()
+            if (sourceId != null && unknownSource) {
                 sourceId = null
                 askAgain(AUTO_BITRATE)
             }

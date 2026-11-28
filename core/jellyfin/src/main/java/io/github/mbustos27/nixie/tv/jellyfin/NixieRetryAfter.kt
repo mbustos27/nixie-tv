@@ -12,8 +12,11 @@ import org.jellyfin.sdk.api.client.exception.InvalidStatusException
  * that carries the status and no headers, so [NixieRetryAfterInterceptor] notes the header here as the answer comes in
  * (before the SDK throws), and whoever catches the exception asks [of]. Said in words, never retried in a loop: the wait is bounded by [MOST_SECONDS].
  */
-class ServerBusyException(val status: Int, val seconds: Int?, cause: Throwable? = null) :
-    RuntimeException("Server busy ($status${seconds?.let { ", retry after ${it}s" }.orEmpty()})", cause)
+class ServerBusyException(
+    val status: Int,
+    val seconds: Int?,
+    cause: Throwable? = null,
+) : RuntimeException("Server busy ($status${seconds?.let { ", retry after ${it}s" }.orEmpty()})", cause)
 
 object NixieRetryAfter {
     /** The longest wait the app obeys on its own; a longer one is only told to the viewer. */
@@ -28,13 +31,21 @@ object NixieRetryAfter {
     private const val TOO_MANY = 429
     private const val UNAVAILABLE = 503
 
-    private class Noted(val status: Int, val seconds: Int?, val at: Long)
+    private class Noted(
+        val status: Int,
+        val seconds: Int?,
+        val at: Long,
+    )
 
     @Volatile
     private var last: Noted? = null
 
     /** Called with every answer: remembers the `Retry-After` of a 429 or 503. */
-    fun note(status: Int, headers: Map<String, List<String>>, now: Long = System.currentTimeMillis()) {
+    fun note(
+        status: Int,
+        headers: Map<String, List<String>>,
+        now: Long = System.currentTimeMillis(),
+    ) {
         if (status != TOO_MANY && status != UNAVAILABLE) return
         val raw = headers.entries.firstOrNull { it.key.equals("Retry-After", ignoreCase = true) }?.value?.firstOrNull()
         last = Noted(status, parse(raw), now)

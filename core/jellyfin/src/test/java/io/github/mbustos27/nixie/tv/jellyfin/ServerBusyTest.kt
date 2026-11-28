@@ -44,7 +44,12 @@ class ServerBusyTest {
     @After
     fun tearDown() = NixieRetryAfter.clear()
 
-    private fun answer(path: String, status: Int, body: String = "{}", retryAfter: String? = null) {
+    private fun answer(
+        path: String,
+        status: Int,
+        body: String = "{}",
+        retryAfter: String? = null,
+    ) {
         val headers = retryAfter?.let { mapOf("Retry-After" to listOf(it)) } ?: emptyMap()
         script.getOrPut(path) { mutableListOf() } += Triple(status, body, headers)
     }
@@ -60,7 +65,12 @@ class ServerBusyTest {
         ),
     )
 
-    private val server = ServerInfo(id = "0123456789abcdef0123456789abcdef", name = "T", address = "http://t.invalid", version = "12.1.0")
+    private val server = ServerInfo(
+        id = "0123456789abcdef0123456789abcdef",
+        name = "T",
+        address = "http://t.invalid",
+        version = "12.1.0",
+    )
 
     private fun authenticator() = Authenticator(jellyfin).also { it.pollInterval = 10.milliseconds }
 
@@ -192,6 +202,7 @@ class ServerBusyTest {
             "HasConfiguredPassword":true,"HasConfiguredEasyPassword":false,"EnableAutoLogin":false}"""
         const val QUICK_CONNECT = """{"Authenticated":true,"Secret":"s","Code":"123456","DeviceId":"d",
             "DeviceName":"Test TV","AppName":"Nixie for TV","AppVersion":"test","DateAdded":"2026-11-21T10:00:00"}"""
-        const val AUTHENTICATED = """{"User":$USER,"AccessToken":"token","ServerId":"0123456789abcdef0123456789abcdef"}"""
+        const val AUTHENTICATED =
+            """{"User":$USER,"AccessToken":"token","ServerId":"0123456789abcdef0123456789abcdef"}"""
     }
 }

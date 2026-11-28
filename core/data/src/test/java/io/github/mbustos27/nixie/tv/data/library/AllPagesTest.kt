@@ -41,7 +41,11 @@ class AllPagesTest {
     private val credits = (1..CREDITS).map { id("credit", it) }
     private val sets = (1..SETS).map { id("box", it) }
 
-    private fun rows(all: List<UUID>, type: String, query: Map<String, Any?>): String {
+    private fun rows(
+        all: List<UUID>,
+        type: String,
+        query: Map<String, Any?>,
+    ): String {
         val start = query["startIndex"] as? Int ?: 0
         // Silo: 24 rows without a Limit, and no page above the cap; the count is the whole list.
         val limit = (query["limit"] as? Int ?: DEFAULT_PAGE).coerceAtMost(CAP)
@@ -56,7 +60,9 @@ class AllPagesTest {
         val types = (query["includeItemTypes"] as? Collection<*>).orEmpty()
         when {
             query["parentId"] == setId -> rows(members, "Movie", query)
+
             (query["personIds"] as? Collection<*>)?.isNotEmpty() == true -> rows(credits, "Movie", query)
+
             query["parentId"] != null && BaseItemKind.SERIES in types -> {
                 // How many shows this collection holds (a count): every second collection holds one.
                 val holds = sets.indexOf(query["parentId"]) % 2 == 0
@@ -85,28 +91,34 @@ class AllPagesTest {
     }
 
     @Test
-    fun `the Shows Collections tab finds the collections that hold a show among all 30, not the first 24`() = runBlocking {
-        val query = LibraryQuery(LibraryKind.Shows, scope = LibraryScope.Collections)
-        server.newRepository().firstPage(query, limit = 70)
-        val asked = requests.first { (it["ids"] as? Collection<*>)?.isNotEmpty() == true }["ids"] as Collection<*>
-        assertEquals(sets.filterIndexed { n, _ -> n % 2 == 0 }.toSet(), asked.toSet())
-    }
+    fun `the Shows Collections tab finds the collections that hold a show among all 30, not the first 24`() =
+        runBlocking {
+            val query = LibraryQuery(LibraryKind.Shows, scope = LibraryScope.Collections)
+            server.newRepository().firstPage(query, limit = 70)
+            val asked = requests.first { (it["ids"] as? Collection<*>)?.isNotEmpty() == true }["ids"] as Collection<*>
+            assertEquals(sets.filterIndexed { n, _ -> n % 2 == 0 }.toSet(), asked.toSet())
+        }
 
     @Test
-    fun `a single-file title whose file has an id of its own tells it, one with the item's id does not`() = runBlocking {
-        val own = "0123456789abcdef0123456789abcdef"
-        fun movie(id: Any?, source: String) = """{"Id":"$id","Name":"Film","Type":"Movie","MediaSources":[{"Id":"$source",
+    fun `a single-file title whose file has an id of its own tells it, one with the item's id does not`() =
+        runBlocking {
+            val own = "0123456789abcdef0123456789abcdef"
+            fun movie(id: Any?, source: String) =
+                """{"Id":"$id","Name":"Film","Type":"Movie","MediaSources":[{"Id":"$source",
             "Protocol":"File","Type":"Default","IsRemote":false,"ReadAtNativeFramerate":false,"IgnoreDts":false,
             "IgnoreIndex":false,"GenPtsInput":false,"SupportsTranscoding":true,"SupportsDirectStream":true,
             "SupportsDirectPlay":true,"IsInfiniteStream":false,"UseMostCompatibleTranscodingProfile":false,
             "RequiresOpening":false,"RequiresClosing":false,"RequiresLooping":false,"SupportsProbing":true,
             "MediaStreams":[],"MediaAttachments":[],"Formats":[],"RequiredHttpHeaders":{},"HasSegments":false,
             "TranscodingSubProtocol":"http"}]}"""
-        val silo = FakeLibraryServer(cache, item = { movie(it, own) }) { "{}" }.newDetails()
-        assertEquals(own, silo.details(setId).fileId)
-        val jellyfin = FakeLibraryServer(cache, item = { movie(it, it.toString().replace("-", "")) }) { "{}" }.newDetails()
-        assertNull(jellyfin.details(setId).fileId)
-    }
+            val silo = FakeLibraryServer(cache, item = { movie(it, own) }) { "{}" }.newDetails()
+            assertEquals(own, silo.details(setId).fileId)
+            val jellyfin = FakeLibraryServer(
+                cache,
+                item = { movie(it, it.toString().replace("-", "")) },
+            ) { "{}" }.newDetails()
+            assertNull(jellyfin.details(setId).fileId)
+        }
 
     @Test
     fun `a list of one page asks once`() = runBlocking {

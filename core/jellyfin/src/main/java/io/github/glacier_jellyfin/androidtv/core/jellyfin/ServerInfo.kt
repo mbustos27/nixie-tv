@@ -23,7 +23,8 @@ data class ServerInfo(
      * supported: Jellyfin never released it, but a Silo set up before its 12.1 defaults reports it (jellycompat-api.md);
      * no Jellyfin server says it, so no real Jellyfin 10.x is let in by it.
      */
-    val isSupported: Boolean get() = parsedVersion?.let { it >= MinimumServerVersion || it == SILO_OLD_DEFAULT } ?: false
+    val isSupported: Boolean
+        get() = parsedVersion?.let { it >= MinimumServerVersion || it == SILO_OLD_DEFAULT } ?: false
 }
 
 /** A server found on the local network, with the extra details the server list shows. */
