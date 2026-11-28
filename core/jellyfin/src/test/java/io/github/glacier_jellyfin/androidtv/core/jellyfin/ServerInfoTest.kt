@@ -21,6 +21,14 @@ class ServerInfoTest {
     }
 
     @Test
+    fun `10_12_0 is what an older Silo reports and is supported, the real 10_x releases are not`() {
+        assertTrue(server("10.12.0").isSupported)
+        assertFalse(server("10.11.11").isSupported)
+        assertFalse(server("10.12.1").isSupported)
+        assertFalse(server("10.10.7").isSupported)
+    }
+
+    @Test
     fun `older or unknown versions are not supported`() {
         assertFalse(server("10.11.4").isSupported)
         assertFalse(server(null).isSupported)

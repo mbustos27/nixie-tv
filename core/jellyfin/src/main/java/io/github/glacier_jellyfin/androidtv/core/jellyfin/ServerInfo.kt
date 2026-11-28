@@ -5,6 +5,9 @@ import org.jellyfin.sdk.model.ServerVersion
 /** Oldest server version Glacier supports. Older servers can still be used after confirmation. */
 val MinimumServerVersion = ServerVersion(12, 0, 0)
 
+/** The version a Silo reports when set up before its 12.1 defaults: a Jellyfin version that never existed. */
+private val SILO_OLD_DEFAULT = ServerVersion(10, 12, 0)
+
 /** A reachable Jellyfin server, as reported by its public system info. */
 data class ServerInfo(
     val id: String,
@@ -15,8 +18,12 @@ data class ServerInfo(
 ) {
     val parsedVersion: ServerVersion? get() = version?.let(ServerVersion::fromString)
 
-    /** False when the version is unknown or older than [MinimumServerVersion]. */
-    val isSupported: Boolean get() = parsedVersion?.let { it >= MinimumServerVersion } ?: false
+    /**
+     * False when the version is unknown or older than [MinimumServerVersion]. Nixie (TV 1.0.2, Silo): 10.12.0 counts as
+     * supported: Jellyfin never released it, but a Silo set up before its 12.1 defaults reports it (jellycompat-api.md);
+     * no Jellyfin server says it, so no real Jellyfin 10.x is let in by it.
+     */
+    val isSupported: Boolean get() = parsedVersion?.let { it >= MinimumServerVersion || it == SILO_OLD_DEFAULT } ?: false
 }
 
 /** A server found on the local network, with the extra details the server list shows. */
