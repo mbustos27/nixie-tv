@@ -486,3 +486,15 @@ gate's `RefusedTranscodeGate` on the TV's fake Jellyfin (`tvserver.py --refuse-t
 | `app/.../player/PlayerOsd.kt`, `app/.../detail/DetailScreen.kt` | "Ends at" and the player's clock through `rememberEndsAtClock()`: the TV's 12- or 24-hour setting | They were always 24-hour |
 | `app/.../trailer/TrailerScreen.kt` | The trailer's clock through `rememberEndsAtClock()` too | It shares the player's place |
 | `app/detekt-baseline.xml` | `lowerQuality`'s old condition dropped: it moved to `nothingToLower` | |
+
+## TV 1.0.2: Silo's Jellyfin-compatible API (from the contract, not yet a live Silo)
+
+| File | Change | Why |
+|---|---|---|
+| `core/data/.../media/LibraryRepository.kt` | `fetchAll` steps by what the first page returned (`NixieLibraryPaging.pageStride`), and the background page is 1,000; `showCollectionIds` lists every collection page by page (`NixieAllPages`) | Silo caps a page at 1,000 and answers a read without a limit with 24 rows: every second thousand of a big library's index was never fetched |
+| `core/data/.../media/DetailRepository.kt`, `DetailModels.kt` | A collection's members and a person's credits through `NixieAllPages`; `ItemDetails.fileId`, the id of a single file when it is not the item's own | Same 24 rows; Silo gives each file its own media-source id |
+| `core/data/.../playback/PlaybackRepository.kt` | Each PlaybackInfo call runs through `askServer` (wait once on a short 429/503, 400 is `PlaybackUnavailableException`); a refused smaller ask on a 400 or on no sources and no code keeps the answer before it; a source id made from the item's is asked again without it on `NoCompatibleStream`; no source and no code is `PlaybackUnavailableException` | `PlaybackUnavailable` is Silo's answer over the account's bitrate limit; SDK 1.9.4 reads that unknown ErrorCode as none |
+| `core/jellyfin/.../Authenticator.kt` | `SignInResult.Busy`; Quick Connect waits out up to 5 busy polls (`NixieRetryAfter`) and ends with `ServerBusyException`; `pollInterval` for tests | Silo answers 429 and 503 with `Retry-After` on sign-in and on the poll |
+| `core/jellyfin/.../JellyfinModule.kt`, `ServerInfo.kt` | The OkHttp client carries `NixieRetryAfterInterceptor` (the SDK's exception has no headers); `10.12.0` counts as supported | An older Silo reports 10.12.0, a version Jellyfin never released |
+| `app/.../setup/SignInViewModel.kt`, `QuickConnectViewModel.kt`, `player/PlayerViewModel.kt`, `PlaybackFailure.kt` | The busy words (`NixieServerBusy`), the button off for the wait, the failure card's own sentence (`failureNote`) | A viewer is told, in short plain words, what the server said |
+| `testing/fakeserver/` | `silofake.py`, the `silo` and `silo-10.12` profiles | The contract's behaviour for tests; nothing measured on a live Silo |
