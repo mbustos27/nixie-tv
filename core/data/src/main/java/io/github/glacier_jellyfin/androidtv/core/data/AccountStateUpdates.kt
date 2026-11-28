@@ -14,7 +14,14 @@ import io.github.glacier_jellyfin.androidtv.core.jellyfin.SignedInUser
  * still sign in there are moved over first with [withServerReplaced].
  */
 internal fun AccountState.withServer(server: ServerInfo, now: Long): AccountState {
-    val stored = StoredServer(server.id, server.name, server.address, server.version, lastUsedAt = now)
+    val stored = StoredServer(
+        server.id,
+        server.name,
+        server.address,
+        server.version,
+        lastUsedAt = now,
+        siloUrl = servers.firstOrNull { it.id == server.id }?.siloUrl, // Nixie (TV 1.0.2): kept across a re-add
+    )
     val remaining = serversReplacedBy(server).fold(this) { state, old -> state.withoutServer(old.id) }
     return remaining.copy(
         servers = remaining.servers.filterNot { it.id == server.id } + stored,

@@ -26,6 +26,8 @@ data class StoredServer(
     val address: String,
     val version: String?,
     val lastUsedAt: Long,
+    /** Nixie (TV 1.0.2, Silo native): the server's own Silo address when it was added through it; kept for later steps. */
+    val siloUrl: String? = null,
 )
 
 @Serializable

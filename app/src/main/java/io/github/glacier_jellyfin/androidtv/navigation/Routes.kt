@@ -14,6 +14,10 @@ data object ServerAddressRoute
 @Serializable
 data class SignInRoute(val serverId: String, val username: String? = null)
 
+/** Nixie (TV 1.0.2, Silo native): the address typed is a Silo server's own; sign in to Silo, then through its Jellyfin layer. */
+@Serializable
+data class SiloSignInRoute(val address: String)
+
 /** Sign-in by approving a code on another device. */
 @Serializable
 data class QuickConnectRoute(val serverId: String)

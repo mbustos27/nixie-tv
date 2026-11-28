@@ -28,6 +28,7 @@ import io.github.glacier_jellyfin.androidtv.search.SearchScreen
 import io.github.glacier_jellyfin.androidtv.seerr.SeerrScreen
 import io.github.glacier_jellyfin.androidtv.settings.SettingsScreen
 import io.github.glacier_jellyfin.androidtv.setup.QuickConnectScreen
+import io.github.glacier_jellyfin.androidtv.setup.SiloSignInScreen
 import io.github.glacier_jellyfin.androidtv.setup.ServerAddressScreen
 import io.github.glacier_jellyfin.androidtv.setup.ServerListScreen
 import io.github.glacier_jellyfin.androidtv.setup.SignInScreen
@@ -132,6 +133,7 @@ fun GlacierNavHost(
         }
         composable<ServerAddressRoute> { ServerAddressScreen(onNavigate = navigate, onBack = back) }
         composable<SignInRoute> { SignInScreen(onNavigate = navigate) }
+        composable<SiloSignInRoute> { SiloSignInScreen(onNavigate = navigate) }
         composable<QuickConnectRoute> { QuickConnectScreen(onNavigate = navigate, onBack = back) }
         composable<ProfilesRoute> { ProfilesScreen(onNavigate = navigate) }
         composable<HomeRoute> { entry ->

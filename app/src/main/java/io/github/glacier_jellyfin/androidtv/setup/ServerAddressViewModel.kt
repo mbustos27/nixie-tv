@@ -7,7 +7,9 @@ import io.github.glacier_jellyfin.androidtv.R
 import io.github.glacier_jellyfin.androidtv.core.jellyfin.ResolveResult
 import io.github.glacier_jellyfin.androidtv.core.jellyfin.ServerFinder
 import io.github.glacier_jellyfin.androidtv.core.jellyfin.ServerInfo
+import io.github.glacier_jellyfin.androidtv.navigation.SiloSignInRoute
 import io.github.glacier_jellyfin.androidtv.ui.UiEvent
+import io.github.mbustos27.nixie.tv.jellyfin.SiloApiFactory
 import javax.inject.Inject
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -28,6 +30,7 @@ data class ServerAddressState(
 class ServerAddressViewModel @Inject constructor(
     private val finder: ServerFinder,
     private val connector: ServerConnector,
+    private val silo: SiloApiFactory,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ServerAddressState())
@@ -47,10 +50,19 @@ class ServerAddressViewModel @Inject constructor(
         connectJob?.cancel()
         connectJob = viewModelScope.launch {
             _state.update { it.copy(connecting = input) }
+            val started = System.nanoTime()
             when (val result = finder.resolve(input)) {
                 ResolveResult.NotFound -> {
+                    // Nixie (TV 1.0.2, Silo native): one look at /api/v2/system/info, so a Silo server's own address is
+                    // recognised; never after a slow answer (a timeout says nothing about what is there).
+                    val quick = System.nanoTime() - started < SLOW_NS
+                    val address = if (quick) silo.baseAddress(input)?.takeIf { silo.create(it).detect() } else null
                     _state.update { it.copy(connecting = null) }
-                    _events.send(UiEvent.Toast(R.string.address_not_found, listOf(input)))
+                    if (address != null) {
+                        _events.send(UiEvent.Navigate(SiloSignInRoute(address)))
+                    } else {
+                        _events.send(UiEvent.Toast(R.string.address_not_found, listOf(input)))
+                    }
                 }
 
                 is ResolveResult.Found -> {
@@ -93,5 +105,6 @@ class ServerAddressViewModel @Inject constructor(
 
     private companion object {
         const val MIN_HOST_LENGTH = 4
+        const val SLOW_NS = 8_000_000_000L
     }
 }

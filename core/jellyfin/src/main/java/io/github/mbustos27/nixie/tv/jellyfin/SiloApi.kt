@@ -3,18 +3,18 @@
 package io.github.mbustos27.nixie.tv.jellyfin
 
 import java.io.IOException
+import java.util.concurrent.TimeUnit
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -198,5 +198,30 @@ class SiloApi(private val http: OkHttpClient, baseAddress: String, private val d
         const val UNAVAILABLE = 503
         const val DEFAULT_EXPIRES = 900
         const val DEFAULT_INTERVAL = 5
+    }
+}
+
+/** Makes a [SiloApi] per sign-in attempt, with a Silo device id of its own (like Jellyfin's per-attempt device id). */
+@Singleton
+class SiloApiFactory @Inject constructor() {
+    private val http = OkHttpClient.Builder()
+        .callTimeout(CALL_SECONDS, TimeUnit.SECONDS)
+        .followRedirects(false)
+        .build()
+
+    fun create(address: String): SiloApi = SiloApi(http, address, DeviceIds.fresh())
+
+    /** The address typed in as Silo's own base address: http for a host with a port or an IP address, else https. */
+    fun baseAddress(input: String): String? {
+        val text = input.trim().trimEnd('/')
+        if (text.isEmpty()) return null
+        if (text.startsWith("http://", true) || text.startsWith("https://", true)) return text
+        val host = text.substringBefore('/').substringBefore(':')
+        val plain = ':' in text.substringBefore('/') || host.equals("localhost", true) || host.all { it.isDigit() || it == '.' }
+        return (if (plain) "http://" else "https://") + text
+    }
+
+    private companion object {
+        const val CALL_SECONDS = 15L
     }
 }
