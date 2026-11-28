@@ -18,9 +18,9 @@ sealed interface ResolveResult {
 
     /**
      * No candidate address answered like a Jellyfin server. [inconclusive] (Nixie, TV 1.0.2): a candidate failed in a way that
-     * says nothing about what is there (a pause asked for, a timeout, a TLS failure), so nothing else is tried at the address.
+     * says nothing about what is there (a pause asked for, a timeout, a TLS failure): the addresses are in [inconclusive], and nothing else is tried at them.
      */
-    data class NotFound(val inconclusive: Boolean = false) : ResolveResult
+    data class NotFound(val inconclusive: Set<String> = emptySet()) : ResolveResult
 }
 
 @Singleton
@@ -46,7 +46,8 @@ class ServerFinder @Inject constructor(private val jellyfin: Jellyfin) {
             val info = byAddress[address]?.systemInfo?.getOrNull() ?: continue
             info.toServerInfo(address)?.let { return ResolveResult.Found(it) }
         }
-        val inconclusive = answers.any { InconclusiveFailure.of(it.systemInfo.exceptionOrNull()) }
+        val inconclusive = answers.filter { InconclusiveFailure.of(it.systemInfo.exceptionOrNull()) }
+            .map { it.address.trimEnd('/').lowercase() }.toSet()
         return ResolveResult.NotFound(inconclusive)
     }
 
