@@ -22,7 +22,9 @@ import io.github.glacier_jellyfin.androidtv.core.log.DebugOptions
 import io.github.glacier_jellyfin.androidtv.core.log.DebugThrottle
 import io.github.glacier_jellyfin.androidtv.core.log.Log
 import io.github.mbustos27.nixie.tv.data.play.DisplayPanel
+import io.github.mbustos27.nixie.tv.data.play.PlaybackUnavailableException
 import io.github.mbustos27.nixie.tv.data.play.SmallerStreamRefusals
+import io.github.mbustos27.nixie.tv.data.play.askServer
 import io.github.mbustos27.nixie.tv.data.play.pictureOnlyCopied
 import io.github.mbustos27.nixie.tv.data.watchnext.WatchNextProgress
 import java.net.HttpURLConnection
@@ -772,7 +774,7 @@ class PlaybackRepository @Inject constructor(
             maxWidth: Int? = null,
             segmentSeconds: Int = DeviceProfiles.HLS_SEGMENT_SECONDS,
             smallAudio: Boolean = StreamBudget.smallAudioFor(bitrate),
-        ) = patientApi(api).mediaInfoApi.getPostedPlaybackInfo(
+        ) = askServer { patientApi(api).mediaInfoApi.getPostedPlaybackInfo(
             itemId = itemId,
             data = PlaybackInfoDto(
                 userId = session.userId,
@@ -797,7 +799,7 @@ class PlaybackRepository @Inject constructor(
                 allowAudioStreamCopy = true,
                 autoOpenLiveStream = true,
             ),
-        ).content
+        ).content }
 
         // The bitrate setting only caps transcodes (design): ask without it first, so a
         // file above the cap still plays directly, and again with it when the server transcodes.
@@ -837,9 +839,21 @@ class PlaybackRepository @Inject constructor(
             // the cap's and the display's.
             suspend fun askAgain(bitrate: Int, fitDisplay: Boolean = false): Boolean {
                 val unused = info
-                val answer = playbackInfo(bitrate, forLadder = fitDisplay)
+                // Nixie (TV 1.0.2, Silo): a server over its bitrate limit refuses the smaller stream with a 400
+                // (PlaybackUnavailable): the same as NoCompatibleStream, while the answer before it plays.
+                val answer = try {
+                    playbackInfo(bitrate, forLadder = fitDisplay)
+                } catch (e: PlaybackUnavailableException) {
+                    if (!unused.playable()) throw e
+                    refusal = PlaybackErrorCode.NO_COMPATIBLE_STREAM
+                    Log.w(TAG, "The server refused the stream asked at ${StreamBudget.describe(bitrate)}: ${e.message}")
+                    return false
+                }
                 if (unused.playable() && !answer.playable()) {
-                    refusal = answer.errorCode ?: refusal
+                    // Nixie (TV 1.0.2, Silo): no sources and a code the SDK does not know (PlaybackUnavailable) refuse as well.
+                    refusal = answer.errorCode
+                        ?: PlaybackErrorCode.NO_COMPATIBLE_STREAM.takeIf { answer.mediaSources.isEmpty() }
+                        ?: refusal
                     Log.w(
                         TAG,
                         "The server refused the stream asked at ${StreamBudget.describe(bitrate)}" +
@@ -943,7 +957,10 @@ class PlaybackRepository @Inject constructor(
                 return true
             }
             // Several versions where the first is not named after the item: ask without the source.
-            if (sourceId != null && info.errorCode == null && info.mediaSources.isEmpty()) {
+            // Nixie (TV 1.0.2, Silo): and a source id made from the item's own, which a server whose files have ids of
+            // their own may not know (it answers NoCompatibleStream, no sources, as for an unreadable file).
+            val madeUp = versionId == null && info.errorCode == PlaybackErrorCode.NO_COMPATIBLE_STREAM
+            if (sourceId != null && (info.errorCode == null || madeUp) && info.mediaSources.isEmpty()) {
                 sourceId = null
                 askAgain(AUTO_BITRATE)
             }
@@ -1015,7 +1032,9 @@ class PlaybackRepository @Inject constructor(
                 }
             }
             info.errorCode?.let { error("Server refused playback: $it") }
-            val source = info.mediaSources.firstOrNull() ?: error("Server returned no media source")
+            // Nixie (TV 1.0.2, Silo): SDK 1.9.4 reads an ErrorCode it does not know (Silo's PlaybackUnavailable, answered with
+            // 200 and no sources) as no code at all, so no source and no code is that refusal.
+            val source = info.mediaSources.firstOrNull() ?: throw PlaybackUnavailableException()
 
             val baseUrl = checkNotNull(api.baseUrl).trimEnd('/')
             val streams = source.mediaStreams.orEmpty()

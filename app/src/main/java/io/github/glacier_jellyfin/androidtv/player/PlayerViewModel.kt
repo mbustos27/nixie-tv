@@ -70,9 +70,12 @@ import io.github.glacier_jellyfin.androidtv.navigation.PlayerRoute
 import io.github.glacier_jellyfin.androidtv.ui.UiEvent
 import io.github.mbustos27.nixie.tv.data.play.CreditsRule
 import io.github.mbustos27.nixie.tv.data.play.NextEpisodeRule
+import io.github.mbustos27.nixie.tv.data.play.PlaybackUnavailableException
 import io.github.mbustos27.nixie.tv.data.skips.SkipChain
 import io.github.mbustos27.nixie.tv.data.skips.SkipSources
+import io.github.mbustos27.nixie.tv.jellyfin.ServerBusyException
 import io.github.mbustos27.nixie.tv.play.PlayerReturn
+import io.github.mbustos27.nixie.tv.start.NixieServerBusy
 import io.github.mbustos27.nixie.tv.play.Standby
 import io.github.mbustos27.nixie.tv.play.StandbyOpen
 import io.github.mbustos27.nixie.tv.play.StartTiming
@@ -111,6 +114,8 @@ data class PlayerUiState(
     val failedOnDevice: Boolean = false,
     /** What failed, for the issue: Media3's error name and code, or the exception's class. */
     val failureCode: String? = null,
+    /** Nixie (TV 1.0.2, Silo): what the server said in words (busy, over the account's limit): string and arguments. */
+    val failureNote: Pair<Int, List<Any>>? = null,
     /** The log offered on the local network while the failure is shown; null without a network. */
     val logShare: LogShare? = null,
     /** The log could not be offered: the device has no network. */
@@ -628,13 +633,15 @@ class PlayerViewModel @Inject constructor(
                     failed = false,
                     failedOnDevice = false,
                     failureCode = null,
+                    failureNote = null,
                     trackPanel = null,
                 )
             }
             try {
                 val item = _state.value.details ?: details.details(itemId).let { loaded ->
                     // The file the detail page showed, else the one picked for the title or show.
-                    if (versionId == null) versionId = versions.choose(loaded)?.id
+                    // Nixie (TV 1.0.2, Silo): a single file with an id of its own is asked for by it.
+                    if (versionId == null) versionId = versions.choose(loaded)?.id ?: loaded.fileId
                     loaded.forVersion(versionId)
                 }.also { d ->
                     _state.update { it.copy(details = d) }
@@ -717,9 +724,16 @@ class PlayerViewModel @Inject constructor(
                     return@launch
                 }
                 Log.w(TAG, "Opening playback failed", e)
-                fail(e.javaClass.simpleName, onDevice = false)
+                fail(e.javaClass.simpleName, onDevice = false, note = serverNote(e))
             }
         }
+    }
+
+    /** Nixie (TV 1.0.2, Silo): what the server said, in words, for the failure card; null for any other failure. */
+    private fun serverNote(e: Exception): Pair<Int, List<Any>>? = when {
+        e is ServerBusyException -> NixieServerBusy.message(e)
+        e is PlaybackUnavailableException -> R.string.nixie_server_over_limit to emptyList()
+        else -> null
     }
 
     /** The player's request for a stream of the title that [opened] describes, to play from [start]. */
@@ -1884,12 +1898,13 @@ class PlayerViewModel @Inject constructor(
      * phone can fetch it for a report straight from the dialog; nothing is served until Yes ([answerLog]). The log
      * already holds the failure, written just before.
      */
-    private fun fail(code: String, onDevice: Boolean) {
+    private fun fail(code: String, onDevice: Boolean, note: Pair<Int, List<Any>>? = null) {
         _state.update {
             it.copy(
                 failed = true,
                 failedOnDevice = onDevice,
                 failureCode = code,
+                failureNote = note,
                 loading = false,
                 logAsk = !logAnswered && it.logShare == null && !it.logOffline,
             )

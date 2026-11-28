@@ -98,9 +98,11 @@ internal fun PlaybackFailureCard(
                     )
                 }
                 Text(
-                    stringResource(
-                        if (state.failedOnDevice) R.string.player_error_device_body else R.string.player_error_body,
-                    ),
+                    // Nixie (TV 1.0.2, Silo): what the server said, when it said something (busy, over the account's limit).
+                    state.failureNote?.let { (id, args) -> stringResource(id, *args.toTypedArray()) }
+                        ?: stringResource(
+                            if (state.failedOnDevice) R.string.player_error_device_body else R.string.player_error_body,
+                        ),
                     style = GlacierText.body(21),
                     color = GlacierColors.Mist,
                 )

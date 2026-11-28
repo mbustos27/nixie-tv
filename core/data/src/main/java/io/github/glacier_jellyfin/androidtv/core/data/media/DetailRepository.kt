@@ -82,6 +82,8 @@ class DetailRepository @Inject constructor(
                 .distinct(),
             studios = dto.studios.orEmpty().mapNotNull { it.name?.takeIf(String::isNotBlank) },
             versions = versions(session, dto),
+            fileId = dto.mediaSources.orEmpty().singleOrNull()?.id
+                ?.takeIf { it.isNotBlank() && it.replace("-", "") != dto.id.toString().replace("-", "") },
         )
     }
 

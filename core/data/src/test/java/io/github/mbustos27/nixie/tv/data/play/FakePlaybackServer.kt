@@ -31,6 +31,8 @@ import org.jellyfin.sdk.api.client.ApiClientFactory
 import org.jellyfin.sdk.api.client.HttpClientOptions
 import org.jellyfin.sdk.api.client.HttpMethod
 import org.jellyfin.sdk.api.client.RawResponse
+import org.jellyfin.sdk.api.client.exception.InvalidStatusException
+import io.github.mbustos27.nixie.tv.jellyfin.NixieRetryAfter
 import org.jellyfin.sdk.api.sockets.SocketApi
 import org.jellyfin.sdk.api.sockets.SocketConnectionFactory
 import org.jellyfin.sdk.model.ClientInfo
@@ -103,6 +105,13 @@ internal class FakePlaybackServer(
     private val refuses: (PlaybackInfoDto, Choice) -> Boolean = { _, _ -> false },
     // Nixie (tv-1.0.1): the HTTP status of each PlaybackInfo answer (401: the token no longer counts).
     private val status: (PlaybackInfoDto) -> Int = { 200 },
+    // Nixie (TV 1.0.2, Silo): an HTTP failure as the SDK's OkHttp client raises it: the status and the answer's headers
+    // (Retry-After), noted by the interceptor, then an InvalidStatusException that carries only the status.
+    private val failure: (PlaybackInfoDto) -> Pair<Int, Map<String, List<String>>>? = { null },
+    // Nixie (TV 1.0.2, Silo): a 200 body of the test's own (PlaybackUnavailable, no sources), in place of the fake's.
+    private val body: (PlaybackInfoDto) -> String? = { null },
+    // Nixie (TV 1.0.2, Silo): the id the file's source carries (a Silo gives each file its own, not the item's id).
+    private val sourceId: String = SOURCE,
 ) {
     val asked: MutableList<PlaybackInfoDto> = java.util.Collections.synchronizedList(mutableListOf())
     val choices: MutableList<Choice> = java.util.Collections.synchronizedList(mutableListOf())
@@ -264,17 +273,17 @@ internal class FakePlaybackServer(
         Choice.DirectPlay, is Choice.Refused -> null
 
         Choice.DirectStream ->
-            "/videos/$ITEM/master.m3u8?MediaSourceId=$SOURCE&VideoCodec=${title.videoCodec}" +
+            "/videos/$ITEM/master.m3u8?MediaSourceId=$sourceId&VideoCodec=${title.videoCodec}" +
                 "&AudioCodec=${title.audioCodec}&AudioStreamIndex=1&VideoBitrate=${title.videoBitrate}" +
                 "&SegmentContainer=ts&TranscodeReasons=$CONTAINER"
 
         is Choice.CopyVideo ->
-            "/videos/$ITEM/master.m3u8?MediaSourceId=$SOURCE&VideoCodec=${title.videoCodec}&AudioCodec=eac3" +
+            "/videos/$ITEM/master.m3u8?MediaSourceId=$sourceId&VideoCodec=${title.videoCodec}&AudioCodec=eac3" +
                 "&AudioStreamIndex=1&VideoBitrate=${title.videoBitrate}&SegmentContainer=ts" +
                 "&TranscodeReasons=${choice.reasons.joinToString(",")}"
 
         is Choice.EncodeVideo ->
-            "/videos/$ITEM/master.m3u8?MediaSourceId=$SOURCE&VideoCodec=hevc&AudioCodec=eac3&AudioStreamIndex=1" +
+            "/videos/$ITEM/master.m3u8?MediaSourceId=$sourceId&VideoCodec=hevc&AudioCodec=eac3&AudioStreamIndex=1" +
                 "&VideoBitrate=20000000&SegmentContainer=ts" +
                 (choice.maxWidth?.let { "&MaxWidth=$it" } ?: "") +
                 (choice.maxHeight?.let { "&MaxHeight=$it" } ?: "") +
@@ -289,7 +298,7 @@ internal class FakePlaybackServer(
         val refused = choice is Choice.Refused
         val dolbyVision = title.dolbyVisionProfile?.let { ""","DvProfile":$it,"DvLevel":6""" } ?: ""
         return """
-            {"MediaSources":[{"Protocol":"File","Id":"$SOURCE","Path":"/media/film.mkv","Type":"Default",
+            {"MediaSources":[{"Protocol":"File","Id":"$sourceId","Path":"/media/film.mkv","Type":"Default",
              "Container":"${title.container}","Size":1000000000,"Name":"Film","IsRemote":false,"ETag":"e",
              "RunTimeTicks":72000000000,"ReadAtNativeFramerate":false,"IgnoreDts":false,"IgnoreIndex":false,
              "GenPtsInput":false,"SupportsTranscoding":${!refused},"SupportsDirectStream":$stream,"SupportsDirectPlay":$direct,
@@ -357,6 +366,15 @@ internal class FakePlaybackServer(
             // The user's configuration (subtitle mode) is not part of these tests: the app goes on without it.
             check(pathTemplate == "/Items/{itemId}/PlaybackInfo") { "not on this server: $pathTemplate" }
             val dto = requestBody as PlaybackInfoDto
+            failure(dto)?.let { (code, headers) ->
+                asked += dto
+                NixieRetryAfter.note(code, headers)
+                throw InvalidStatusException(code)
+            }
+            body(dto)?.let { custom ->
+                asked += dto
+                return RawResponse(custom.toByteArray(), 200, mapOf("content-type" to listOf("application/json")))
+            }
             val code = status(dto)
             if (code != 200) {
                 asked += dto

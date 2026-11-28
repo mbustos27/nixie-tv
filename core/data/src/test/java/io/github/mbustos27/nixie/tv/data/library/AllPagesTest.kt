@@ -13,6 +13,7 @@ import kotlinx.coroutines.runBlocking
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -92,11 +93,27 @@ class AllPagesTest {
     }
 
     @Test
+    fun `a single-file title whose file has an id of its own tells it, one with the item's id does not`() = runBlocking {
+        val own = "0123456789abcdef0123456789abcdef"
+        fun movie(id: Any?, source: String) = """{"Id":"$id","Name":"Film","Type":"Movie","MediaSources":[{"Id":"$source",
+            "Protocol":"File","Type":"Default","IsRemote":false,"ReadAtNativeFramerate":false,"IgnoreDts":false,
+            "IgnoreIndex":false,"GenPtsInput":false,"SupportsTranscoding":true,"SupportsDirectStream":true,
+            "SupportsDirectPlay":true,"IsInfiniteStream":false,"UseMostCompatibleTranscodingProfile":false,
+            "RequiresOpening":false,"RequiresClosing":false,"RequiresLooping":false,"SupportsProbing":true,
+            "MediaStreams":[],"MediaAttachments":[],"Formats":[],"RequiredHttpHeaders":{},"HasSegments":false,
+            "TranscodingSubProtocol":"http"}]}"""
+        val silo = FakeLibraryServer(cache, item = { movie(it, own) }) { "{}" }.newDetails()
+        assertEquals(own, silo.details(setId).fileId)
+        val jellyfin = FakeLibraryServer(cache, item = { movie(it, it.toString().replace("-", "")) }) { "{}" }.newDetails()
+        assertNull(jellyfin.details(setId).fileId)
+    }
+
+    @Test
     fun `a list of one page asks once`() = runBlocking {
-        val few = FakeLibraryServer(cache) { query ->
+        val few = FakeLibraryServer(cache, answer = { query ->
             requests += query
             rows(members.take(3), "Movie", query)
-        }
+        })
         assertEquals(3, few.newDetails().collectionItems(setId).size)
         assertEquals(1, requests.size)
     }

@@ -39,7 +39,12 @@ import org.jellyfin.sdk.model.DeviceInfo
  * A signed-in [LibraryRepository] whose SDK client answers every /Items request with [answer] (the request's query
  * parameters in, the JSON body out), its indexes saved in [cache]. For the library tests.
  */
-internal class FakeLibraryServer(private val cache: File, private val answer: suspend (Map<String, Any?>) -> String) {
+internal class FakeLibraryServer(
+    private val cache: File,
+    /** TV 1.0.2: the body of GET /Items/{id}, by the item's id; the default is a person. */
+    private val item: (Any?) -> String = { id -> """{"Id":"$id","Name":"A Person","Type":"Person"}""" },
+    private val answer: suspend (Map<String, Any?>) -> String,
+) {
     private lateinit var sessions: SessionManager
 
     private lateinit var accounts: AccountRepository
@@ -118,8 +123,7 @@ internal class FakeLibraryServer(private val cache: File, private val answer: su
             requestBody: Any?,
         ): RawResponse {
             if (pathTemplate == "/Items/{itemId}") {
-                val id = pathParameters["itemId"]
-                val body = """{"Id":"$id","Name":"A Person","Type":"Person"}"""
+                val body = item(pathParameters["itemId"])
                 return RawResponse(body.toByteArray(), 200, mapOf("content-type" to listOf("application/json")))
             }
             check(pathTemplate == "/Items") { "unexpected $pathTemplate" }

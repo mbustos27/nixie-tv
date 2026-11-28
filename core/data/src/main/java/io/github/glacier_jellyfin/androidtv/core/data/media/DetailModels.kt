@@ -42,6 +42,11 @@ data class ItemDetails(
     val studios: List<String> = emptyList(),
     /** The title's files when it has several, in the server's order; empty for a single file. */
     val versions: List<MediaVersion> = emptyList(),
+    /**
+     * Nixie (TV 1.0.2, Silo): the id of the one file of a single-file title when it is not the item's own id (Silo gives
+     * each file an id of its own; Jellyfin's is the item's). Null otherwise.
+     */
+    val fileId: String? = null,
 )
 
 data class EpisodeNeighbours(val previous: MediaItem?, val next: MediaItem?)
