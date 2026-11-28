@@ -86,6 +86,7 @@ class SiloApi(
     private val http: OkHttpClient,
     baseAddress: String,
     private val deviceId: String,
+    private val deviceName: String = "Nixie for TV",
 ) {
     private val base = baseAddress.trim().trimEnd('/')
 
@@ -121,7 +122,7 @@ class SiloApi(
             "/api/v2/auth/device/start",
             token = null,
             body = buildJsonObject {
-                put("device_name", "Nixie for TV")
+                put("device_name", deviceName)
                 put("device_platform", "AndroidTV")
             },
         )
@@ -130,7 +131,7 @@ class SiloApi(
             userCode = root.text("user_code").orEmpty(),
             verificationUri = root.text("verification_uri").orEmpty(),
             expiresIn = root.number("expires_in") ?: DEFAULT_EXPIRES,
-            interval = (root.number("interval") ?: DEFAULT_INTERVAL).coerceAtLeast(1),
+            interval = (root.number("interval") ?: DEFAULT_INTERVAL).coerceIn(1, MOST_SECONDS),
         )
     }
 
@@ -143,7 +144,7 @@ class SiloApi(
         val tokens = root["tokens"] as? JsonObject
         return SiloDevicePoll(
             status = root.text("status") ?: "pending",
-            pollAfter = (root.number("poll_after") ?: DEFAULT_INTERVAL).coerceAtLeast(1),
+            pollAfter = (root.number("poll_after") ?: DEFAULT_INTERVAL).coerceIn(1, MOST_SECONDS),
             accessToken = tokens?.text("access_token"),
             profileId = root.text("profile_id"),
             profileToken = root.text("profile_token"),
@@ -197,6 +198,15 @@ class SiloApi(
         )
     }
 
+    /** Ends a pending device login (cancel, failure, expiry, leaving the screen). Never throws: it expires by itself. */
+    suspend fun cancelDeviceLogin(deviceCode: String) {
+        try {
+            post("/api/v2/auth/device/cancel", null, buildJsonObject { put("device_code", deviceCode) })
+        } catch (e: SiloException) {
+            // expires by itself
+        }
+    }
+
     /** Never throws: a session that can't be ended is left to expire. */
     suspend fun logout(token: String) {
         try {
@@ -224,7 +234,7 @@ class SiloApi(
     private fun request(path: String, token: String? = null): Request.Builder = Request.Builder().url(base + path)
         .header("Accept", "application/json")
         .header("X-Silo-Device-Id", deviceId)
-        .header("X-Silo-Device-Name", "Nixie for TV")
+        .header("X-Silo-Device-Name", deviceName)
         .header("X-Silo-Device-Platform", "AndroidTV")
         .apply { token?.let { header("Authorization", "Bearer $it") } }
 
@@ -277,18 +287,23 @@ class SiloApi(
         const val UNAVAILABLE = 503
         const val DEFAULT_EXPIRES = 900
         const val DEFAULT_INTERVAL = 5
+        const val MOST_SECONDS = 60
     }
 }
 
 /** Makes a [SiloApi] per sign-in attempt, with a Silo device id of its own (like Jellyfin's per-attempt device id). */
 @Singleton
-class SiloApiFactory @Inject constructor() {
+class SiloApiFactory(private val deviceName: String) {
+    /** The device name the Jellyfin path sends, so the one TV is one device to the server. */
+    @Inject
+    constructor(jellyfin: org.jellyfin.sdk.Jellyfin) : this(jellyfin.deviceFor(null).name)
+
     private val http = OkHttpClient.Builder()
         .callTimeout(CALL_SECONDS, TimeUnit.SECONDS)
         .followRedirects(false)
         .build()
 
-    fun create(address: String): SiloApi = SiloApi(http, address, DeviceIds.fresh())
+    fun create(address: String): SiloApi = SiloApi(http, address, DeviceIds.fresh(), deviceName)
 
     /** The address typed in as Silo's own base address: http for a host with a port or an IP address, else https. */
     fun baseAddress(input: String): String? {
@@ -305,4 +320,58 @@ class SiloApiFactory @Inject constructor() {
     private companion object {
         const val CALL_SECONDS = 15L
     }
+}
+
+/** What to do with the address Silo says its Jellyfin layer is at (its `public_url` is "as configured; not validated"). */
+sealed interface HintCheck {
+    /** Same scheme and host as the address typed: used without asking. */
+    data class Same(val url: String) : HintCheck
+
+    /** A well-formed http(s) address that differs: shown plainly, and used only if the viewer says so. */
+    data class Ask(val url: String) : HintCheck
+
+    /** Not an address to use: user-info, another scheme, no host. */
+    data object Rejected : HintCheck
+}
+
+object PublicUrl {
+    fun judge(typedSilo: String, hint: String): HintCheck {
+        val url = parse(hint) ?: return HintCheck.Rejected
+        val typed = parse(typedSilo) ?: return HintCheck.Ask(url.first)
+        val same = url.second.scheme == typed.second.scheme && url.second.host.equals(
+            typed.second.host,
+            ignoreCase = true,
+        )
+        return if (same) HintCheck.Same(url.first) else HintCheck.Ask(url.first)
+    }
+
+    /** The cleaned address and its parts; null for anything that is not a plain http(s) address with a host and no user-info. */
+    private fun parse(text: String): Pair<String, java.net.URI>? {
+        val uri = try {
+            java.net.URI(text.trim())
+        } catch (e: java.net.URISyntaxException) {
+            return null
+        }
+        val scheme = uri.scheme?.lowercase()
+        val plain = scheme == "http" || scheme == "https"
+        val named = !uri.host.isNullOrEmpty() && uri.userInfo == null
+        if (!plain || !named) return null
+        val port = if (uri.port >= 0) ":${uri.port}" else ""
+        return "$scheme://${uri.host}$port${uri.path.orEmpty().trimEnd('/')}" to uri
+    }
+}
+
+/** Failures that say nothing about what is at an address (a pause was asked for, a timeout, a TLS problem): no second look at it. */
+object InconclusiveFailure {
+    fun of(e: Throwable?): Boolean = generateSequence(e) { it.cause }.take(DEPTH).any {
+        it is java.net.SocketTimeoutException || it is javax.net.ssl.SSLException ||
+            it is java.util.concurrent.TimeoutException ||
+            (
+                it is org.jellyfin.sdk.api.client.exception.InvalidStatusException &&
+                    (it.status == 429 || it.status == 503)
+                ) ||
+            it.javaClass.simpleName.contains("Timeout")
+    }
+
+    private const val DEPTH = 6
 }

@@ -31,6 +31,23 @@ class AccountStateTest {
     }
 
     @Test
+    fun `the Silo address kept beside a server survives a re-add and is overwritten by a new one`() {
+        val kept = AccountState().withServer(server, now = 1).let { st ->
+            st.copy(servers = st.servers.map { it.copy(siloUrl = "http://silo-one") })
+        }
+        // Added again by its Jellyfin address: the Silo address stays.
+        assertEquals(
+            "http://silo-one",
+            kept.withServer(server.copy(name = "Renamed"), now = 2).servers.single().siloUrl,
+        )
+        // Added again through another Silo address: the new one replaces it.
+        val again = kept.copy(
+            servers = kept.servers.map { if (it.id == server.id) it.copy(siloUrl = "http://silo-two") else it },
+        )
+        assertEquals("http://silo-two", again.servers.single().siloUrl)
+    }
+
+    @Test
     fun `a new server at a saved address replaces the old one and its profiles`() {
         val reset = server.copy(id = "s2", address = "http://HOME:8096/")
         val state = AccountState().withServer(server, now = 1)

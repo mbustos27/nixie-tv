@@ -112,6 +112,16 @@ fun SiloSignInScreen(onNavigate: (UiEvent.Navigate) -> Unit, viewModel: SiloSign
                     )
                 }
 
+                SiloStage.Confirm -> Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    SetupButton(
+                        stringResource(R.string.nixie_silo_address_use),
+                        onClick = viewModel::acceptProposed,
+                        primary = true,
+                        modifier = Modifier.focusRequester(first),
+                    )
+                    SetupButton(stringResource(R.string.nixie_silo_confirm_other), onClick = viewModel::typeAnother)
+                }
+
                 SiloStage.Working -> Unit
             }
         }

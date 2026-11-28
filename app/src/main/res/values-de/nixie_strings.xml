@@ -53,4 +53,6 @@
     <string name="nixie_silo_unreachable">Dieser Silo-Server ist nicht erreichbar. Prüfe die Verbindung und versuche es erneut.</string>
     <string name="nixie_silo_refused">Silo hat die Anmeldung abgelehnt. Versuche es erneut; hält es an, steht Näheres im Protokoll.</string>
     <string name="nixie_silo_handoff_failed">Nixie konnte sich nicht über die Jellyfin-Schicht dieses Silo-Servers anmelden. Versuche es erneut; hält es an, steht Näheres im Protokoll.</string>
+    <string name="nixie_silo_confirm">Silo nennt %1$s als seine Jellyfin-Adresse. Fahre nur fort, wenn du sie kennst.</string>
+    <string name="nixie_silo_confirm_other">Andere Adresse eingeben</string>
 </resources>

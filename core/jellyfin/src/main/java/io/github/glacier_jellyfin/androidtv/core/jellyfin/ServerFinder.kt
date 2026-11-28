@@ -1,5 +1,6 @@
 package io.github.glacier_jellyfin.androidtv.core.jellyfin
 
+import io.github.mbustos27.nixie.tv.jellyfin.InconclusiveFailure
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.time.measureTimedValue
@@ -15,8 +16,11 @@ import org.jellyfin.sdk.model.api.PublicSystemInfo
 sealed interface ResolveResult {
     data class Found(val server: ServerInfo) : ResolveResult
 
-    /** No candidate address answered like a Jellyfin server. */
-    data object NotFound : ResolveResult
+    /**
+     * No candidate address answered like a Jellyfin server. [inconclusive] (Nixie, TV 1.0.2): a candidate failed in a way that
+     * says nothing about what is there (a pause asked for, a timeout, a TLS failure), so nothing else is tried at the address.
+     */
+    data class NotFound(val inconclusive: Boolean = false) : ResolveResult
 }
 
 @Singleton
@@ -42,7 +46,8 @@ class ServerFinder @Inject constructor(private val jellyfin: Jellyfin) {
             val info = byAddress[address]?.systemInfo?.getOrNull() ?: continue
             info.toServerInfo(address)?.let { return ResolveResult.Found(it) }
         }
-        return ResolveResult.NotFound
+        val inconclusive = answers.any { InconclusiveFailure.of(it.systemInfo.exceptionOrNull()) }
+        return ResolveResult.NotFound(inconclusive)
     }
 
     /** The server answering at a known address, without the extras of [probe]; null when none does. */

@@ -56,4 +56,6 @@
     <string name="nixie_silo_unreachable">Can\'t reach this Silo server. Check the connection, then try again.</string>
     <string name="nixie_silo_refused">Silo refused the sign-in. Try again; if it keeps happening, the log has the details.</string>
     <string name="nixie_silo_handoff_failed">Nixie couldn\'t sign in through this Silo server\'s Jellyfin layer. Try again; if it keeps happening, the log has the details.</string>
+    <string name="nixie_silo_confirm">Silo says its Jellyfin address is %1$s. Only go on if you know it.</string>
+    <string name="nixie_silo_confirm_other">Type another address</string>
 </resources>
