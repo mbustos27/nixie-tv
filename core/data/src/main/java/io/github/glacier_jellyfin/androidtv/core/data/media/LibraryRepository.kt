@@ -3,6 +3,7 @@ package io.github.glacier_jellyfin.androidtv.core.data.media
 import io.github.glacier_jellyfin.androidtv.core.data.Session
 import io.github.glacier_jellyfin.androidtv.core.data.SessionManager
 import io.github.glacier_jellyfin.androidtv.core.log.Log
+import io.github.mbustos27.nixie.tv.data.library.NixieAllPages
 import io.github.mbustos27.nixie.tv.data.library.NixieLibraryPaging
 import io.github.mbustos27.nixie.tv.data.library.PageTiming
 import io.github.mbustos27.nixie.tv.data.library.ServerSort
@@ -785,13 +786,18 @@ class LibraryRepository @Inject constructor(
                 return@withLock ids
             }
         }
-        val collections = session.api.libraryApi.getItems(
-            userId = userId,
-            recursive = true,
-            includeItemTypes = listOf(BaseItemKind.BOX_SET),
-            enableImages = false,
-            enableUserData = false,
-        ).content.items.map { it.id }
+        // Nixie (TV 1.0.2, Silo): every collection, page by page (NixieAllPages)
+        val collections = NixieAllPages.read { start, limit ->
+            session.api.libraryApi.getItems(
+                userId = userId,
+                recursive = true,
+                includeItemTypes = listOf(BaseItemKind.BOX_SET),
+                enableImages = false,
+                enableUserData = false,
+                startIndex = start,
+                limit = limit,
+            ).content
+        }.map { it.id }
         val limit = Semaphore(SHOW_COLLECTIONS_PARALLEL)
         val ids = coroutineScope {
             collections.map { id ->

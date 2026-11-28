@@ -4,6 +4,7 @@ import io.github.glacier_jellyfin.androidtv.core.data.Session
 import io.github.glacier_jellyfin.androidtv.core.data.SessionManager
 import io.github.glacier_jellyfin.androidtv.core.data.settings.ServerPreferencesRepository
 import io.github.glacier_jellyfin.androidtv.core.data.settings.SubtitleMode
+import io.github.mbustos27.nixie.tv.data.library.NixieAllPages
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -282,30 +283,40 @@ class DetailRepository @Inject constructor(
     suspend fun collectionItems(id: UUID): List<MediaItem> = withContext(Dispatchers.IO) {
         val session = requireSession()
         val mapper = MediaMapper(session.api)
-        session.api.libraryApi.getItems(
-            userId = session.userId,
-            parentId = id,
-            fields = listOf(ItemFields.GENRES, ItemFields.OVERVIEW),
-            enableUserData = true,
-            sortBy = listOf(ItemSortBy.PRODUCTION_YEAR, ItemSortBy.PREMIERE_DATE, ItemSortBy.SORT_NAME),
-            sortOrder = listOf(SortOrder.ASCENDING),
-        ).content.items.map(mapper::item).let { ageFilter.screen(it) }
+        // Nixie (TV 1.0.2, Silo): every member, page by page (NixieAllPages)
+        NixieAllPages.read { start, limit ->
+            session.api.libraryApi.getItems(
+                userId = session.userId,
+                parentId = id,
+                fields = listOf(ItemFields.GENRES, ItemFields.OVERVIEW),
+                enableUserData = true,
+                sortBy = listOf(ItemSortBy.PRODUCTION_YEAR, ItemSortBy.PREMIERE_DATE, ItemSortBy.SORT_NAME),
+                sortOrder = listOf(SortOrder.ASCENDING),
+                startIndex = start,
+                limit = limit,
+            ).content
+        }.map(mapper::item).let { ageFilter.screen(it) }
     }
 
     suspend fun person(id: UUID): PersonDetails = withContext(Dispatchers.IO) {
         val session = requireSession()
         val mapper = MediaMapper(session.api)
         val dto = session.api.libraryApi.getItem(itemId = id, userId = session.userId).content
-        val credits = session.api.libraryApi.getItems(
-            userId = session.userId,
-            personIds = listOf(id),
-            recursive = true,
-            includeItemTypes = listOf(BaseItemKind.MOVIE, BaseItemKind.SERIES),
-            fields = listOf(ItemFields.PEOPLE, ItemFields.GENRES),
-            enableUserData = true,
-            sortBy = listOf(ItemSortBy.PRODUCTION_YEAR, ItemSortBy.SORT_NAME),
-            sortOrder = listOf(SortOrder.DESCENDING),
-        ).content.items.map { item ->
+        // Nixie (TV 1.0.2, Silo): every credit, page by page (NixieAllPages)
+        val credits = NixieAllPages.read { start, limit ->
+            session.api.libraryApi.getItems(
+                userId = session.userId,
+                personIds = listOf(id),
+                recursive = true,
+                includeItemTypes = listOf(BaseItemKind.MOVIE, BaseItemKind.SERIES),
+                fields = listOf(ItemFields.PEOPLE, ItemFields.GENRES),
+                enableUserData = true,
+                sortBy = listOf(ItemSortBy.PRODUCTION_YEAR, ItemSortBy.SORT_NAME),
+                sortOrder = listOf(SortOrder.DESCENDING),
+                startIndex = start,
+                limit = limit,
+            ).content
+        }.map { item ->
             Credit(mapper.item(item), item.people?.firstOrNull { it.id == id }?.role?.takeIf { it.isNotBlank() })
         }.let { credits ->
             val kept = ageFilter.screen(credits.map { it.item }).associateBy { it.id }

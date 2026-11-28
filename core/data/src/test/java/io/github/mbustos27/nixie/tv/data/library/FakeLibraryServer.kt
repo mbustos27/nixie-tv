@@ -11,8 +11,13 @@ import io.github.glacier_jellyfin.androidtv.core.data.SessionManager
 import io.github.glacier_jellyfin.androidtv.core.data.StoredServer
 import io.github.glacier_jellyfin.androidtv.core.data.StoredUser
 import io.github.glacier_jellyfin.androidtv.core.data.media.AgeFilter
+import io.github.glacier_jellyfin.androidtv.core.data.media.DetailRepository
+import io.github.glacier_jellyfin.androidtv.core.data.media.FolderRepository
 import io.github.glacier_jellyfin.androidtv.core.data.media.LibraryRepository
 import io.github.glacier_jellyfin.androidtv.core.data.media.NameIndexStore
+import io.github.glacier_jellyfin.androidtv.core.data.settings.ServerPreferencesRepository
+import io.github.glacier_jellyfin.androidtv.core.data.settings.SettingsRepository
+import io.github.glacier_jellyfin.androidtv.core.data.settings.SettingsState
 import io.github.glacier_jellyfin.androidtv.core.jellyfin.Authenticator
 import java.io.File
 import java.util.UUID
@@ -35,6 +40,23 @@ import org.jellyfin.sdk.model.DeviceInfo
  * parameters in, the JSON body out), its indexes saved in [cache]. For the library tests.
  */
 internal class FakeLibraryServer(private val cache: File, private val answer: suspend (Map<String, Any?>) -> String) {
+    private lateinit var sessions: SessionManager
+
+    private lateinit var accounts: AccountRepository
+
+    /** The detail pages' repository on the same fake server (a collection's members, a person's credits). */
+    fun newDetails(): DetailRepository {
+        newRepository()
+        val ages = AgeFilter(sessions, ParentalControl(accounts, sessions))
+        val settings = SettingsRepository(MemoryStore(SettingsState()), sessions)
+        return DetailRepository(
+            sessions,
+            ages,
+            ServerPreferencesRepository(sessions),
+            FolderRepository(sessions, ages, settings),
+        )
+    }
+
     /** A repository as the app makes one when it starts: nothing in memory, what [cache] holds on the device. */
     fun newRepository(): LibraryRepository {
         val server = StoredServer("s1", "Home", "http://home.invalid", "12.4.0", lastUsedAt = 0)
@@ -51,6 +73,8 @@ internal class FakeLibraryServer(private val cache: File, private val answer: su
             ),
         )
         val sessions = SessionManager(jellyfin, accounts, Authenticator(jellyfin))
+        this.sessions = sessions
+        this.accounts = accounts
         runBlocking { check(sessions.open("s1", USER.toString())) }
         val context = object : ContextWrapper(null) {
             override fun getCacheDir(): File = cache
@@ -93,16 +117,21 @@ internal class FakeLibraryServer(private val cache: File, private val answer: su
             queryParameters: Map<String, Any?>,
             requestBody: Any?,
         ): RawResponse {
+            if (pathTemplate == "/Items/{itemId}") {
+                val id = pathParameters["itemId"]
+                val body = """{"Id":"$id","Name":"A Person","Type":"Person"}"""
+                return RawResponse(body.toByteArray(), 200, mapOf("content-type" to listOf("application/json")))
+            }
             check(pathTemplate == "/Items") { "unexpected $pathTemplate" }
             val body = answer(HashMap(queryParameters))
             return RawResponse(body.toByteArray(), 200, mapOf("content-type" to listOf("application/json")))
         }
     }
 
-    private class MemoryStore(start: AccountState) : DataStore<AccountState> {
+    private class MemoryStore<T>(start: T) : DataStore<T> {
         override val data = MutableStateFlow(start)
 
-        override suspend fun updateData(transform: suspend (t: AccountState) -> AccountState): AccountState =
+        override suspend fun updateData(transform: suspend (t: T) -> T): T =
             transform(data.value).also { data.value = it }
     }
 
