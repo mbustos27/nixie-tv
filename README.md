@@ -65,11 +65,18 @@ the four themes (no Classic).
 | You need | |
 |---|---|
 | A TV box or TV | Android TV or Google TV, Android 9 or newer, an ARM processor (32- or 64-bit); or a Fire TV on Fire OS 7 or 8 ([On Fire TV](#on-fire-tv)) |
-| A server | A Jellyfin server, version 12.0 or newer, and an account on it |
+| A server | A Jellyfin server, version 12.0 or newer, or a Silo server; and an account on it |
 
 **Server versions:** Nixie for TV supports Jellyfin 12.0 and newer, the same as Glacier and the Jellyfin SDK it is
 built on; its tests and release checks run against Jellyfin 12.4. An older server shows as "not supported" in the
 server list, and **Connect anyway** still tries it, but some features may not work there and nothing is tested on one.
+
+**Silo servers** (1.0.2): Nixie for TV is compatible with Silo servers, through Silo's Jellyfin-compatible address.
+- You can also type a Silo server's own address (for example `https://silo.example.com`). Nixie signs in with the Silo
+  login, by a code shown on the TV or a name and password, and asks for the profile and its PIN where there is one.
+- Then it connects through Silo's Jellyfin address. If that address is on another host, Nixie shows it and asks first.
+- Checked on a local Silo test server: sign-in, Home, libraries, playback, progress and Continue watching. Big
+  libraries, a full transcode and the subtitle picker on Silo are not tested yet.
 
 Nixie for TV comes from this repository's [releases](https://github.com/mbustos27/nixie-tv/releases) only; it is not
 in an app store. Each release has three files:
@@ -235,7 +242,9 @@ the public-domain films of Nixie for Windows' [showcase library](https://github.
 - **Search** shows each kind of result as it arrives.
 - **Playback** on the box's own decoders: 4K, HDR10 and Dolby Vision where the TV shows them, DTS and TrueHD decoded
   in the app when the box can't, styled ASS subtitles, trickplay, frame-rate matching and the next-episode countdown.
-  The player lets go in standby and comes back paused where you were.
+  The player lets go in standby and comes back paused where you were. When the server won't make a smaller stream
+  for a slow connection, the original plays instead, and Nixie says it may pause to load. "Ends at" and the player's
+  clock follow the TV's 12- or 24-hour setting.
 - **Skips:** intros and credits from the server, from the file's chapters, and learned from what you skip by hand.
   Looking them up online stays off until you turn it on.
 - **Continue watching:** hold OK on a title to remove it, with Undo for 10 seconds. The same row can show on the TV's
