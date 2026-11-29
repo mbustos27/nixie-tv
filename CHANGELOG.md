@@ -24,6 +24,16 @@ versions, Glacier's release notes up to that version are kept as the base.
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-11-29
+
+### Install
+- On the TV: type `is.gd/nixietv` into Downloader or a similar downloader app, or enter the code `6673217` in
+  Downloader. Either way you get the newest release. Nixie 1.0.1 also offers this update by itself at its next start,
+  unless its update check is off in Settings › System
+- Or download `Nixie-TV-1.0.2.apk` below and install it over 1.0.1 with a file manager on the box, or from a computer
+  with `adb install -r Nixie-TV-1.0.2.apk`. `Nixie-TV-1.0.2.apk.sha256` is its checksum (SECURITY.md shows how to
+  compare). Your sign-ins and settings stay
+
 ### New
 - Silo servers: type a Silo server's own address and sign in with a code shown on the TV (or a name and password), pick
   a profile and its PIN, and Nixie signs you in through the server's Jellyfin address
@@ -41,7 +51,7 @@ versions, Glacier's release notes up to that version are kept as the base.
 - CI's lint check is green again (the clock's language no longer falls back to the device default)
 - Updated a build-only library (`wire-runtime`, used by the start-up profile generator) to 6.4.5 for a security fix
 
-## [1.0.1] - 2026-11-27
+## [1.0.1] - 2026-11-28
 
 ### Install
 - On the TV: type `is.gd/nixietv` into Downloader or a similar downloader app, or enter the code `6673217` in
@@ -68,6 +78,15 @@ versions, Glacier's release notes up to that version are kept as the base.
 
 ### Known issues
 - The music player's and Live TV's clocks are still 24-hour, whatever the TV's setting
+- CI's Android lint check was red on this release's commit, on one line of the new clock code: a fallback to the
+  system language for when the screen's language list is empty. On Android that list always has a first entry, so the
+  fallback never runs, and the clock follows the TV's setting as described. 1.0.2 drops the fallback, with CI green.
+  Unit tests, detekt, the licence check and the security scan passed
+
+### Released
+- 2026-11-28 at 2:31 PM, signed with the release key (certificate db0f2377…), from `258744da`. All three files'
+  digests on GitHub matched the local files, and `is.gd/nixietv` and the Downloader code `6673217` both lead to
+  1.0.1
 
 ## [1.0.0] - 2026-11-25
 
