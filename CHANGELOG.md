@@ -51,6 +51,11 @@ versions, Glacier's release notes up to that version are kept as the base.
 - CI's lint check is green again (the clock's language no longer falls back to the device default)
 - Updated a build-only library (`wire-runtime`, used by the start-up profile generator) to 6.4.5 for a security fix
 
+### Released
+- 2026-11-29 at 11:23 AM, signed with the release key (certificate db0f2377…), from `cab925b5` with CI green. All
+  three files' digests on GitHub matched the local files, and `is.gd/nixietv` and the Downloader code `6673217` both
+  lead to 1.0.2
+
 ## [1.0.1] - 2026-11-28
 
 ### Install
