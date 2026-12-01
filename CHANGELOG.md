@@ -24,6 +24,16 @@ versions, Glacier's release notes up to that version are kept as the base.
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-01
+
+### Install
+- On the TV: type `is.gd/nixietv` into Downloader or a similar downloader app, or enter the code `6673217` in
+  Downloader. Either way you get the newest release. Nixie 1.0.2 also offers this update by itself when you come back
+  to it, unless its update check is off in Settings › System
+- Or download `Nixie-TV-1.0.3.apk` below and install it over 1.0.2 with a file manager on the box, or from a computer
+  with `adb install -r Nixie-TV-1.0.3.apk`. `Nixie-TV-1.0.3.apk.sha256` is its checksum (SECURITY.md shows how to
+  compare). Your sign-ins and settings stay
+
 ### New
 - Trailers for titles the server lists none for: on a film's or show's page, Trailer now looks one up on TMDB when you
   press it (in the app's language, then English, then the film's own language, so foreign films and anime find theirs
