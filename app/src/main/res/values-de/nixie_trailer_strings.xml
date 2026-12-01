@@ -5,7 +5,17 @@
     <string name="nixie_trailer_from_tmdb">Auf TMDB gefunden</string>
     <string name="nixie_trailer_none_found">Kein Trailer gefunden.</string>
     <string name="nixie_trailer_none_found_body">Der Server nennt keinen Trailer für diesen Titel, und TMDB hat keinen, der sich hier abspielen lässt.</string>
+    <string name="nixie_trailer_tmdb_failed">Die Suche nach einem Trailer hat nicht geklappt.</string>
     <string name="nixie_trailer_tmdb_failed_body">Der Server nennt keinen Trailer für diesen Titel, und TMDB hat nicht geantwortet. Versuche es später noch einmal.</string>
+    <string name="nixie_trailer_tmdb_unavailable">Trailer von TMDB sind gerade nicht verfügbar.</string>
+    <string name="nixie_trailer_tmdb_unavailable_body">Der Server nennt keinen Trailer für diesen Titel.</string>
+    <string name="nixie_trailer_server_failed">Der Trailer ließ sich nicht laden.</string>
+    <string name="nixie_trailer_server_failed_body">Der Server nennt einen Trailer für diesen Titel, aber er ließ sich nicht laden. Versuche es gleich noch einmal.</string>
+    <string name="nixie_trailer_server_failed_none_body">Der Trailer des Servers ließ sich nicht laden, und TMDB hat keinen, der sich hier abspielen lässt.</string>
+    <string name="nixie_trailer_server_failed_tmdb_failed_body">Der Trailer des Servers ließ sich nicht laden, und TMDB hat nicht geantwortet. Versuche es später noch einmal.</string>
+    <string name="nixie_trailer_server_failed_unavailable_body">Der Trailer des Servers ließ sich nicht laden.</string>
     <string name="nixie_tmdb_credit">TMDB</string>
     <string name="nixie_tmdb_credit_sub">Trailer, die der Server nicht nennt, werden auf TMDB gesucht, wenn du Trailer drückst. Nixie verwendet TMDB und die TMDB-APIs, wird aber von TMDB weder unterstützt noch zertifiziert oder anderweitig genehmigt.</string>
+    <string name="nixie_settings_tmdb_trailers">Trailer auf TMDB suchen</string>
+    <string name="nixie_settings_tmdb_trailers_sub">Wenn der Server für einen Film oder eine Serie keinen Trailer nennt, fragt Trailer bei TMDB nach einem. Nur beim Drücken, mit der TMDB-ID des Titels: Beim Stöbern wird nichts gefragt</string>
 </resources>

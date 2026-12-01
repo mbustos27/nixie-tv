@@ -114,6 +114,7 @@ import io.github.glacier_jellyfin.androidtv.ui.yearText
 import io.github.mbustos27.nixie.tv.play.rememberEndsAtClock
 import io.github.mbustos27.nixie.tv.trailer.TmdbLookup
 import io.github.mbustos27.nixie.tv.trailer.TrailerWarmup
+import io.github.mbustos27.nixie.tv.trailer.TrailerWords
 import java.time.LocalTime
 import kotlinx.coroutines.delay
 
@@ -1021,28 +1022,16 @@ private fun ErrorView(
     val noApp = stringResource(R.string.trailer_no_youtube_app)
     val youTube = state.current as? YouTubeTrailer
     OverlayCard {
-        // Nixie (tv103): after a look on TMDB, "No trailer found" and why (TMDB has none, or didn't answer).
-        val tmdb = state.nixieTmdb.takeIf { state.empty }
+        // Nixie (tv103): with nothing to play, what happened (TrailerWords): the server's trailer couldn't be loaded, and
+        // TMDB had none, didn't answer, or refused Nixie's key.
+        val words = TrailerWords.empty(state.nixieServerFailed, state.nixieTmdb).takeIf { state.empty }
         Text(
-            stringResource(
-                when {
-                    tmdb != null -> R.string.nixie_trailer_none_found
-                    state.empty -> R.string.trailer_none
-                    else -> R.string.trailer_error
-                },
-            ),
+            stringResource(words?.heading ?: R.string.trailer_error),
             style = GlacierText.display(30),
             color = GlacierColors.Ice,
         )
         Text(
-            stringResource(
-                when {
-                    tmdb is TmdbLookup.Failed -> R.string.nixie_trailer_tmdb_failed_body
-                    tmdb != null -> R.string.nixie_trailer_none_found_body
-                    state.empty -> R.string.trailer_none_body
-                    else -> R.string.trailer_error_body
-                },
-            ),
+            stringResource(words?.line ?: R.string.trailer_error_body),
             style = GlacierText.body(21),
             color = GlacierColors.Mist,
         )

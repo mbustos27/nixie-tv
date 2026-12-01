@@ -6,7 +6,17 @@
     <string name="nixie_trailer_from_tmdb">Found on TMDB</string>
     <string name="nixie_trailer_none_found">No trailer found.</string>
     <string name="nixie_trailer_none_found_body">The server lists no trailer for this title, and TMDB has none that plays here.</string>
+    <string name="nixie_trailer_tmdb_failed">Couldn\'t look for a trailer.</string>
     <string name="nixie_trailer_tmdb_failed_body">The server lists no trailer for this title, and TMDB didn\'t answer. Try again later.</string>
+    <string name="nixie_trailer_tmdb_unavailable">Trailers from TMDB aren\'t available right now.</string>
+    <string name="nixie_trailer_tmdb_unavailable_body">The server lists no trailer for this title.</string>
+    <string name="nixie_trailer_server_failed">The trailer couldn\'t be loaded.</string>
+    <string name="nixie_trailer_server_failed_body">The server lists a trailer for this title, but it couldn\'t be loaded. Try again in a moment.</string>
+    <string name="nixie_trailer_server_failed_none_body">The server\'s trailer couldn\'t be loaded, and TMDB has none that plays here.</string>
+    <string name="nixie_trailer_server_failed_tmdb_failed_body">The server\'s trailer couldn\'t be loaded, and TMDB didn\'t answer. Try again later.</string>
+    <string name="nixie_trailer_server_failed_unavailable_body">The server\'s trailer couldn\'t be loaded.</string>
     <string name="nixie_tmdb_credit">TMDB</string>
     <string name="nixie_tmdb_credit_sub">Trailers the server doesn\'t list are looked up on TMDB when you press Trailer. Nixie uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.</string>
+    <string name="nixie_settings_tmdb_trailers">Look up trailers on TMDB</string>
+    <string name="nixie_settings_tmdb_trailers_sub">When the server lists no trailer for a film or show, pressing Trailer asks TMDB for one. Only on the press, with the title\'s TMDB id: nothing is asked while you browse</string>
 </resources>

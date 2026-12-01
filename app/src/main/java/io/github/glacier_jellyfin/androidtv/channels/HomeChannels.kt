@@ -117,8 +117,15 @@ internal class HomeChannels(context: Context) {
         val owner = content?.let(WatchNextIds::owner)
         val store = WatchNextStore(resolver)
         store.replaceAll(owner, content?.let(::watchNextPrograms).orEmpty())
-        // Nixie (tv103): what the table holds after the write, counts only, in the log users share.
-        Log.i(NixieWatchNext.TAG, "Written: ${store.count()}")
+        // Nixie (tv103): what the table holds after the write, counts only, in the log users share. Only a log line:
+        // a provider error while counting must not turn the write that went through into a failed one.
+        @Suppress("TooGenericExceptionCaught")
+        val count = try {
+            store.count()
+        } catch (e: Exception) {
+            "not counted (${e.javaClass.simpleName})"
+        }
+        Log.i(NixieWatchNext.TAG, "Written: $count")
     }
 
     /**

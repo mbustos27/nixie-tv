@@ -5,7 +5,17 @@
     <string name="nixie_trailer_from_tmdb">Encontrado en TMDB</string>
     <string name="nixie_trailer_none_found">No se encontró ningún tráiler.</string>
     <string name="nixie_trailer_none_found_body">El servidor no indica ningún tráiler para este título, y TMDB no tiene ninguno que se pueda reproducir aquí.</string>
+    <string name="nixie_trailer_tmdb_failed">No se pudo buscar un tráiler.</string>
     <string name="nixie_trailer_tmdb_failed_body">El servidor no indica ningún tráiler para este título, y TMDB no respondió. Vuelve a intentarlo más tarde.</string>
+    <string name="nixie_trailer_tmdb_unavailable">Los tráileres de TMDB no están disponibles en este momento.</string>
+    <string name="nixie_trailer_tmdb_unavailable_body">El servidor no indica ningún tráiler para este título.</string>
+    <string name="nixie_trailer_server_failed">No se pudo cargar el tráiler.</string>
+    <string name="nixie_trailer_server_failed_body">El servidor indica un tráiler para este título, pero no se pudo cargar. Vuelve a intentarlo en un momento.</string>
+    <string name="nixie_trailer_server_failed_none_body">No se pudo cargar el tráiler del servidor, y TMDB no tiene ninguno que se pueda reproducir aquí.</string>
+    <string name="nixie_trailer_server_failed_tmdb_failed_body">No se pudo cargar el tráiler del servidor, y TMDB no respondió. Vuelve a intentarlo más tarde.</string>
+    <string name="nixie_trailer_server_failed_unavailable_body">No se pudo cargar el tráiler del servidor.</string>
     <string name="nixie_tmdb_credit">TMDB</string>
     <string name="nixie_tmdb_credit_sub">Los tráileres que el servidor no indica se buscan en TMDB cuando pulsas Tráiler. Nixie usa TMDB y las API de TMDB, pero TMDB no lo respalda, certifica ni aprueba de ningún otro modo.</string>
+    <string name="nixie_settings_tmdb_trailers">Buscar tráileres en TMDB</string>
+    <string name="nixie_settings_tmdb_trailers_sub">Cuando el servidor no indica ningún tráiler para una película o serie, al pulsar Tráiler se le pide uno a TMDB. Solo al pulsarlo, con el id de TMDB del título: no se pregunta nada mientras exploras</string>
 </resources>

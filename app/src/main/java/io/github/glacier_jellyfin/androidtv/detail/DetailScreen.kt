@@ -119,6 +119,7 @@ import io.github.mbustos27.nixie.tv.detail.rememberCardReturn
 import io.github.mbustos27.nixie.tv.play.playLabelText
 import io.github.mbustos27.nixie.tv.play.rememberEndsAtClock
 import io.github.mbustos27.nixie.tv.trailer.NixieTrailerWarmup
+import io.github.mbustos27.nixie.tv.trailer.TmdbTrailers
 import io.github.mbustos27.nixie.tv.trailer.nixieWarmTrailerOnFocus
 import io.github.mbustos27.nixie.tv.trailer.rememberReturnFocus
 import java.time.LocalTime
@@ -282,7 +283,7 @@ private fun MediaDetail(
                             )
                             SeenButton(item.played, onClick = viewModel::togglePlayed)
                             // Nixie (tv103): also for a film or show TMDB may have a trailer for (asked on the press).
-                            if (io.github.mbustos27.nixie.tv.trailer.TmdbTrailers.offers(details)) {
+                            if (TmdbTrailers.offers(details, viewModel.nixieTmdbTrailers)) {
                                 ActionButton(
                                     // Nixie (TV-S3): Back from the trailer lands on this button again.
                                     onClick = {

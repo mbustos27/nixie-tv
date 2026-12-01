@@ -127,6 +127,9 @@ class DetailViewModel @Inject constructor(
 
     /** Settings › Appearance: a collection's movies and shows in one row. */
     val collectionMoviesWithShows: Boolean get() = settings.settings.value.appearance.collectionMoviesWithShows
+
+    /** Nixie (tv103): Settings › Playback › Look up trailers on TMDB (on by default). */
+    val nixieTmdbTrailers: Boolean get() = settings.settings.value.nixiePlay.tmdbTrailers
     private var themeSongLoaded = false
 
     private val _state = MutableStateFlow(DetailState())

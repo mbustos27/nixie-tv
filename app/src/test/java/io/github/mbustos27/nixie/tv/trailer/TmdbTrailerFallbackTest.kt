@@ -10,6 +10,8 @@ import io.github.glacier_jellyfin.androidtv.core.data.media.ItemDetails
 import io.github.glacier_jellyfin.androidtv.core.data.media.ItemKind
 import io.github.glacier_jellyfin.androidtv.core.data.media.MediaItem
 import io.github.glacier_jellyfin.androidtv.core.data.media.SeerrRepository
+import io.github.glacier_jellyfin.androidtv.core.data.media.Track
+import io.github.glacier_jellyfin.androidtv.core.data.media.TrackChoices
 import io.github.glacier_jellyfin.androidtv.core.data.media.Trailers
 import io.github.glacier_jellyfin.androidtv.core.data.media.YouTubeTrailer
 import io.github.glacier_jellyfin.androidtv.core.data.playback.PlaybackRepository
@@ -22,6 +24,8 @@ import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -64,11 +68,18 @@ class TmdbTrailerFallbackTest {
         TrailerHandOver.clear()
     }
 
+    /** A refusal of Nixie's key instead of an answer. */
+    private var refuse = false
+
     private fun useToken(token: String) {
-        TmdbTrailers.lookup = TmdbTrailerLookup(token, fetch = { _, _ ->
-            asked++
-            answer
-        })
+        TmdbTrailers.lookup = TmdbTrailerLookup(
+            token,
+            fetch = { _, _ ->
+                asked++
+                if (refuse) TmdbAnswer.Refused else answer?.let(TmdbAnswer::Body) ?: TmdbAnswer.Unknown
+            },
+            scope = CoroutineScope(Dispatchers.Unconfined),
+        )
     }
 
     private fun details(trailers: Trailers) = ItemDetails(
@@ -90,11 +101,15 @@ class TmdbTrailerFallbackTest {
         episodeCount = null,
     )
 
-    private fun open(trailers: Trailers): TrailerViewModel {
-        val repository = mockk<DetailRepository>()
-        coEvery { repository.details(movieId) } returns details(trailers)
+    private fun open(
+        trailers: Trailers,
+        repository: DetailRepository = mockk<DetailRepository>().also {
+            coEvery { it.details(movieId) } returns details(trailers)
+        },
+        profile: ProfileSettings = ProfileSettings(),
+    ): TrailerViewModel {
         val settings = mockk<SettingsRepository>()
-        every { settings.settings } returns MutableStateFlow(ProfileSettings())
+        every { settings.settings } returns MutableStateFlow(profile)
         val model = TrailerViewModel(
             SavedStateHandle(mapOf("itemId" to movieId.toString())),
             app,
@@ -154,6 +169,55 @@ class TmdbTrailerFallbackTest {
         // nothing: the lookup belongs to the press.
         assertFalse(makesTrailerAhead(tmdbOnly))
         assertEquals(0, asked)
+    }
+
+    @Test
+    fun `a refused key hides the TMDB-only Trailer button for the run, the server's own stays`() {
+        refuse = true
+        val trailers = Trailers(localCount = 0, youTube = emptyList(), nixieTmdb = matrix)
+        assertTrue(TmdbTrailers.offers(details(trailers)))
+        val state = open(trailers).state.value
+        assertEquals(TmdbLookup.Unavailable, state.nixieTmdb)
+        assertFalse(TmdbTrailers.offers(details(trailers)))
+        val server = Trailers(localCount = 0, youTube = listOf(YouTubeTrailer("server00001", null)), nixieTmdb = matrix)
+        assertTrue(TmdbTrailers.offers(details(server)))
+    }
+
+    @Test
+    fun `switched off in Settings, TMDB is neither offered nor asked`() {
+        val trailers = Trailers(localCount = 0, youTube = emptyList(), nixieTmdb = matrix)
+        assertFalse(TmdbTrailers.offers(details(trailers), switchedOn = false))
+        val off = ProfileSettings().let { it.copy(nixiePlay = it.nixiePlay.copy(tmdbTrailers = false)) }
+        val state = open(trailers, profile = off).state.value
+        assertEquals(0, asked)
+        assertTrue(state.empty)
+        assertEquals(null, state.nixieTmdb)
+        assertTrue("on by default (the owner: \"Keep it on\")", ProfileSettings().nixiePlay.tmdbTrailers)
+    }
+
+    @Test
+    fun `the title's own audio language is asked for too`() {
+        var url = ""
+        TmdbTrailers.lookup = TmdbTrailerLookup(
+            TOKEN,
+            fetch = { address, _ ->
+                url = address
+                TmdbAnswer.Unknown
+            },
+            scope = CoroutineScope(Dispatchers.Unconfined),
+        )
+        val anime = details(Trailers(localCount = 0, youTube = emptyList(), nixieTmdb = matrix)).copy(
+            tracks = TrackChoices(
+                audio = listOf(Track(1, "jpn", "aac", 2), Track(2, "eng", "aac", 2)),
+                subtitles = emptyList(),
+                defaultAudio = 1,
+                defaultSubtitle = null,
+            ),
+        )
+        val repository = mockk<DetailRepository>()
+        coEvery { repository.details(movieId) } returns anime
+        open(anime.trailers, repository)
+        assertTrue(url, url.endsWith("include_video_language=en,ja,null"))
     }
 
     private companion object {

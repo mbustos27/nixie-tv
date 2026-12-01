@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-TMDB's logo ("Alt short", blue), drawn as TMDB draws it, for the credit TMDB's API terms ask for (Settings > About).
+TMDB's logo ("Alt short", blue), drawn as TMDB draws it, for the credit TMDB's API terms ask for
+(Settings > System > About).
 Used under TMDB's API terms of use and its logo and attribution guidelines; see REUSE.toml.
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"

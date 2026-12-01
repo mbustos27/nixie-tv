@@ -89,8 +89,10 @@ data class TrailerUiState(
     val seekBackMs: Long = 10_000,
     val seekForwardMs: Long = 30_000,
     // Nixie (tv103): what TMDB said when the server listed no trailer (null when TMDB wasn't asked): its trailers say
-    // they were found on TMDB, and "none" or "no answer" have their own words.
+    // they were found on TMDB, and "none", "no answer" and "not available" have their own words (TrailerWords).
     val nixieTmdb: TmdbLookup? = null,
+    // Nixie (tv103): the server listed trailer files, but they couldn't be loaded (never "the server lists none").
+    val nixieServerFailed: Boolean = false,
 ) {
     val item: MediaItem? get() = details?.item
     val current: Trailer? get() = trailers.getOrNull(index)
@@ -252,7 +254,8 @@ class TrailerViewModel @Inject constructor(
                 }
                 // Files on the server first: they need no third party and play in the best quality.
                 val server = local + details.trailers.youTube
-                // Nixie (tv103): the server lists none: Nixie's own lookup on TMDB, only now that Trailer was pressed.
+                // Nixie (tv103): the server lists none, or its trailer files couldn't be loaded: Nixie's own lookup on
+                // TMDB, only now that Trailer was pressed.
                 val tmdb = if (server.isEmpty()) nixieLookUp(details) else null
                 val trailers = server.ifEmpty { (tmdb as? TmdbLookup.Found)?.trailers.orEmpty() }
                 _state.update {
@@ -262,6 +265,7 @@ class TrailerViewModel @Inject constructor(
                         empty = trailers.isEmpty(),
                         loading = trailers.isNotEmpty(),
                         nixieTmdb = tmdb, // Nixie (tv103)
+                        nixieServerFailed = server.isEmpty() && details.trailers.localCount > 0, // Nixie (tv103)
                     )
                 }
                 if (trailers.isNotEmpty()) play(0)
@@ -275,14 +279,17 @@ class TrailerViewModel @Inject constructor(
     }
 
     /**
-     * Nixie (tv103): the title's trailers on TMDB, for a film or show whose server lists none, in builds with Nixie's
-     * TMDB token; null when TMDB isn't asked. Timed with the start (the step "TMDB").
+     * Nixie (tv103): the title's trailers on TMDB, for a film or show with no trailer from the server, in builds with
+     * Nixie's TMDB token; null when TMDB isn't asked. In the app's language, English and the title's own audio
+     * languages. Back while it waits cancels it. Timed with the start (the step "TMDB").
      */
     private suspend fun nixieLookUp(details: ItemDetails): TmdbLookup? {
         val title = details.trailers.nixieTmdb ?: return null
         val lookup = TmdbTrailers.lookup
-        if (!lookup.enabled) return null
-        return lookup.find(title, TmdbTrailers.language(context)).also { nixieTiming.mark("TMDB") }
+        // Settings › Playback › Look up trailers on TMDB, on by default.
+        if (!lookup.enabled || !settings.settings.value.nixiePlay.tmdbTrailers) return null
+        return lookup.find(title, TmdbTrailers.language(context), TmdbTrailers.ownLanguages(details))
+            .also { nixieTiming.mark("TMDB") }
     }
 
     /** Trailers of a title that is not in the library: Seerr's YouTube links only. */

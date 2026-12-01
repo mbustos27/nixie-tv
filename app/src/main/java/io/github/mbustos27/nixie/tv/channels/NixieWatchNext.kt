@@ -365,8 +365,9 @@ class NixieWatchNext internal constructor(
     }
 
     /**
-     * Debug builds: this app's rows in logcat, for emulator checks (the shell's own query sees only the shell's rows):
-     * `adb shell am broadcast -a io.github.mbustos27.nixie.tv.WATCH_NEXT_DUMP -p <package>`. Only a sender holding
+     * Debug and staging builds (tv103: staging too, never a release; HomeChannelsSync decides): this app's rows in
+     * logcat with their browsable and searchable flags, for emulator checks (the shell's own query sees only the shell's
+     * rows): `adb shell am broadcast -a io.github.mbustos27.nixie.tv.WATCH_NEXT_DUMP -p <package>`. Only a sender holding
      * the signature permission DUMP (the shell, the system) reaches it, never another app; the lines go to logcat
      * only (android.util.Log), never to the log file users share.
      */

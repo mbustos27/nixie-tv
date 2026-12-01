@@ -14,4 +14,9 @@ data class NixiePlaySettings(
     val lookupOnline: Boolean = false,
     /** A range skipped by hand in the first minutes is offered as "Skip intro" on the season's later episodes. */
     val learnSkips: Boolean = true,
+    /**
+     * tv103: Trailer looks one up on TMDB when the server lists none, only on the press. On by default (the owner,
+     * 2026-12-01: "Keep it on"), the one online lookup that is; Settings › Playback turns it off.
+     */
+    val tmdbTrailers: Boolean = true,
 )

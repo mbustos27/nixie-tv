@@ -1339,6 +1339,7 @@ private fun playbackRows(state: SettingsUiState, viewModel: SettingsViewModel): 
                         }
                     },
                 ).takeIf { viewModel.choosesDolbyVisionProfile7 },
+                nixieTmdbTrailersRow(state, viewModel), // Nixie (tv103)
             ),
         ),
         SettingGroup(
@@ -2392,6 +2393,16 @@ private fun hostOf(address: String): String = address.substringAfter("://").trim
 // Nixie: Nixie for TV's own repository (made before the first release); Glacier's below.
 private const val SOURCE_URL = "github.com/mbustos27/nixie-tv"
 private const val GLACIER_URL = "github.com/Glacier-Jellyfin/glacier-androidtv"
+
+// Nixie (tv103): the TMDB trailer lookup's own switch, on by default (the owner, 2026-12-01: "Keep it on"), as desktop's
+// in Settings > Playback; only in builds that look trailers up (a switch that does nothing is not shown).
+@Composable
+private fun nixieTmdbTrailersRow(state: SettingsUiState, viewModel: SettingsViewModel): SettingRow? = SettingRow.Toggle(
+    stringResource(R.string.nixie_settings_tmdb_trailers),
+    stringResource(R.string.nixie_settings_tmdb_trailers_sub),
+    state.profile.nixiePlay.tmdbTrailers,
+    onToggle = { viewModel.updateNixiePlay { it.copy(tmdbTrailers = !it.tmdbTrailers) } },
+).takeIf { io.github.mbustos27.nixie.tv.trailer.TmdbTrailers.lookup.enabled }
 
 // Nixie (play stream): skips from chapters, online lookups (off until switched on) and learned skips.
 @Composable
