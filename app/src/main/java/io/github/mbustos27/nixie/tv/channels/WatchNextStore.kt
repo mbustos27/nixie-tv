@@ -196,6 +196,15 @@ internal class WatchNextStore(private val resolver: ContentResolver) {
         return rows.size
     }
 
+    /**
+     * tv103: this app's rows now, and how many of them the home screen hides (removed there by the user, or by the
+     * system): counts only, for the log, so a box's log says whether the rows are there without adb or a debug build.
+     */
+    fun count(): String {
+        val all = rows()
+        return "${all.size} rows, ${all.count { !it.isBrowsable }} hidden by the home screen"
+    }
+
     /** Every row of this app; how many went. */
     fun clear(): Int = rows().onEach { delete(it.id) }.size.also { WatchNextRowIds.replace(emptyMap()) }
 

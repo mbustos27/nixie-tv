@@ -251,6 +251,39 @@ class WatchNextTest {
         assertEquals(2, rows().size)
     }
 
+    /**
+     * tv103: the release's Watch Next can't be read on a box without a debug build (the shell sees only its own rows),
+     * so every write says in the log what the table holds, counts only: rows there, rows the home screen hides.
+     */
+    @Test
+    fun everyWrite_logsTheRowsTheTableHolds_andHowManyTheHomeScreenHides_countsOnly() {
+        ShadowLog.clear()
+        publish(watchNext(), content(alice))
+        val hiddenId = rowOf(movie)!!.getAsLong("_id")
+        provider.systemSet("watch_next_program", hiddenId, "browsable", 0)
+        publish(watchNext(), content(alice))
+
+        val lines = ShadowLog.getLogsForTag(NixieWatchNext.TAG).map { it.msg }
+        assertEquals(
+            listOf("Written: 2 rows, 0 hidden by the home screen", "Written: 2 rows, 1 hidden by the home screen"),
+            lines.filter { it.startsWith("Written") },
+        )
+        // No title, id or address: what was watched stays out of the log users share.
+        assertTrue(lines.none { "Harbor" in it || movie.toString() in it || alice in it })
+    }
+
+    @Test
+    fun theStartsReconcile_logsWhatTheTableHolds() = runBlocking {
+        publish(watchNext(), content(alice))
+        ShadowLog.clear()
+        watchNext().reconcileNow(key(alice))
+        assertTrue(
+            ShadowLog.getLogsForTag(NixieWatchNext.TAG).map { it.msg }.any {
+                it.startsWith("Start: reconciled in ") && it.endsWith("; 2 rows, 0 hidden by the home screen")
+            },
+        )
+    }
+
     @Test
     fun progress_writesThePlayingTitlesRowByItsId_andNeverLoadsTheRows() = runBlocking {
         val nixie = watchNext()

@@ -21,6 +21,7 @@ import io.github.glacier_jellyfin.androidtv.core.data.media.HomeScreenTitle
 import io.github.glacier_jellyfin.androidtv.core.data.media.ItemKind
 import io.github.glacier_jellyfin.androidtv.core.log.Log
 import io.github.glacier_jellyfin.androidtv.settings.UiLocale
+import io.github.mbustos27.nixie.tv.channels.NixieWatchNext
 import io.github.mbustos27.nixie.tv.channels.WatchNextIds
 import io.github.mbustos27.nixie.tv.channels.WatchNextStore
 
@@ -114,7 +115,10 @@ internal class HomeChannels(context: Context) {
     private fun writeWatchNext(content: HomeScreenContent?) {
         // Nixie (tv-watchnext): one profile's rows, each title once, the rows of anyone else gone (WatchNextStore).
         val owner = content?.let(WatchNextIds::owner)
-        WatchNextStore(resolver).replaceAll(owner, content?.let(::watchNextPrograms).orEmpty())
+        val store = WatchNextStore(resolver)
+        store.replaceAll(owner, content?.let(::watchNextPrograms).orEmpty())
+        // Nixie (tv103): what the table holds after the write, counts only, in the log users share.
+        Log.i(NixieWatchNext.TAG, "Written: ${store.count()}")
     }
 
     /**

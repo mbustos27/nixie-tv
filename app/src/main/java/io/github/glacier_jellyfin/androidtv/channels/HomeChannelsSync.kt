@@ -113,7 +113,9 @@ class HomeChannelsSync @Inject constructor(
 
     // ---- Nixie (tv-watchnext): the home screen's Continue watching between two loads (NixieWatchNext) ----
     private fun nixieStart() {
-        if (io.github.glacier_jellyfin.androidtv.BuildConfig.DEBUG) nixie.registerDebugDump()
+        // tv103: the release-like staging build lists its rows too, so a release's Watch Next can be checked on the emulator.
+        val build = io.github.glacier_jellyfin.androidtv.BuildConfig.BUILD_TYPE
+        if (io.github.glacier_jellyfin.androidtv.BuildConfig.DEBUG || build == "staging") nixie.registerDebugDump()
         nixie.follow(
             sessions = sessions.session.filterNotNull().map { it.server.id to it.user.userId },
             owners = nixieProfiles.ownerKeys,

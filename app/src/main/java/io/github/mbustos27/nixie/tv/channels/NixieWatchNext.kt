@@ -188,9 +188,11 @@ class NixieWatchNext internal constructor(
         lock.withLock {
             safely("Reconciling Watch Next") {
                 val began = clock()
-                val removed = store()?.reconcile(owner) ?: 0
+                val store = store()
+                val removed = store?.reconcile(owner) ?: 0
                 if (removed > 0) Log.i(TAG, "Start: $removed rows of another profile removed")
-                Log.d(TAG, "Start: reconciled in ${clock() - began} ms")
+                // tv103: and what the table holds then, counts only (none without the TV provider).
+                Log.i(TAG, "Start: reconciled in ${clock() - began} ms; ${store?.count() ?: "no TV provider"}")
             }
         }
     }
@@ -383,7 +385,8 @@ class NixieWatchNext internal constructor(
                                 "Dump: id=${it.id} owner=$owner " +
                                     "content=${it.contentId} type=${it.watchNextType} title=${it.title} " +
                                     "episode=${it.episodeTitle} position=${it.lastPlaybackPositionMillis} " +
-                                    "duration=${it.durationMillis} engaged=${it.lastEngagementTimeUtcMillis}",
+                                    "duration=${it.durationMillis} engaged=${it.lastEngagementTimeUtcMillis} " +
+                                    "browsable=${it.isBrowsable} searchable=${it.isSearchable}",
                             )
                         }
                     }
