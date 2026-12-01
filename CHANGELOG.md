@@ -51,6 +51,11 @@ versions, Glacier's release notes up to that version are kept as the base.
   to Nixie now checks again when the last check is six hours old or more, and a quarter of an hour after one that
   failed
 
+### Released
+- 2026-12-01 at 1:36 PM, signed with the release key (certificate db0f2377…). The APK is built from `ae18d813`, and the
+  tag `487e17a5` adds only a CI workflow change, with CI green there. All three files' digests on GitHub matched the
+  local files, and `is.gd/nixietv` and the Downloader code `6673217` both lead to 1.0.3
+
 ## [1.0.2] - 2026-11-29
 
 ### Install
