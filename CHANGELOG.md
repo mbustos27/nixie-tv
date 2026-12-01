@@ -24,6 +24,20 @@ versions, Glacier's release notes up to that version are kept as the base.
 
 ## [Unreleased]
 
+### New
+- Trailers for titles the server lists none for: on a film's or show's page, Trailer now looks one up on TMDB when you
+  press it (in the app's language, else English). Nothing is asked while you browse; "No trailer found" says so when
+  TMDB has none. Settings › System › About credits TMDB
+
+### Improved
+- The log says how many titles Nixie has on the TV's home screen row (Watch Next) after each change, and how many of
+  them the home screen hides, so a problem with that row can be seen in the log
+
+### Fixed
+- The update check: Nixie checked once per run of the app, and a TV keeps the app running in the background for days,
+  so a new release could go unnoticed (1.0.1 was never offered on a box until 1.0.2 was installed by hand). Coming back
+  to Nixie now checks again when the last check is six hours old or more
+
 ## [1.0.2] - 2026-11-29
 
 ### Install

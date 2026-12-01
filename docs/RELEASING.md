@@ -61,6 +61,13 @@ isn't above the last one in `release/released.txt`.
    # app\build\outputs\apk\nixie\release\app-nixie-release-unsigned.apk: ARM only (armeabi-v7a, arm64-v8a)
    ```
 
+   From 1.0.3 the build takes Nixie's own TMDB token for the trailer lookup from the environment variable
+   `NIXIE_TMDB_TOKEN` (the one desktop Nixie's release takes; set on the release PC). Check it first by its length
+   and start only, never its value: `$t = $env:NIXIE_TMDB_TOKEN; "$($t.Length) $($t.Substring(0, 3))"` gives about 240
+   and `eyJ`. Without it, or with a value not shaped like a TMDB API Read Access Token, the build still succeeds and
+   the release has no TMDB lookup (Trailer only for the server's trailers). The token ends up in the APK, as in
+   desktop Nixie's; it never goes into the repository.
+
 5. **The owner signs it.** Only the owner holds the release key (Signing key, below). apksigner asks for its
    passphrase itself, so nobody else sees it:
 

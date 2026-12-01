@@ -59,8 +59,8 @@ among them, don't show the row at all.
 
 ## YouTube, for trailers
 
-A trailer the server lists as a YouTube link plays in YouTube's embedded player (`youtube-nocookie.com`). A trailer
-file on the server plays from the server, and YouTube is never asked.
+A trailer the server lists as a YouTube link, or one Nixie found on TMDB (next section), plays in YouTube's embedded
+player (`youtube-nocookie.com`). A trailer file on the server plays from the server, and YouTube is never asked.
 
 - **On a film's or show's page with a YouTube trailer** (and no trailer file on the server), Nixie loads YouTube's
   player ahead of time, empty, so the trailer starts faster. That page is the same for every title and names no video:
@@ -69,12 +69,31 @@ file on the server plays from the server, and YouTube is never asked.
   other YouTube trailers with their pictures from YouTube's image host (`i.ytimg.com`), which gets their ids too.
 - What YouTube does from there, cookies included once a video plays, follows YouTube's own rules.
 
+## TMDB, for trailers the server doesn't list
+
+When the server lists no trailer for a film or show, its page still shows Trailer if the server knows the title's TMDB
+id. Pressing it asks TMDB's API (`api.themoviedb.org`) for that title's videos, and the best YouTube trailer (or else a
+teaser) plays as above.
+
+- **Only on the press.** Opening or browsing a page asks TMDB nothing, and no YouTube player is loaded ahead for such a
+  title.
+- **What is sent:** the title's TMDB id, whether it is a film or a show, the app's language (and English), Nixie's own
+  TMDB key, and a User-Agent naming Nixie for TV without a version. **Never sent:** a title, the server's address, a
+  user name or a token of yours.
+- TMDB's answer is kept in memory for a day, so pressing Trailer again doesn't ask again; nothing is kept on the box
+  after Nixie closes.
+- A build made without Nixie's TMDB key never asks TMDB, and Trailer shows only for trailers the server lists.
+
+Nixie uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB. Settings › System ›
+About shows TMDB's logo and this notice.
+
 ## GitHub, for updates
 
 Nixie for TV is installed from GitHub and updates itself from there; no app store is involved.
 
-- **At every start**, Nixie asks GitHub's releases API (`api.github.com`) for the list of Nixie for TV's releases, and
-  again whenever you choose **Settings › System › Check for updates**. **Check for updates automatically**, in the
+- **At every start**, Nixie asks GitHub's releases API (`api.github.com`) for the list of Nixie for TV's releases;
+  again when you come back to Nixie six hours or more after the last check (a TV keeps Nixie running in the background
+  for days, so coming back is the usual "start"); and whenever you choose **Settings › System › Check for updates**. **Check for updates automatically**, in the
   same place, is on from the start; turning it off leaves only the check you ask for.
 - The request asks for that list and nothing else. It carries nothing about you beyond what any web request carries
   (the IP address, above): the User-Agent names Nixie only, without a version, and there is no account, server

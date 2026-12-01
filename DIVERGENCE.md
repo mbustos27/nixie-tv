@@ -498,3 +498,29 @@ gate's `RefusedTranscodeGate` on the TV's fake Jellyfin (`tvserver.py --refuse-t
 | `core/jellyfin/.../JellyfinModule.kt`, `ServerInfo.kt` | The OkHttp client carries `NixieRetryAfterInterceptor` (the SDK's exception has no headers); `10.12.0` counts as supported | An older Silo reports 10.12.0, a version Jellyfin never released |
 | `app/.../setup/SignInViewModel.kt`, `QuickConnectViewModel.kt`, `player/PlayerViewModel.kt`, `PlaybackFailure.kt` | The busy words (`NixieServerBusy`), the button off for the wait, the failure card's own sentence (`failureNote`) | A viewer is told, in short plain words, what the server said |
 | `testing/fakeserver/` | `silofake.py`, the `silo` and `silo-10.12` profiles | The contract's behaviour for tests; nothing measured on a live Silo |
+
+## TV 1.0.3 (tv103, 2026-12-01)
+
+Nixie's own files: `core/data/.../nixie/tv/data/trailers/TmdbTitle.kt` (a film's or show's TMDB id from the server's
+provider ids), `app/.../nixie/tv/trailer/TmdbTrailers.kt` (Nixie's own trailer lookup: the request, which video plays,
+the day-long memory, the button's rule), `core/updater/.../nixie/tv/updater/NixieUpdateRecheck.kt` (when coming back to
+the front checks for updates again), `app/src/main/res/values*/nixie_trailer_strings.xml`, TMDB's logo
+`app/src/main/res/drawable/nixie_tmdb_logo.xml` (TMDB's mark: REUSE.toml, `LICENSES/LicenseRef-TMDB-Attribution.txt`),
+and their tests (`TmdbTitleTest`, `trailer/TmdbTrailersTest`, `trailer/TmdbTrailerFallbackTest`, `NixieUpdateRecheckTest`,
+`UpdateOnResumeTest`, the new cases of `channels/WatchNextTest`); the TV test server's `NIXIE_TV_TMDB_ID` gives its films
+and shows (not the showcase movie) a TMDB id, for checking the lookup on the emulator.
+
+| File | Change | Why |
+|---|---|---|
+| `core/data/.../media/Trailers.kt` | `Trailers.nixieTmdb`: the title on TMDB (`TmdbTitle`), null for anything but a film or a show with a TMDB id | The owner, "did tv lose trailers?": a server lists trailers only from its own metadata (Silo from its own catalog), so many titles had no Trailer button |
+| `core/data/.../media/DetailRepository.kt` | `details` fills `nixieTmdb` from the item's `ProviderIds` | The same; nothing is asked of TMDB here |
+| `app/build.gradle.kts` | The nixie flavor's `BuildConfig.NIXIE_TMDB_TOKEN` from the environment variable `NIXIE_TMDB_TOKEN` at build time (desktop Nixie's), only when shaped like a TMDB API Read Access Token; empty otherwise | Never in the repository; a build without it keeps the lookup off |
+| `app/.../detail/DetailScreen.kt` | Trailer shows by `TmdbTrailers.offers`: a trailer the server lists, or (with the token) a film or show with a TMDB id | The button shows whenever a TMDB id exists; the lookup waits for the press |
+| `app/.../trailer/TrailerViewModel.kt` | The server's trailers first; with none, `nixieLookUp` asks TMDB (`TmdbTrailers.lookup`, timed as the start's step "TMDB"); `TrailerUiState.nixieTmdb` keeps the answer | The owner's privacy decision: TMDB is asked only on the press, as TV-S9 keeps YouTube from learning anything before it |
+| `app/.../trailer/TrailerScreen.kt` | "Found on TMDB" beside a trailer found there; after a look on TMDB, "No trailer found." with why (none there, or no answer) | TMDB credited; an honest empty screen |
+| `app/.../nixie/tv/trailer/TrailerWarmup.kt` (TV-S9's) | The page's details are handed over for a TMDB-only title too; the YouTube player is still made ahead only for the server's own YouTube trailers | Nothing reaches YouTube or TMDB on a page draw for a title the server lists no trailer for |
+| `app/.../settings/SettingsScreen.kt`, `SettingsControls.kt` | `SettingRow.Info.nixieLogo` and `InfoCard`'s `nixieLogo`; About ends with TMDB's logo and notice in builds with the token | TMDB's API terms: the logo and "not endorsed, certified, or otherwise approved by TMDB" in an About section |
+| `core/updater/.../UpdateManager.kt` | `onAppResumed` checks again (`check(automatic = true)`) when `NixieUpdateRecheck.due`: the check at start made or skipped, automatic checks on, nothing under way, downloaded or failed with a candidate, and the last check begun `GAP_MS` (6 h) ago on the device's uptime (`nixieClock`, public for `UpdateOnResumeTest`) | The owner's box never offered 1.0.1: the check ran once per process (`start`), and a TV keeps the process for days (the box: one process for 46 h, frozen between uses), so reopening Nixie never checked again |
+| `app/.../channels/HomeChannels.kt` | `writeWatchNext` logs what the table holds after each write (`WatchNextStore.count`: rows, and rows the home screen hides), counts only | The release's Watch Next can't be read on a box (the shell sees only its own rows, and the dump is in test builds only): the next box log says whether the rows are there and whether a home screen hides them |
+| `app/.../nixie/tv/channels/NixieWatchNext.kt` (tv-watchnext's) | The start's "reconciled" line at info level, with the same counts; the debug dump also prints `browsable` and `searchable` | The same; a `READ_TV_LISTINGS` home screen (Projectivy) reads only `searchable` rows |
+| `app/.../channels/HomeChannelsSync.kt` | The debug dump is registered in the staging build too (`BUILD_TYPE == "staging"`), never in a release | Watch Next checked on the emulator in the release-like build (R8, the release's rules, its own application id) |

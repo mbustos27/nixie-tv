@@ -249,7 +249,8 @@ the public-domain films of Nixie for Windows' [showcase library](https://github.
   Looking them up online stays off until you turn it on.
 - **Continue watching:** hold OK on a title to remove it, with Undo for 10 seconds. The same row can show on the TV's
   home screen, where the home screen supports it.
-- **Trailers** from the server, or from YouTube.
+- **Trailers** from the server, or from YouTube. When the server lists none for a film or show, pressing Trailer looks
+  one up on TMDB.
 - **Profiles** with PINs and age limits, Quick Connect, music, photos, live TV with a guide, and requests where the
   server offers Seerr.
 - **English, German and Spanish**, following the TV's language.
@@ -276,11 +277,16 @@ No account, analytics, ads or telemetry. What leaves the box:
 - **The TV's home screen** gets your Continue watching titles, as Android TV apps do (Settings › Home turns it off).
 - **YouTube:** on a page with a YouTube trailer, Nixie loads YouTube's player empty; YouTube gets the video's id only
   when you press Trailer.
-- **GitHub** is asked for new releases at every start (you can turn it off), with nothing about you.
+- **TMDB:** only when you press Trailer on a film or show the server lists no trailer for, TMDB gets that title's TMDB
+  id and the app's language. Nothing goes to TMDB while you browse.
+- **GitHub** is asked for new releases at every start, and again when you come back to Nixie after six hours or more
+  (you can turn it off), with nothing about you.
 - **Online skip lookups** send a show's public id, the episode's number and its length, only once you turn them on.
 - **Logs** leave the box only when you fetch or send one.
 
 All of it, with what each service gets: [PRIVACY.md](PRIVACY.md).
+
+Nixie uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.
 
 ## Build
 
