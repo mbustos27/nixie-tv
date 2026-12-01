@@ -9,11 +9,15 @@ import io.github.glacier_jellyfin.androidtv.core.updater.UpdateCandidate
 import io.github.glacier_jellyfin.androidtv.core.updater.UpdateError
 import io.github.glacier_jellyfin.androidtv.core.updater.UpdateState
 import io.github.mbustos27.nixie.tv.updater.NixieUpdateRecheck.GAP_MS
+import io.github.mbustos27.nixie.tv.updater.NixieUpdateRecheck.RETRY_MS
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** tv103: the check again when Nixie comes to the front, after the process kept running past [GAP_MS]. */
+/**
+ * tv103: the check again when Nixie comes to the front, after the process kept running past [GAP_MS] since the last
+ * check that answered, or [RETRY_MS] since one that failed.
+ */
 class NixieUpdateRecheckTest {
 
     private val candidate = UpdateCandidate(
@@ -24,17 +28,29 @@ class NixieUpdateRecheckTest {
 
     private fun due(
         state: UpdateState,
-        lastAt: Long? = 0,
+        answeredAt: Long? = 0,
+        failedAt: Long? = null,
         now: Long = GAP_MS,
         started: Boolean = true,
         auto: Boolean = true,
-    ) = NixieUpdateRecheck.due(started, auto, state, lastAt, now)
+    ) = NixieUpdateRecheck.due(started, auto, state, answeredAt, failedAt, now)
 
     @Test
-    fun `a check that is old checks again, a fresh one does not`() {
-        assertTrue(due(UpdateState.Current(0), lastAt = 0, now = GAP_MS))
-        assertTrue(due(UpdateState.Current(0), lastAt = 0, now = 3 * GAP_MS))
-        assertFalse(due(UpdateState.Current(0), lastAt = 0, now = GAP_MS - 1))
+    fun `a check that answered long ago checks again, a fresh one does not`() {
+        assertTrue(due(UpdateState.Current(0), answeredAt = 0, now = GAP_MS))
+        assertTrue(due(UpdateState.Current(0), answeredAt = 0, now = 3 * GAP_MS))
+        assertFalse(due(UpdateState.Current(0), answeredAt = 0, now = GAP_MS - 1))
+    }
+
+    @Test
+    fun `a failed check is tried again after a quarter of an hour, not before`() {
+        // The check at start failed (no network yet after standby): nothing answered in this process.
+        assertFalse(due(UpdateState.Unchecked, answeredAt = null, failedAt = 0, now = RETRY_MS - 1))
+        assertTrue(due(UpdateState.Unchecked, answeredAt = null, failedAt = 0, now = RETRY_MS))
+        assertTrue(due(UpdateState.Failed(UpdateError.Network, null), answeredAt = null, failedAt = 0, now = RETRY_MS))
+        // A failure after an answer does not restart the 6 hours: only the retry wait applies on top of them.
+        assertFalse(due(UpdateState.Current(0), answeredAt = 0, failedAt = GAP_MS - 1, now = GAP_MS))
+        assertTrue(due(UpdateState.Current(0), answeredAt = 0, failedAt = GAP_MS - 1, now = GAP_MS - 1 + RETRY_MS))
     }
 
     @Test
@@ -43,9 +59,8 @@ class NixieUpdateRecheckTest {
     }
 
     @Test
-    fun `a failed check at start, or none yet, checks again`() {
-        assertTrue(due(UpdateState.Failed(UpdateError.Network, null)))
-        assertTrue(due(UpdateState.Unchecked, lastAt = null, now = 0))
+    fun `no check yet in this process checks`() {
+        assertTrue(due(UpdateState.Unchecked, answeredAt = null, failedAt = null, now = 0))
     }
 
     @Test
@@ -60,6 +75,6 @@ class NixieUpdateRecheckTest {
     @Test
     fun `off, or before the check at start, nothing is asked`() {
         assertFalse(due(UpdateState.Current(0), auto = false))
-        assertFalse(due(UpdateState.Unchecked, lastAt = null, started = false))
+        assertFalse(due(UpdateState.Unchecked, answeredAt = null, started = false))
     }
 }

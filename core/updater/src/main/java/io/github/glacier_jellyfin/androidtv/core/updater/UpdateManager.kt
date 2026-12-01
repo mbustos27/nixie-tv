@@ -117,11 +117,17 @@ class UpdateManager @Inject constructor(@ApplicationContext private val context:
     private var started = false
     private var job: Job? = null
 
-    // Nixie (tv103): when the last check began, on the device's uptime ([nixieClock]); a check again on coming to the
-    // front once it is old (NixieUpdateRecheck). Public for the app's test, which moves the clock.
+    // Nixie (tv103): when the last check answered and when the last one failed, on the device's uptime ([nixieClock]);
+    // coming to the front checks again once they are old (NixieUpdateRecheck). Public for the app's test, which moves
+    // the clock.
     @Volatile
     var nixieClock: () -> Long = { android.os.SystemClock.elapsedRealtime() }
-    private var nixieCheckedAt: Long? = null
+
+    @Volatile
+    private var nixieAnsweredAt: Long? = null
+
+    @Volatile
+    private var nixieFailedAt: Long? = null
 
     /** The permission page is open; the update installs once the user comes back with the permission given. */
     @Volatile
@@ -144,12 +150,12 @@ class UpdateManager @Inject constructor(@ApplicationContext private val context:
     private fun check(automatic: Boolean) {
         val current = installed ?: return
         if (busy()) return
-        nixieCheckedAt = nixieClock() // Nixie (tv103)
         val before = _state.value
         _state.value = UpdateState.Checking
         job = scope.launch {
             try {
                 val candidate = ReleaseSelector.select(feed.releases(), current, _channel.value)
+                nixieAnsweredAt = nixieClock() // Nixie (tv103): only a check that answered starts the 6-hour wait
                 val now = System.currentTimeMillis()
                 prefs.edit {
                     putLong(KEY_LAST_CHECK, now)
@@ -162,6 +168,7 @@ class UpdateManager @Inject constructor(@ApplicationContext private val context:
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Checking for updates failed", e)
+                nixieFailedAt = nixieClock() // Nixie (tv103): coming back tries again after NixieUpdateRecheck.RETRY_MS
                 // A failed check at start stays quiet; the next start tries again.
                 _state.value = if (automatic) before else UpdateState.Failed(UpdateError.Network, null)
             }
@@ -250,7 +257,14 @@ class UpdateManager @Inject constructor(@ApplicationContext private val context:
     /** The app is in front again: back from the permission page, the installation carries on, or stops without it. */
     fun onAppResumed() {
         // Nixie (tv103): a TV resumes the same process for days; the check at start is repeated once it is old.
-        val due = NixieUpdateRecheck.due(started, _autoCheck.value, _state.value, nixieCheckedAt, nixieClock())
+        val due = NixieUpdateRecheck.due(
+            started,
+            _autoCheck.value,
+            _state.value,
+            answeredAt = nixieAnsweredAt,
+            failedAt = nixieFailedAt,
+            now = nixieClock(),
+        )
         if (due && !awaitingPermission) check(automatic = true)
         if (!awaitingPermission) return
         awaitingPermission = false

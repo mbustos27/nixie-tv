@@ -74,6 +74,29 @@ class UpdateOnResumeTest {
     }
 
     @Test
+    fun `a check that failed is tried again on coming back after a quarter of an hour, not six hours`() {
+        // No network yet after standby: the check at start fails, quietly.
+        feed.delete()
+        val updater = updater()
+        updater.start()
+        settle(updater)
+        assertEquals(UpdateState.Unchecked, updater.state.value)
+
+        // The network is back and 1.0.1 is out. Five minutes later nothing is asked yet.
+        feed.writeText(releases("1.0.1", "1.0.0"))
+        uptime += 5 * 60 * 1000L
+        updater.onAppResumed()
+        settle(updater)
+        assertEquals(UpdateState.Unchecked, updater.state.value)
+
+        // A quarter of an hour after the failure, coming back asks again: a failed check started no 6-hour wait.
+        uptime += NixieUpdateRecheck.RETRY_MS
+        updater.onAppResumed()
+        settle(updater)
+        assertEquals(AppVersion(1, 0, 1), (updater.state.value as? UpdateState.Available)?.candidate?.version)
+    }
+
+    @Test
     fun `with the check at start turned off, coming back asks nothing`() {
         val updater = updater()
         updater.setAutoCheck(false)
