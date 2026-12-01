@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.core.content.edit
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.glacier_jellyfin.androidtv.core.log.Log
+import io.github.mbustos27.nixie.tv.updater.NixieUpdateRecheck
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -116,6 +117,12 @@ class UpdateManager @Inject constructor(@ApplicationContext private val context:
     private var started = false
     private var job: Job? = null
 
+    // Nixie (tv103): when the last check began, on the device's uptime ([nixieClock]); a check again on coming to the
+    // front once it is old (NixieUpdateRecheck). Public for the app's test, which moves the clock.
+    @Volatile
+    var nixieClock: () -> Long = { android.os.SystemClock.elapsedRealtime() }
+    private var nixieCheckedAt: Long? = null
+
     /** The permission page is open; the update installs once the user comes back with the permission given. */
     @Volatile
     private var awaitingPermission = false
@@ -137,6 +144,7 @@ class UpdateManager @Inject constructor(@ApplicationContext private val context:
     private fun check(automatic: Boolean) {
         val current = installed ?: return
         if (busy()) return
+        nixieCheckedAt = nixieClock() // Nixie (tv103)
         val before = _state.value
         _state.value = UpdateState.Checking
         job = scope.launch {
@@ -241,6 +249,9 @@ class UpdateManager @Inject constructor(@ApplicationContext private val context:
 
     /** The app is in front again: back from the permission page, the installation carries on, or stops without it. */
     fun onAppResumed() {
+        // Nixie (tv103): a TV resumes the same process for days; the check at start is repeated once it is old.
+        val due = NixieUpdateRecheck.due(started, _autoCheck.value, _state.value, nixieCheckedAt, nixieClock())
+        if (due && !awaitingPermission) check(automatic = true)
         if (!awaitingPermission) return
         awaitingPermission = false
         if (installer.allowed) install() else _notices.trySend(UpdateNotice.InstallCancelled)
