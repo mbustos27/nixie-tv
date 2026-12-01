@@ -146,14 +146,9 @@ android {
                 "\"https://api.github.com/repos/mbustos27/nixie-tv/releases?per_page=30\"",
             )
             buildConfigField("boolean", "UPDATE_CHECK_AT_START", "false")
-            // Nixie (tv103): Nixie's own TMDB token for the trailer lookup (trailer/TmdbTrailers.kt), read at build time
-            // from the environment variable NIXIE_TMDB_TOKEN, the one desktop Nixie's release takes. Never in the
-            // repository; the build never prints it. A value not shaped like a TMDB API Read Access Token is left out,
-            // and without one the lookup is off (the Trailer button as before).
-            val tmdbToken = providers.environmentVariable("NIXIE_TMDB_TOKEN").orNull?.trim()
-                ?.takeIf { Regex("""^eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$""").matches(it) }
-                .orEmpty()
-            buildConfigField("String", "NIXIE_TMDB_TOKEN", "\"$tmdbToken\"")
+            // Nixie (tv103): NIXIE_TMDB_TOKEN and the manifest's TMDB_TRAILERS marker are set per variant below, the
+            // release's only; "off" here for what the variant API doesn't reach (the unit tests' own manifest).
+            manifestPlaceholders["nixieTmdbTrailers"] = "off"
         }
     }
     // Nixie: the release is one APK for real boxes, 32- and 64-bit ARM (some current 4K Google TV boxes and the 2020
@@ -218,6 +213,55 @@ androidComponents {
         variant.sources.baselineProfiles?.addStaticSourceDirectory("src/nixieRelease/generated/baselineProfiles")
     }
 }
+
+// Nixie (tv103): Nixie's own TMDB token for the trailer lookup (trailer/TmdbTrailers.kt), read at build time from the
+// environment variable NIXIE_TMDB_TOKEN, the one desktop Nixie's release takes. Only the release build takes it:
+// debug, staging, store, baseline-profile and unit-test builds only with -Pnixie.tmdbInDev=true, so tests and
+// emulator checks against fake servers (whose TMDB ids are made up) never reach TMDB. Never in the repository, never
+// printed. A value not shaped like a TMDB API Read Access Token counts as none, and without one the lookup is off.
+// The manifest's io.github.mbustos27.nixie.tv.TMDB_TRAILERS says "on" or "off" (no token), which tools/release-check
+// reads; assembling the release without one fails unless -Pnixie.allowNoTmdb=true.
+val nixieTmdbToken: String = providers.environmentVariable("NIXIE_TMDB_TOKEN").orNull?.trim()
+    ?.takeIf { Regex("""^eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$""").matches(it) }
+    .orEmpty()
+val nixieTmdbInDev = providers.gradleProperty("nixie.tmdbInDev").orNull == "true"
+
+androidComponents {
+    onVariants { variant ->
+        val token = if (variant.buildType == "release" || nixieTmdbInDev) nixieTmdbToken else ""
+        variant.buildConfigFields?.put(
+            "NIXIE_TMDB_TOKEN",
+            com.android.build.api.variant.BuildConfigField("String", "\"$token\"", "Nixie's TMDB token (tv103)"),
+        )
+        variant.manifestPlaceholders.put("nixieTmdbTrailers", if (token.isEmpty()) "off" else "on")
+    }
+}
+
+/** Nixie (tv103): stops the release's build when it would ship with the TMDB lookup off. Never sees the token. */
+abstract class RequireTmdbToken : DefaultTask() {
+    @get:Input
+    abstract val present: Property<Boolean>
+
+    @get:Input
+    abstract val allowed: Property<Boolean>
+
+    @TaskAction
+    fun check() {
+        if (!present.get() && !allowed.get()) {
+            throw GradleException(
+                "NIXIE_TMDB_TOKEN is not set, or not shaped like a TMDB API Read Access Token: the release would " +
+                    "ship with the TMDB trailer lookup off. Set it (docs/RELEASING.md), or pass " +
+                    "-Pnixie.allowNoTmdb=true to build without it.",
+            )
+        }
+    }
+}
+
+val nixieRequireTmdbToken = tasks.register<RequireTmdbToken>("nixieRequireTmdbToken") {
+    present.set(nixieTmdbToken.isNotEmpty())
+    allowed.set(providers.gradleProperty("nixie.allowNoTmdb").map { it == "true" }.orElse(false))
+}
+tasks.matching { it.name == "preNixieReleaseBuild" }.configureEach { dependsOn(nixieRequireTmdbToken) }
 
 dependencies {
     implementation(project(":core:designsystem"))

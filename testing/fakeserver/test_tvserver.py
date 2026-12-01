@@ -237,6 +237,38 @@ class ProfileTests(unittest.TestCase):
             s.close()
 
 
+    def test_no_made_up_tmdb_id_leaves_the_server_unless_one_is_chosen(self):
+        # Nixie TV 1.0.3: the desktop fake's TMDB ids are made up; a build that looks trailers up on TMDB must never
+        # send them there (nor play a real title's trailer for them). NIXIE_TV_TMDB_ID chooses one id on purpose.
+        s = ProfileServer("jellyfin-12")
+        try:
+            token = s.password_login("dev-tmdb")
+            h = {"Authorization": mb_header("dev-tmdb", token)}
+            uid = s.call("/Users/Me", headers=h)[1]["Id"]
+            movie = tvserver.showcase_movie(s.srv.lib)
+            other = next(i for i, item in s.srv.lib.items.items() if item.get("kind") == "movie" and i != movie)
+            paths = ["/Items/%s?userId=%s" % (i, uid) for i in (movie, other)]
+            paths.append("/Items?userId=%s&recursive=true&includeItemTypes=Movie,Series&fields=ProviderIds" % uid)
+
+            def tmdb_ids():
+                found = []
+                for path in paths:
+                    body = s.call(path, headers=h)[1]
+                    for item in body.get("Items", [body]):
+                        found += [v for k, v in (item.get("ProviderIds") or {}).items() if k.lower() == "tmdb"]
+                return found
+
+            self.assertIn("Imdb", s.call(paths[1], headers=h)[1]["ProviderIds"], "the other ids stay")
+            self.assertEqual([], tmdb_ids())
+            os.environ[tvserver.ENV_TMDB_ID] = "1"
+            try:
+                self.assertEqual({"1"}, set(tmdb_ids()))
+                self.assertNotIn("Tmdb", s.call(paths[0], headers=h)[1].get("ProviderIds") or {}, "not the showcase")
+            finally:
+                del os.environ[tvserver.ENV_TMDB_ID]
+        finally:
+            s.close()
+
     def test_the_showcase_movie_has_a_local_trailer_only_when_asked(self):
         # TV-S3: the trailer player checked on the emulator without YouTube (NIXIE_TV_LOCAL_TRAILER=1).
         s = ProfileServer("jellyfin-12")

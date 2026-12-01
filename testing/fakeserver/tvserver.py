@@ -15,9 +15,11 @@ server profile from profiles.json laid over it. Standard library only.
 - The server listens on 127.0.0.1 only. The emulator reaches it at 10.0.2.2; a real TV through `adb reverse`.
 - NIXIE_TV_LOCAL_TRAILER=1: the showcase movie also has a local trailer file (its own test video), so the trailer
   player can be checked on the emulator without YouTube. Off by default.
-- NIXIE_TV_TMDB_ID=<id> (Nixie TV 1.0.3): the films and shows other than the showcase movie carry that TMDB id, so
-  Trailer looks one up on TMDB (the app's own lookup, with the build's token). Id 1 is no film on TMDB, so the check
-  ends at "No trailer found" without reaching YouTube. Off by default.
+- TMDB ids (Nixie TV 1.0.3): the desktop fake gives every title made-up TMDB ids; this server takes them out of every
+  answer, so a build that looks trailers up on TMDB (the release, or a test build with -Pnixie.tmdbInDev=true) never
+  sends them to TMDB, nor plays a real title's trailer from YouTube for them. NIXIE_TV_TMDB_ID=<id> puts that one id on
+  the films and shows other than the showcase movie instead, for checking the lookup on purpose: id 1 is no film on
+  TMDB, so the check ends at "No trailer found" without reaching YouTube.
 - --profile silo | silo-10.12 (Nixie TV 1.0.2): a Silo server's Jellyfin-compatible API as its contract reads, laid over
   the same fake (silofake.py names every option and what a live Silo must still settle). --silo-opt KEY=JSON sets an
   option; POST /__harness/silo changes one while the server runs. <out>/silo.json lists the refused and unhandled routes.
@@ -51,10 +53,11 @@ DEVICE_RE = re.compile(r'DeviceId="([^"]*)"')
 PLAYBACK_INFO_RE = re.compile(r"/items/([0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/playbackinfo")
 # Nixie TV fix round (TV-S3): an opt-in local trailer for the showcase movie, for emulator checks without YouTube.
 ENV_LOCAL_TRAILER = "NIXIE_TV_LOCAL_TRAILER"
-# Nixie TV 1.0.3: a TMDB id on the films and shows other than the showcase movie, which list no trailer, for checking
-# Nixie's own trailer lookup on the emulator (id 1 is no film on TMDB: "No trailer found" without reaching YouTube).
+# Nixie TV 1.0.3: the desktop fake's made-up TMDB ids never leave this server; NIXIE_TV_TMDB_ID chooses one id for the
+# films and shows other than the showcase movie, for checking Nixie's own trailer lookup on the emulator (id 1 is no
+# film on TMDB: "No trailer found" without reaching YouTube).
 ENV_TMDB_ID = "NIXIE_TV_TMDB_ID"
-LOCAL_TRAILERS_RE =re.compile(r"(?:/users/[0-9a-f-]+)?/items/([0-9a-f]{32}|[0-9a-f-]{36})/localtrailers")
+LOCAL_TRAILERS_RE = re.compile(r"(?:/users/[0-9a-f-]+)?/items/([0-9a-f]{32}|[0-9a-f-]{36})/localtrailers")
 
 
 def load_profiles(path=os.path.join(HERE, "profiles.json")):
@@ -210,8 +213,7 @@ def tv_server_class(desktop, profile, refuse_transcodes=False, bitrate_test_kbps
                             outer.silo_exchanged[str(self._body().get("Secret") or "")] = obj
                     if os.environ.get(ENV_LOCAL_TRAILER):
                         count_local_trailer(outer.lib, obj)
-                    if os.environ.get(ENV_TMDB_ID):
-                        add_tmdb_id(outer.lib, obj, os.environ[ENV_TMDB_ID])
+                    tmdb_ids(outer.lib, obj, os.environ.get(ENV_TMDB_ID))
                     # Jellyfin 12's SessionInfoDto members that SDK 1.9.4 requires (the desktop's fake leaves them out).
                     session = obj.get("SessionInfo") if isinstance(obj, dict) else None
                     if isinstance(session, dict):
@@ -297,18 +299,22 @@ def count_local_trailer(lib, obj):
             item["LocalTrailerCount"] = 1
 
 
-def add_tmdb_id(lib, obj, tmdb_id):
-    """With NIXIE_TV_TMDB_ID set, every film and show but the showcase movie carries that TMDB id in its ProviderIds,
-    wherever the answer lists it (Nixie TV 1.0.3's trailer lookup)."""
+def tmdb_ids(lib, obj, tmdb_id=None):
+    """Nixie TV 1.0.3's trailer lookup: no made-up TMDB id leaves this server. Every item of the answer loses its Tmdb
+    provider id; with NIXIE_TV_TMDB_ID set ([tmdb_id]), every film and show but the showcase movie carries that id."""
     movie = (showcase_movie(lib) or "").replace("-", "")
     items = obj.get("Items") if isinstance(obj, dict) and isinstance(obj.get("Items"), list) else [obj]
     for item in items:
-        if not isinstance(item, dict) or item.get("Type") not in ("Movie", "Series"):
+        if not isinstance(item, dict):
+            continue
+        ids = item.get("ProviderIds")
+        if isinstance(ids, dict):
+            item["ProviderIds"] = {k: v for k, v in ids.items() if k.lower() != "tmdb"}
+        if not tmdb_id or item.get("Type") not in ("Movie", "Series"):
             continue
         if movie and str(item.get("Id", "")).replace("-", "") == movie:
             continue
-        ids = item.get("ProviderIds") if isinstance(item.get("ProviderIds"), dict) else {}
-        item["ProviderIds"] = dict(ids, Tmdb=str(tmdb_id))
+        item["ProviderIds"] = dict(item.get("ProviderIds") or {}, Tmdb=str(tmdb_id))
 
 
 def suggestions(lib, q):

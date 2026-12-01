@@ -35,6 +35,14 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Glacier">
 
+        <!--
+        Nixie (tv103): whether this build looks trailers up on TMDB ("on": Nixie's token is built in, the release only;
+        "off" otherwise). Only tools/release-check reads it; the token itself is never in the manifest.
+        -->
+        <meta-data
+            android:name="io.github.mbustos27.nixie.tv.TMDB_TRAILERS"
+            android:value="${nixieTmdbTrailers}" />
+
         <!-- In a process of its own: a decoder that crashes on a test file must not take the app down. -->
         <activity
             android:name=".diagnostics.PlaybackCheckActivity"

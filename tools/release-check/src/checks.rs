@@ -19,6 +19,10 @@ const INSTALLER_PERMISSION: &str = "android.permission.REQUEST_INSTALL_PACKAGES"
 /// no DTS passthrough and no DTS decoder, so a release without it leaves DTS tracks to the server's transcoder.
 pub const FFMPEG_LIB: &str = "libffmpegJNI.so";
 
+/// Nixie for TV 1.0.3: the manifest's marker of Nixie's own TMDB trailer lookup, "on" when the build took
+/// NIXIE_TMDB_TOKEN (app/build.gradle.kts). The token itself is never read or shown here.
+pub const TMDB_MARKER: &str = "io.github.mbustos27.nixie.tv.TMDB_TRAILERS";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Level {
     Pass,
@@ -50,6 +54,8 @@ pub struct Inputs<'a> {
     pub apk_sha256: &'a str,
     pub entries: &'a [Entry],
     pub badging: &'a Badging,
+    /// The manifest's TMDB_MARKER value (`aapt2 dump xmltree`), None when the manifest has none.
+    pub tmdb: Option<&'a str>,
     pub signing: &'a Signing,
     /// The release certificate's SHA-256 from release/signing-cert.sha256, or why it could not be read.
     pub expected_cert: Result<String, String>,
@@ -74,6 +80,7 @@ pub fn run(i: &Inputs) -> Vec<Finding> {
         rising(i.badging, &i.ledger),
         abis(i.entries),
         ffmpeg(i.entries),
+        tmdb_trailers(i.tmdb),
         alignment(i.entries, flavor(i.badging)),
         pages_16k(i.entries, i.apk, flavor(i.badging)),
         size(i.apk.len() as u64, i.max_bytes),
@@ -224,6 +231,18 @@ pub fn abis(entries: &[Entry]) -> Finding {
         pass(C, format!("armeabi-v7a + arm64-v8a, {} libraries each", a.len()))
     } else {
         fail(C, problems.join("; "))
+    }
+}
+
+/// Nixie for TV 1.0.3: the release looks trailers up on TMDB when the server lists none; a build without
+/// NIXIE_TMDB_TOKEN would ship with that silently off.
+pub fn tmdb_trailers(marker: Option<&str>) -> Finding {
+    const C: &str = "TMDB trailers";
+    match marker {
+        Some("on") => pass(C, "the lookup is on (Nixie's TMDB token is built in)"),
+        Some("off") => fail(C, "built without NIXIE_TMDB_TOKEN: Trailer would show only the server's trailers"),
+        Some(other) => fail(C, format!("{TMDB_MARKER} is '{other}', not on or off")),
+        None => fail(C, format!("no {TMDB_MARKER} in the manifest (a build from before 1.0.3?)")),
     }
 }
 
@@ -531,6 +550,16 @@ mod tests {
         assert_eq!(sha256(name, &h, None).level, Level::Fail);
         assert_eq!(sha256(name, &h, Some(&format!("{}  {name}\n", "d".repeat(64)))).level, Level::Fail);
         assert_eq!(sha256(name, &h, Some(&format!("{h}  other.apk\n"))).level, Level::Fail);
+    }
+
+    #[test]
+    fn a_release_without_the_tmdb_lookup_fails() {
+        assert_eq!(tmdb_trailers(Some("on")).level, Level::Pass);
+        let off = tmdb_trailers(Some("off"));
+        assert_eq!(off.level, Level::Fail);
+        assert!(off.detail.contains("NIXIE_TMDB_TOKEN"));
+        assert_eq!(tmdb_trailers(None).level, Level::Fail, "a manifest from before 1.0.3");
+        assert_eq!(tmdb_trailers(Some("${nixieTmdbTrailers}")).level, Level::Fail, "a placeholder never filled in");
     }
 
     #[test]

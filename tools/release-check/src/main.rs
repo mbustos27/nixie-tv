@@ -159,6 +159,12 @@ fn check(a: &Args) -> Result<Report, String> {
 
     let badging_text = run_tool(&tools.join(exe("aapt2")), &["dump".as_ref(), "badging".as_ref(), apk_arg])?;
     let badging = parse::badging(&badging_text).map_err(|e| format!("aapt2: {e}"))?;
+    // 1.0.3: the TMDB lookup's marker; badging does not list meta-data, the manifest's tree does.
+    let tree = run_tool(
+        &tools.join(exe("aapt2")),
+        &["dump".as_ref(), "xmltree".as_ref(), "--file".as_ref(), "AndroidManifest.xml".as_ref(), apk_arg],
+    )?;
+    let tmdb = parse::meta_data(&tree, checks::TMDB_MARKER);
     let apksigner = tools.join(if cfg!(windows) { "apksigner.bat" } else { "apksigner" });
     // With the APK's own minSdk (28) apksigner checks only v3 and reports v2 as false even when it is there; from
     // 24 it verifies both signatures the release carries (v1 is not needed from 24).
@@ -193,6 +199,7 @@ fn check(a: &Args) -> Result<Report, String> {
         apk_sha256: &apk_sha256,
         entries: &entries,
         badging: &badging,
+        tmdb: tmdb.as_deref(),
         signing: &signing,
         expected_cert,
         ledger,

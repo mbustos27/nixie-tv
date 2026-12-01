@@ -126,6 +126,37 @@ pub fn badging(text: &str) -> Result<Badging, String> {
     Ok(b)
 }
 
+/// The quoted value of an `aapt2 dump xmltree` attribute line (`A: ...:name(0x01010003)="value" (Raw: "value")`).
+fn xml_attr(line: &str, attribute: &str) -> Option<String> {
+    let at = line.find(&format!(":{attribute}("))?;
+    let start = line[at..].find("=\"")? + at + 2;
+    let end = line[start..].find('"')? + start;
+    Some(line[start..end].to_string())
+}
+
+/// The value of the `<meta-data>` named `name` in `aapt2 dump xmltree --file AndroidManifest.xml`, None when absent.
+pub fn meta_data(tree: &str, name: &str) -> Option<String> {
+    let mut lines = tree.lines().map(str::trim).peekable();
+    while let Some(line) = lines.next() {
+        if !line.starts_with("E: meta-data") {
+            continue;
+        }
+        let (mut found_name, mut value) = (None, None);
+        while let Some(next) = lines.peek() {
+            if !next.starts_with("A: ") {
+                break;
+            }
+            found_name = found_name.or_else(|| xml_attr(next, "name"));
+            value = value.or_else(|| xml_attr(next, "value"));
+            lines.next();
+        }
+        if found_name.as_deref() == Some(name) {
+            return value;
+        }
+    }
+    None
+}
+
 /// What `apksigner verify --verbose --print-certs` reports.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Signing {
@@ -359,5 +390,31 @@ Signer #1 certificate SHA-256 digest: AB1200000000000000000000000000000000000000
         assert!(ledger("1.0.0 1000099").is_err());
         assert!(ledger(&format!("1.0 1000099 {h}")).is_err());
         assert!(ledger("").unwrap().is_empty());
+    }
+
+    /// The shape `aapt2 dump xmltree --file AndroidManifest.xml` prints (36.1.0), cut down.
+    const MANIFEST_TREE: &str = r#"N: android=http://schemas.android.com/apk/res/android (line=2)
+  E: manifest (line=2)
+    A: http://schemas.android.com/apk/res/android:versionCode(0x0101021b)=1000399
+    E: application (line=24)
+      A: http://schemas.android.com/apk/res/android:label(0x01010001)=@0x7f13001c
+      E: meta-data (line=41)
+        A: http://schemas.android.com/apk/res/android:name(0x01010003)="io.github.mbustos27.nixie.tv.TMDB_TRAILERS" (Raw: "io.github.mbustos27.nixie.tv.TMDB_TRAILERS")
+        A: http://schemas.android.com/apk/res/android:value(0x01010024)="on" (Raw: "on")
+      E: provider (line=148)
+        E: meta-data (line=151)
+          A: http://schemas.android.com/apk/res/android:name(0x01010003)="androidx.work.WorkManagerInitializer" (Raw: "androidx.work.WorkManagerInitializer")
+          A: http://schemas.android.com/apk/res/android:value(0x01010024)="androidx.startup" (Raw: "androidx.startup")
+"#;
+
+    #[test]
+    fn meta_data_is_read_by_its_name() {
+        assert_eq!(meta_data(MANIFEST_TREE, "io.github.mbustos27.nixie.tv.TMDB_TRAILERS").as_deref(), Some("on"));
+        assert_eq!(
+            meta_data(MANIFEST_TREE, "androidx.work.WorkManagerInitializer").as_deref(),
+            Some("androidx.startup")
+        );
+        assert_eq!(meta_data(MANIFEST_TREE, "io.github.mbustos27.nixie.tv.OTHER"), None);
+        assert_eq!(meta_data("", "io.github.mbustos27.nixie.tv.TMDB_TRAILERS"), None);
     }
 }

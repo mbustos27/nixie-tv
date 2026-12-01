@@ -61,12 +61,15 @@ isn't above the last one in `release/released.txt`.
    # app\build\outputs\apk\nixie\release\app-nixie-release-unsigned.apk: ARM only (armeabi-v7a, arm64-v8a)
    ```
 
-   From 1.0.3 the build takes Nixie's own TMDB token for the trailer lookup from the environment variable
+   From 1.0.3 the release build takes Nixie's own TMDB token for the trailer lookup from the environment variable
    `NIXIE_TMDB_TOKEN` (the one desktop Nixie's release takes; set on the release PC). Check it first by its length
    and start only, never its value: `$t = $env:NIXIE_TMDB_TOKEN; "$($t.Length) $($t.Substring(0, 3))"` gives about 240
-   and `eyJ`. Without it, or with a value not shaped like a TMDB API Read Access Token, the build still succeeds and
-   the release has no TMDB lookup (Trailer only for the server's trailers). The token ends up in the APK, as in
-   desktop Nixie's; it never goes into the repository.
+   and `eyJ`. Without it, or with a value not shaped like a TMDB API Read Access Token, `assembleNixieRelease` stops
+   (`nixieRequireTmdbToken`); `-Pnixie.allowNoTmdb=true` builds a release without the lookup on purpose, and
+   `nixie-release check` then fails its "TMDB trailers" line. The token ends up in the release APK only, as in desktop
+   Nixie's; it never goes into the repository. Debug, staging, store, baseline-profile and unit-test builds don't take
+   it, so tests and fake servers never reach TMDB; `-Pnixie.tmdbInDev=true` puts it in a test build for a check by
+   hand on the emulator (never for the unit tests, whose `TmdbTokenScopeTest` expects none).
 
 5. **The owner signs it.** Only the owner holds the release key (Signing key, below). apksigner asks for its
    passphrase itself, so nobody else sees it:
@@ -89,7 +92,8 @@ isn't above the last one in `release/released.txt`.
    ```
 
    `check` compares the signing certificate with `release/signing-cert.sha256` and checks the manifest, the
-   versionCode, the ABIs, the FFmpeg decoder, alignment and size. Commit `release/released.txt`; the APK and its
+   versionCode, the ABIs, the FFmpeg decoder, the TMDB lookup (the manifest's `TMDB_TRAILERS` marker says "on"; the
+   token itself is never read), alignment and size. Commit `release/released.txt`; the APK and its
    `.sha256` are never committed (`*.apk` is ignored).
 7. **The tag**, on `main` after it is pushed, pushed alone: never `--tags`, since Glacier's tags stay local.
 
