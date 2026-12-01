@@ -73,16 +73,24 @@ player (`youtube-nocookie.com`). A trailer file on the server plays from the ser
 
 When the server lists no trailer for a film or show, its page still shows Trailer if the server knows the title's TMDB
 id. Pressing it asks TMDB's API (`api.themoviedb.org`) for that title's videos, and the best YouTube trailer (or else a
-teaser) plays as above.
+teaser) plays as above. The same happens when the server lists a trailer file that can't be loaded.
+
+**On from the start, and the one online lookup that is.** Nixie's other online lookups (skips, below) stay off until you
+turn them on; this one is on because it asks only on a Trailer press, for a title the server lists no trailer for.
+**Settings › Playback › Look up trailers on TMDB** turns it off, for each profile: Trailer then shows only for trailers
+the server lists, and TMDB is never asked.
 
 - **Only on the press.** Opening or browsing a page asks TMDB nothing, and no YouTube player is loaded ahead for such a
-  title.
-- **What is sent:** the title's TMDB id, whether it is a film or a show, the app's language (and English), Nixie's own
-  TMDB key, and a User-Agent naming Nixie for TV without a version. **Never sent:** a title, the server's address, a
-  user name or a token of yours.
+  title. Back while it asks cancels the request.
+- **What is sent:** the title's TMDB id, whether it is a film or a show, the languages asked for (the app's, English,
+  and for a film the languages of its file's audio tracks, so a foreign film or an anime finds trailers in its own
+  language), Nixie's own TMDB key, and a User-Agent naming Nixie for TV without a version. **Never sent:** a title,
+  the server's address, a user name or a token of yours.
 - TMDB's answer is kept in memory for a day, so pressing Trailer again doesn't ask again; nothing is kept on the box
-  after Nixie closes.
-- A build made without Nixie's TMDB key never asks TMDB, and Trailer shows only for trailers the server lists.
+  after Nixie closes. When TMDB asks Nixie to wait (it is busy), Nixie doesn't ask until then; when TMDB refuses Nixie's
+  key, Nixie stops asking until it starts again, and Trailer shows only for trailers the server lists meanwhile.
+- Only the releases carry Nixie's TMDB key. A build without it (a test build, say) never asks TMDB, and Trailer shows
+  only for trailers the server lists.
 
 Nixie uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB. Settings › System ›
 About shows TMDB's logo and this notice.

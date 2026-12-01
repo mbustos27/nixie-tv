@@ -246,7 +246,7 @@ the public-domain films of Nixie for Windows' [showcase library](https://github.
   for a slow connection, the original plays instead, and Nixie says it may pause to load. "Ends at" and the player's
   clock follow the TV's 12- or 24-hour setting.
 - **Skips:** intros and credits from the server, from the file's chapters, and learned from what you skip by hand.
-  Looking them up online stays off until you turn it on.
+  Looking them up online stays off until you turn it on (online lookups do, except Trailer's TMDB lookup below).
 - **Continue watching:** hold OK on a title to remove it, with Undo for 10 seconds. The same row can show on the TV's
   home screen, where the home screen supports it.
 - **Trailers** from the server, or from YouTube. When the server lists none for a film or show, pressing Trailer looks
@@ -278,7 +278,8 @@ No account, analytics, ads or telemetry. What leaves the box:
 - **YouTube:** on a page with a YouTube trailer, Nixie loads YouTube's player empty; YouTube gets the video's id only
   when you press Trailer.
 - **TMDB:** only when you press Trailer on a film or show the server lists no trailer for, TMDB gets that title's TMDB
-  id and the app's language. Nothing goes to TMDB while you browse.
+  id and the languages to look in (the app's, English, the film's own). Nothing goes to TMDB while you browse. This is
+  the one online lookup that is on from the start; **Settings › Playback › Look up trailers on TMDB** turns it off.
 - **GitHub** is asked for new releases at every start, and again when you come back to Nixie after six hours or more
   (you can turn it off), with nothing about you.
 - **Online skip lookups** send a show's public id, the episode's number and its length, only once you turn them on.

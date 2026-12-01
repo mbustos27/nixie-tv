@@ -26,8 +26,10 @@ versions, Glacier's release notes up to that version are kept as the base.
 
 ### New
 - Trailers for titles the server lists none for: on a film's or show's page, Trailer now looks one up on TMDB when you
-  press it (in the app's language, else English). Nothing is asked while you browse; "No trailer found" says so when
-  TMDB has none. Settings › System › About credits TMDB
+  press it (in the app's language, then English, then the film's own language, so foreign films and anime find theirs
+  too). Nothing is asked while you browse, and Back while it looks stops it. "No trailer found" says so when TMDB has
+  none, and the screen says when TMDB didn't answer or a server's trailer couldn't be loaded. On from the start;
+  Settings › Playback › Look up trailers on TMDB turns it off. Settings › System › About credits TMDB
 
 ### Improved
 - The log says how many titles Nixie has on the TV's home screen row (Watch Next) after each change, and how many of
@@ -36,7 +38,8 @@ versions, Glacier's release notes up to that version are kept as the base.
 ### Fixed
 - The update check: Nixie checked once per run of the app, and a TV keeps the app running in the background for days,
   so a new release could go unnoticed (1.0.1 was never offered on a box until 1.0.2 was installed by hand). Coming back
-  to Nixie now checks again when the last check is six hours old or more
+  to Nixie now checks again when the last check is six hours old or more, and a quarter of an hour after one that
+  failed
 
 ## [1.0.2] - 2026-11-29
 
