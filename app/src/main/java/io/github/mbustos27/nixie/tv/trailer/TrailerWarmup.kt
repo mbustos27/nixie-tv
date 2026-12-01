@@ -191,7 +191,8 @@ fun makesTrailerAhead(details: ItemDetails): Boolean =
  */
 @Composable
 fun NixieTrailerWarmup(details: ItemDetails) {
-    if (details.trailers.any) NixieTrailerHandOver(details)
+    // tv103: also for a title whose Trailer asks TMDB; the YouTube player is made ahead only for the server's own.
+    if (TmdbTrailers.offers(details)) NixieTrailerHandOver(details)
     if (!makesTrailerAhead(details)) return
     val context = LocalContext.current
     val state by LocalLifecycleOwner.current.lifecycle.currentStateAsState()

@@ -1,0 +1,11 @@
+TMDB's logo (app/src/main/res/drawable/nixie_tmdb_logo.xml) is a mark of TMDB (The Movie Database), not part of
+Nixie for TV's own work, and is not covered by the app's licence.
+
+Nixie for TV shows it, unchanged, beside the notice "Nixie uses TMDB and the TMDB APIs but is not endorsed, certified,
+or otherwise approved by TMDB." in Settings > System > About, as TMDB's API terms of use ask of applications that use
+the TMDB APIs:
+
+- TMDB API terms of use: https://www.themoviedb.org/api-terms-of-use
+- TMDB logos and attribution: https://www.themoviedb.org/about/logos-attribution
+
+Any other use of the logo is subject to those terms and guidelines.

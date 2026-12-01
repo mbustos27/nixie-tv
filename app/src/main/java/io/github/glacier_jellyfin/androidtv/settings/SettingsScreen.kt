@@ -227,6 +227,8 @@ private sealed interface SettingRow {
         override val label: String,
         override val sub: String,
         val value: String,
+        // Nixie (tv103): a logo beside the value (TMDB's, for the credit its terms ask for).
+        @param:androidx.annotation.DrawableRes val nixieLogo: Int? = null,
     ) : SettingRow {
         override val enabled: Boolean get() = true
     }
@@ -738,7 +740,7 @@ private fun SettingCard(row: SettingRow) {
             },
         )
 
-        is SettingRow.Info -> InfoCard(row.label, row.sub, row.value)
+        is SettingRow.Info -> InfoCard(row.label, row.sub, row.value, nixieLogo = row.nixieLogo)
 
         is SettingRow.Movable -> MovableCard(row.label, row.sub, row.checked, row.onToggle, row.moving, row.onMoving, row.onMove, row.dimmed, row.onConfigure, row.configureValue, row.configureFocus)
 
@@ -2037,6 +2039,13 @@ private fun systemRows(state: SettingsUiState, viewModel: SettingsViewModel): Li
                     stringResource(R.string.settings_ffmpeg_sub),
                     state.ffmpegVersion ?: stringResource(R.string.settings_ffmpeg_missing),
                 ),
+                // Nixie (tv103): TMDB's logo and notice, as its API terms ask, in builds that look trailers up there.
+                SettingRow.Info(
+                    stringResource(R.string.nixie_tmdb_credit),
+                    stringResource(R.string.nixie_tmdb_credit_sub),
+                    "themoviedb.org",
+                    nixieLogo = R.drawable.nixie_tmdb_logo,
+                ).takeIf { io.github.mbustos27.nixie.tv.trailer.TmdbTrailers.lookup.enabled },
             ),
         ),
     )

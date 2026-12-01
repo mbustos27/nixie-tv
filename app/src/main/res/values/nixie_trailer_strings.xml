@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Nixie contributors -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Nixie (tv103): Nixie's own trailer lookup on TMDB, and TMDB's credit. Kept apart from Glacier's strings. -->
+<resources>
+    <string name="nixie_trailer_from_tmdb">Found on TMDB</string>
+    <string name="nixie_trailer_none_found">No trailer found.</string>
+    <string name="nixie_trailer_none_found_body">The server lists no trailer for this title, and TMDB has none that plays here.</string>
+    <string name="nixie_trailer_tmdb_failed_body">The server lists no trailer for this title, and TMDB didn\'t answer. Try again later.</string>
+    <string name="nixie_tmdb_credit">TMDB</string>
+    <string name="nixie_tmdb_credit_sub">Trailers the server doesn\'t list are looked up on TMDB when you press Trailer. Nixie uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.</string>
+</resources>

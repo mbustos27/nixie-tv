@@ -281,7 +281,8 @@ private fun MediaDetail(
                                 ),
                             )
                             SeenButton(item.played, onClick = viewModel::togglePlayed)
-                            if (details.trailers.any) {
+                            // Nixie (tv103): also for a film or show TMDB may have a trailer for (asked on the press).
+                            if (io.github.mbustos27.nixie.tv.trailer.TmdbTrailers.offers(details)) {
                                 ActionButton(
                                     // Nixie (TV-S3): Back from the trailer lands on this button again.
                                     onClick = {

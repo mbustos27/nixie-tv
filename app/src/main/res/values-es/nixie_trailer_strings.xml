@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Nixie contributors -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="nixie_trailer_from_tmdb">Encontrado en TMDB</string>
+    <string name="nixie_trailer_none_found">No se encontró ningún tráiler.</string>
+    <string name="nixie_trailer_none_found_body">El servidor no indica ningún tráiler para este título, y TMDB no tiene ninguno que se pueda reproducir aquí.</string>
+    <string name="nixie_trailer_tmdb_failed_body">El servidor no indica ningún tráiler para este título, y TMDB no respondió. Vuelve a intentarlo más tarde.</string>
+    <string name="nixie_tmdb_credit">TMDB</string>
+    <string name="nixie_tmdb_credit_sub">Los tráileres que el servidor no indica se buscan en TMDB cuando pulsas Tráiler. Nixie usa TMDB y las API de TMDB, pero TMDB no lo respalda, certifica ni aprueba de ningún otro modo.</string>
+</resources>

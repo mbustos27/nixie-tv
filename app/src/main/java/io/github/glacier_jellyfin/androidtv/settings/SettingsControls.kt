@@ -653,6 +653,8 @@ internal fun InfoCard(
     label: String,
     sub: String,
     value: String,
+    // Nixie (tv103): a logo before the value (TMDB's credit).
+    @androidx.annotation.DrawableRes nixieLogo: Int? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
@@ -675,6 +677,14 @@ internal fun InfoCard(
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(label, style = GlacierText.body(22, FontWeight.SemiBold), color = GlacierColors.Ice)
             Text(sub, style = GlacierText.body(17), color = GlacierColors.Mist)
+        }
+        // Nixie (tv103): the logo as drawn by its owner, never tinted; its name is the row's label.
+        nixieLogo?.let {
+            androidx.compose.foundation.Image(
+                androidx.compose.ui.res.painterResource(it),
+                contentDescription = null,
+                modifier = Modifier.height(20.dp),
+            )
         }
         Text(value, style = GlacierText.mono(19), color = GlacierColors.Mist, textAlign = TextAlign.End)
     }

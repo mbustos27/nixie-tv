@@ -38,6 +38,8 @@ import io.github.glacier_jellyfin.androidtv.ui.UiEvent
 import io.github.mbustos27.nixie.tv.play.StartTiming
 import io.github.mbustos27.nixie.tv.timing.NixieKeyWait
 import io.github.mbustos27.nixie.tv.trailer.ReturnFocus
+import io.github.mbustos27.nixie.tv.trailer.TmdbLookup
+import io.github.mbustos27.nixie.tv.trailer.TmdbTrailers
 import io.github.mbustos27.nixie.tv.trailer.TrailerHandOver
 import java.util.UUID
 import javax.inject.Inject
@@ -86,6 +88,9 @@ data class TrailerUiState(
     // Nixie (TV-S3): Left and Right step as in the movie player, by the profile's seek steps (Settings › Playback).
     val seekBackMs: Long = 10_000,
     val seekForwardMs: Long = 30_000,
+    // Nixie (tv103): what TMDB said when the server listed no trailer (null when TMDB wasn't asked): its trailers say
+    // they were found on TMDB, and "none" or "no answer" have their own words.
+    val nixieTmdb: TmdbLookup? = null,
 ) {
     val item: MediaItem? get() = details?.item
     val current: Trailer? get() = trailers.getOrNull(index)
@@ -246,13 +251,17 @@ class TrailerViewModel @Inject constructor(
                     emptyList()
                 }
                 // Files on the server first: they need no third party and play in the best quality.
-                val trailers = local + details.trailers.youTube
+                val server = local + details.trailers.youTube
+                // Nixie (tv103): the server lists none: Nixie's own lookup on TMDB, only now that Trailer was pressed.
+                val tmdb = if (server.isEmpty()) nixieLookUp(details) else null
+                val trailers = server.ifEmpty { (tmdb as? TmdbLookup.Found)?.trailers.orEmpty() }
                 _state.update {
                     it.copy(
                         details = details,
                         trailers = trailers,
                         empty = trailers.isEmpty(),
                         loading = trailers.isNotEmpty(),
+                        nixieTmdb = tmdb, // Nixie (tv103)
                     )
                 }
                 if (trailers.isNotEmpty()) play(0)
@@ -263,6 +272,17 @@ class TrailerViewModel @Inject constructor(
                 _state.update { it.copy(empty = true, loading = false) }
             }
         }
+    }
+
+    /**
+     * Nixie (tv103): the title's trailers on TMDB, for a film or show whose server lists none, in builds with Nixie's
+     * TMDB token; null when TMDB isn't asked. Timed with the start (the step "TMDB").
+     */
+    private suspend fun nixieLookUp(details: ItemDetails): TmdbLookup? {
+        val title = details.trailers.nixieTmdb ?: return null
+        val lookup = TmdbTrailers.lookup
+        if (!lookup.enabled) return null
+        return lookup.find(title, TmdbTrailers.language(context)).also { nixieTiming.mark("TMDB") }
     }
 
     /** Trailers of a title that is not in the library: Seerr's YouTube links only. */

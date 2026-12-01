@@ -110,6 +110,14 @@ precedence = "override"
 SPDX-FileCopyrightText = ["2026 Nixie contributors", "2011 Vernon Adams"]
 SPDX-License-Identifier = "GPL-3.0-or-later AND OFL-1.1"
 
+# Nixie (tv103): TMDB's logo, as TMDB draws it, for the credit TMDB's API terms ask for (Settings > About). It is TMDB's
+# mark, used under TMDB's API terms of use and its logo and attribution guidelines, not under the app's licence.
+[[annotations]]
+path = "app/src/main/res/drawable/nixie_tmdb_logo.xml"
+precedence = "override"
+SPDX-FileCopyrightText = "TMDB (The Movie Database)"
+SPDX-License-Identifier = "LicenseRef-TMDB-Attribution"
+
 # Nixie: the README's screenshots, the app's screens (Glacier's and Nixie's work). The stills and posters in them are
 # public domain, from Wikimedia Commons; README.md credits each one under Licence.
 [[annotations]]

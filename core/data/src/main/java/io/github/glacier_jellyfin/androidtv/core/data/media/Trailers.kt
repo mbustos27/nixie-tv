@@ -9,6 +9,8 @@ data class Trailers(
     val localCount: Int,
     /** YouTube links from the metadata (TMDb); other remote links cannot be played. */
     val youTube: List<YouTubeTrailer>,
+    // Nixie (tv103): the film or show on TMDB, where Nixie looks for a trailer when the server lists none.
+    val nixieTmdb: io.github.mbustos27.nixie.tv.data.trailers.TmdbTitle? = null,
 ) {
     val any: Boolean get() = localCount > 0 || youTube.isNotEmpty()
 }

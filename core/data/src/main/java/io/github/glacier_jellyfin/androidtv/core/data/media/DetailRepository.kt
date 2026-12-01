@@ -67,6 +67,8 @@ class DetailRepository @Inject constructor(
                     }
                     // Metadata providers often list the same video twice.
                     .distinctBy { it.videoId },
+                // Nixie (tv103): where Nixie looks for a trailer when the server lists none (only once Trailer is pressed).
+                nixieTmdb = io.github.mbustos27.nixie.tv.data.trailers.TmdbTitle.of(dto.type, dto.providerIds),
             ),
             seriesId = dto.seriesId,
             seasonId = dto.seasonId,

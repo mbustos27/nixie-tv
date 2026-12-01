@@ -112,6 +112,7 @@ import io.github.glacier_jellyfin.androidtv.ui.ageRatingText
 import io.github.glacier_jellyfin.androidtv.ui.runtimeText
 import io.github.glacier_jellyfin.androidtv.ui.yearText
 import io.github.mbustos27.nixie.tv.play.rememberEndsAtClock
+import io.github.mbustos27.nixie.tv.trailer.TmdbLookup
 import io.github.mbustos27.nixie.tv.trailer.TrailerWarmup
 import java.time.LocalTime
 import kotlinx.coroutines.delay
@@ -498,6 +499,8 @@ private fun TrailerOsd(
                 listOfNotNull(
                     trailerName(state, state.index),
                     trailerSource(state.current),
+                    // Nixie (tv103): TMDB credited for a trailer Nixie found there.
+                    stringResource(R.string.nixie_trailer_from_tmdb).takeIf { state.nixieTmdb is TmdbLookup.Found },
                     state.durationOf(state.index)?.let(::formatTime),
                 )
                     .joinToString(" · "),
@@ -1018,13 +1021,28 @@ private fun ErrorView(
     val noApp = stringResource(R.string.trailer_no_youtube_app)
     val youTube = state.current as? YouTubeTrailer
     OverlayCard {
+        // Nixie (tv103): after a look on TMDB, "No trailer found" and why (TMDB has none, or didn't answer).
+        val tmdb = state.nixieTmdb.takeIf { state.empty }
         Text(
-            stringResource(if (state.empty) R.string.trailer_none else R.string.trailer_error),
+            stringResource(
+                when {
+                    tmdb != null -> R.string.nixie_trailer_none_found
+                    state.empty -> R.string.trailer_none
+                    else -> R.string.trailer_error
+                },
+            ),
             style = GlacierText.display(30),
             color = GlacierColors.Ice,
         )
         Text(
-            stringResource(if (state.empty) R.string.trailer_none_body else R.string.trailer_error_body),
+            stringResource(
+                when {
+                    tmdb is TmdbLookup.Failed -> R.string.nixie_trailer_tmdb_failed_body
+                    tmdb != null -> R.string.nixie_trailer_none_found_body
+                    state.empty -> R.string.trailer_none_body
+                    else -> R.string.trailer_error_body
+                },
+            ),
             style = GlacierText.body(21),
             color = GlacierColors.Mist,
         )

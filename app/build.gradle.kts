@@ -146,6 +146,14 @@ android {
                 "\"https://api.github.com/repos/mbustos27/nixie-tv/releases?per_page=30\"",
             )
             buildConfigField("boolean", "UPDATE_CHECK_AT_START", "false")
+            // Nixie (tv103): Nixie's own TMDB token for the trailer lookup (trailer/TmdbTrailers.kt), read at build time
+            // from the environment variable NIXIE_TMDB_TOKEN, the one desktop Nixie's release takes. Never in the
+            // repository; the build never prints it. A value not shaped like a TMDB API Read Access Token is left out,
+            // and without one the lookup is off (the Trailer button as before).
+            val tmdbToken = providers.environmentVariable("NIXIE_TMDB_TOKEN").orNull?.trim()
+                ?.takeIf { Regex("""^eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$""").matches(it) }
+                .orEmpty()
+            buildConfigField("String", "NIXIE_TMDB_TOKEN", "\"$tmdbToken\"")
         }
     }
     // Nixie: the release is one APK for real boxes, 32- and 64-bit ARM (some current 4K Google TV boxes and the 2020
