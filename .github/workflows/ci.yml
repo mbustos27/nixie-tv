@@ -41,7 +41,9 @@ jobs:
       - name: Unit tests, lint, detekt and debug build
         # Nixie: the app has one flavor, so its tests are testNixieDebugUnitTest and its lint lintNixieDebug;
         # testDebugUnitTest and lintDebug cover the library modules only.
-        run: ./gradlew --continue testDebugUnitTest :app:testNixieDebugUnitTest lintDebug lintNixieDebug detekt assembleDebug koverXmlReport koverHtmlReport
+        # -Pnixie.allowNoTmdb=true: CI never ships an APK and has no TMDB token; the release build refuses to build
+        # without one (1.0.3), and Kover's reports reach the release variant's tasks.
+        run: ./gradlew --continue -Pnixie.allowNoTmdb=true testDebugUnitTest :app:testNixieDebugUnitTest lintDebug lintNixieDebug detekt assembleDebug koverXmlReport koverHtmlReport
 
       - name: Coverage summary
         if: always()
@@ -100,7 +102,7 @@ jobs:
 
       # Optimised with R8 like a release, so shrinking problems show up before tagging.
       - name: Staging build
-        run: ./gradlew :app:assembleStaging
+        run: ./gradlew -Pnixie.allowNoTmdb=true :app:assembleStaging
 
       - name: FFmpeg decoder in the APK
         # Nixie: the nixie flavor's staging APK.
