@@ -235,7 +235,8 @@ class SiloPlayTest {
         assertTrue(playback.carryOver(source, 9_000))
         waitFor("stopped after the wait") { session(source).stops.size == 1 }
         assertEquals("at the spot it was carried at", 9.0, session(source).stops.single().num("position"), 0.0)
-        assertFalse(playback.plays(source))
+        // the play is forgotten once Silo's answer to the stop is read, a moment after the fake counts the stop
+        waitFor("and nothing plays it any more") { !playback.plays(source) }
     }
 
     @Test
@@ -406,7 +407,8 @@ class SiloPlayTest {
             assertEquals(422, e.status)
         }
         waitFor("its session stopped") { play.stops.size == 1 }
-        assertFalse(playback.plays(source))
+        // the play is forgotten once Silo's answer to the stop is read, a moment after the fake counts the stop
+        waitFor("and nothing plays it any more") { !playback.plays(source) }
     }
 
     @Test
