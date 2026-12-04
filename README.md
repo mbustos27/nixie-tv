@@ -12,15 +12,15 @@
     src="https://img.shields.io/github/license/mbustos27/nixie-tv?style=flat-square&label=licence&labelColor=1A0710&color=BC1E47"></a>
   <a href="#install"><img alt="Platform: Android TV and Google TV, Android 9 or newer"
     src="https://img.shields.io/badge/platform-Android%20TV%20%7C%20Google%20TV-BC1E47?style=flat-square&labelColor=1A0710"></a>
-  <a href="#works-with-silo"><img alt="Silo: supported, since Nixie for TV 1.0.2"
-    src="https://img.shields.io/badge/Silo-supported-BC1E47?style=flat-square&labelColor=1A0710"></a>
+  <a href="#works-with-silo"><img alt="Silo: native, since Nixie for TV 1.1"
+    src="https://img.shields.io/badge/Silo-native-BC1E47?style=flat-square&labelColor=1A0710"></a>
   <a href="https://github.com/Glacier-Jellyfin/glacier-androidtv"><img alt="Based on Glacier v0.10.1"
     src="https://img.shields.io/badge/based%20on-Glacier%20v0.10.1-7A1530?style=flat-square&labelColor=1A0710"></a>
 </p>
 
 **Nixie for TV is a Jellyfin and Silo app for Android TV and Google TV: Nixie's themes on the big screen, with a player
-built for the remote.** It is the TV sibling of [Nixie for Windows](https://github.com/mbustos27/nixie). It signs in at
-a Silo server's own address, and works with Jellyfin servers as it always has.
+built for the remote.** It is the TV sibling of [Nixie for Windows](https://github.com/mbustos27/nixie). On a Silo
+server it speaks Silo's own API, with no Jellyfin address needed; on a Jellyfin server it works as it always has.
 
 **Nixie for TV is based on [Glacier](https://github.com/Glacier-Jellyfin/glacier-androidtv) by its authors, under the
 GPL-3.0.** Glacier brings the app itself: sign-in, libraries, item pages, search, the Media3 player with its track
@@ -30,18 +30,21 @@ Glacier; see its repository. Please don't report problems in Nixie for TV to Gla
 
 ## Works with Silo
 
-Since 1.0.2, Nixie for TV works with Silo servers as well as Jellyfin:
+Since 1.1, Nixie for TV works natively with Silo servers, beside Jellyfin:
 
 - **Sign in at the Silo server's own address**, for example `https://silo.example.com`: by a code shown on the TV, or
-  a name and password. Nixie asks for the profile, and its PIN where there is one.
-- **Then it plays through Silo's Jellyfin-compatible address.** If that address is on another host, Nixie shows it and
-  asks first.
-- **Checked on a local Silo test server:** sign-in, Home, libraries, playback, progress and Continue watching. Big
-  libraries, a full transcode and the subtitle picker on Silo are not tested yet.
-- **Native Silo comes in 1.1:** Silo's own API for everything, with no Jellyfin address needed.
+  a name and password. "Who's watching" asks each profile's own PIN, once on this TV, and a Silo profile stays signed
+  in when the app or the TV restarts.
+- **Everything after that runs on Silo's own API:** Home's rows, the libraries and their A–Z rail, collections, item
+  pages, search, favourites, watched marks, playback with seeking, audio and subtitles, resume points, the next
+  episode, live updates and the TV's home screen rows. Nixie never asks for a Jellyfin address.
+- **Big Silo libraries open at once** and scroll page by page.
+- **Coming from 1.0.2's Silo sign-in:** each profile signs in to Silo once more, and everything saved on the TV stays.
+- **What Silo doesn't have, Nixie can't show there:** theme music, Seerr requests, music, live TV, home videos and log
+  upload.
 
-Jellyfin servers work as they always have. Nixie for TV is an independent app: it is not made, endorsed or certified by
-Silo's developers.
+Checked on a local Silo test server. Jellyfin servers work as they always have. Nixie for TV is an independent app: it
+is not made, endorsed or certified by Silo's developers.
 
 ## How it differs from Glacier
 
@@ -62,7 +65,7 @@ search; profiles with PINs and age limits; music, photos, live TV with a guide, 
 | Home | One merged Continue watching row | Continue watching, then Up next, as two rows |
 | Continue watching | No way to remove a title | Hold OK to remove a title, with Undo for 10 seconds |
 | Skips | The server's media segments | The server's segments, the file's chapter names, and skips learned from what you skip by hand; online lookups off until you turn them on |
-| Servers | A Jellyfin address | A Jellyfin address, or a Silo server's own address ([Works with Silo](#works-with-silo)) |
+| Servers | A Jellyfin address | A Jellyfin address, or a Silo server's own address with native Silo ([Works with Silo](#works-with-silo)) |
 | Sign-in | Password or Quick Connect | Quick Connect first when the server offers it; password as the fallback |
 | Big libraries | The first page waits for the list to be counted; an A–Z jump needs the library's index in memory | The first page comes uncounted and shows at once; an A–Z jump asks the server where the letter starts |
 | Text size | Fixed at the default font scale | Follows the TV's font size, up to 1.3× |
@@ -271,8 +274,7 @@ the public-domain films of Nixie for Windows' [showcase library](https://github.
 
 ## What's next
 
-- **1.1: native Silo.** Silo's own API for everything, with no Jellyfin address needed.
-- **Then Fire TV:** the checks on Fire TV, for the same APK ([docs/FIRE-TV-PLAN.md](docs/FIRE-TV-PLAN.md)).
+- **Fire TV:** the checks on Fire TV, for the same APK ([docs/FIRE-TV-PLAN.md](docs/FIRE-TV-PLAN.md)).
 
 For dates, see [What's Next for Nixie](https://claude.ai/artifact/3yHm5yJ1yyETe52qbJQDt5), updated with every release.
 The full working notes are in Nixie's [docs/ROADMAP.md](https://github.com/mbustos27/nixie/blob/main/docs/ROADMAP.md).

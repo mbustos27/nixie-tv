@@ -75,6 +75,13 @@ versions, Glacier's release notes up to that version are kept as the base.
   letters agreeing)
 - The Jellyfin path: the basics checks on the emulator, unchanged from 1.0.3
 
+### Released
+- 2026-12-04 at 9:46 AM, signed with the release key (certificate db0f2377…) by the owner's sign-when-ready script at
+  9:12 AM. The APK is built from `a1314bc5`, whose tree the tag `e8d7ab2a` holds with only README, brand files and
+  this date added. CI failed there on one test that checked too early after a stop; `e0d97917` makes it wait, test
+  code only, with CI green. All three files' digests on GitHub matched the local files, and `is.gd/nixietv` leads to 1.1.0
+  (checked at 9:47 AM)
+
 ## [1.0.3] - 2026-12-01
 
 ### Install
