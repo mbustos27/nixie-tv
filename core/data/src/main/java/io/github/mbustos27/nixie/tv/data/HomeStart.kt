@@ -7,6 +7,7 @@ import io.github.glacier_jellyfin.androidtv.core.data.media.Library
 import io.github.glacier_jellyfin.androidtv.core.data.media.MediaItem
 import io.github.glacier_jellyfin.androidtv.core.jellyfin.runSuspendCatching
 import io.github.glacier_jellyfin.androidtv.core.log.Log
+import io.github.mbustos27.nixie.tv.silo.SiloCard
 import java.time.LocalDateTime
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
@@ -43,6 +44,46 @@ interface HomeParts {
 
     /** Server items as Home's cards: titles above the profile's age limit left out or marked. */
     suspend fun items(dtos: List<BaseItemDto>): List<MediaItem>
+
+    /**
+     * TV 1.1 (B): the session is a Silo one, so Home's rows come from [nixieSiloRows]; false on Jellyfin, whose rows
+     * are [resume] and [nextUp] (a plain flag, so a stand-in that answers defaults stays on the Jellyfin path).
+     */
+    val nixieOnSilo: Boolean get() = false
+
+    /**
+     * TV 1.1 (B): on a Silo session, Home's two rows from Silo's own API (SiloRowTitles: one read of the Continue
+     * watching section); null otherwise. Asked only when [nixieOnSilo].
+     */
+    fun nixieSiloRows(): RowTitles<SiloCard>? = null
+}
+
+/**
+ * TV 1.1 (B): Home's two rows of one server's titles: Jellyfin's BaseItemDto ([HomeParts.resume], [HomeParts.nextUp]),
+ * Silo's cards (SiloRowTitles). [facts] is what [ContinueWatchingRules] reads of a title.
+ */
+interface RowTitles<T> {
+    /** The titles under way, as the server ordered them. */
+    suspend fun resume(): List<T>
+
+    /** The next episodes, as the server ordered them. */
+    suspend fun nextUp(): List<T>
+
+    /** Titles as Home's cards: titles above the profile's age limit left out or marked. */
+    suspend fun items(titles: List<T>): List<MediaItem>
+
+    fun facts(title: T): RowFacts
+}
+
+/** TV 1.1 (B): a Jellyfin server's rows, as [HomeParts] answers them (unchanged since 1.0). */
+private class JellyfinRows(private val parts: HomeParts) : RowTitles<BaseItemDto> {
+    override suspend fun resume() = parts.resume()
+
+    override suspend fun nextUp() = parts.nextUp()
+
+    override suspend fun items(titles: List<BaseItemDto>) = parts.items(titles)
+
+    override fun facts(title: BaseItemDto) = title.rowFacts()
 }
 
 /** Home as its parts answer ([HomeStart.rows]). */
@@ -100,7 +141,13 @@ object HomeStart {
         clock: () -> Long = System::currentTimeMillis,
         topBar: Boolean = true,
     ): Flow<HomeProgress> = channelFlow {
-        val loading = Loading(this, parts, Board(previous), settings, now, timing, clock)
+        // TV 1.1 (B): a Silo session's rows are Silo's cards, through the same rules
+        val silo = if (parts.nixieOnSilo) parts.nixieSiloRows() else null
+        val loading = if (silo != null) {
+            Loading(this, parts, silo, Board(previous), settings, now, timing, clock)
+        } else {
+            Loading(this, parts, JellyfinRows(parts), Board(previous), settings, now, timing, clock)
+        }
         val grace = launch { loading.graceAfter(FIRST_ROW_GRACE_MS) }
         loading.start()
         loading.settled.await()
@@ -108,10 +155,11 @@ object HomeStart {
         if (topBar) loading.topBar()
     }
 
-    /** One load of Home's rows into [board], sent to [out] as each part lands. */
-    private class Loading(
+    /** One load of Home's rows into [board], sent to [out] as each part lands; the rows' titles are [titles]'. */
+    private class Loading<T>(
         private val out: ProducerScope<HomeProgress>,
         private val parts: HomeParts,
+        private val titles: RowTitles<T>,
         private val board: Board,
         private val settings: NixieHomeSettings,
         private val now: LocalDateTime,
@@ -123,7 +171,7 @@ object HomeStart {
 
         // Continue watching and Up next.
         private val outstanding = AtomicInteger(ROWS)
-        private val resumeAnswer = CompletableDeferred<List<BaseItemDto>?>()
+        private val resumeAnswer = CompletableDeferred<List<T>?>()
         val settled = CompletableDeferred<Unit>()
 
         suspend fun graceAfter(ms: Long) {
@@ -139,20 +187,23 @@ object HomeStart {
         fun start() {
             out.launch {
                 part("continue watching", {
-                    val raw = parts.resume()
+                    val raw = titles.resume()
                     resumeAnswer.complete(raw)
-                    parts.items(ContinueWatchingRules.rows(raw, emptyList(), settings, now).continueWatching)
+                    titles.items(rows(raw, emptyList()).continueWatching)
                 }, always = { continueWatchingIn = true }) { content = content.copy(continueWatching = it) }
                 resumeAnswer.complete(null)
             }
             out.launch {
                 part("up next", {
-                    val next = parts.nextUp()
+                    val next = titles.nextUp()
                     val resume = resumeAnswer.await().orEmpty()
-                    parts.items(ContinueWatchingRules.rows(resume, next, settings, now).upNext)
+                    titles.items(rows(resume, next).upNext)
                 }, always = { upNextIn = true }) { content = content.copy(upNext = it) }
             }
         }
+
+        private fun rows(resume: List<T>, nextUp: List<T>) =
+            ContinueWatchingRules.rowsOf(resume, nextUp, settings, now, titles::facts)
 
         /** Last, once both rows are in: the libraries the top bar lists (one request, no counts). */
         suspend fun topBar() {

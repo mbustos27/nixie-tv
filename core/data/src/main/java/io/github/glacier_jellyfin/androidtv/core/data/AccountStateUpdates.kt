@@ -3,6 +3,7 @@ package io.github.glacier_jellyfin.androidtv.core.data
 import io.github.glacier_jellyfin.androidtv.core.jellyfin.PublicUser
 import io.github.glacier_jellyfin.androidtv.core.jellyfin.ServerInfo
 import io.github.glacier_jellyfin.androidtv.core.jellyfin.SignedInUser
+import io.github.mbustos27.nixie.tv.silo.nixieSignedIn
 
 /*
  * Pure state transitions, kept apart from DataStore so they can be unit tested.
@@ -110,6 +111,8 @@ data class Profile(
     val isSignedIn: Boolean,
     /** Opening the profile asks for its PIN. */
     val pinLocked: Boolean,
+    // Nixie (TV 1.1, E): a Silo profile with Silo's own PIN: Silo checks it (verify-pin), not this device.
+    val nixieSiloPin: Boolean = false,
 )
 
 /**
@@ -163,7 +166,7 @@ fun AccountState.startChoice(serverId: String, profiles: List<Profile>): StartCh
         StartMode.Single -> profiles.singleOrNull()?.userId
 
         StartMode.Last -> users.filter {
-            it.serverId == serverId && it.accessToken != null
+            it.serverId == serverId && nixieSignedIn(it) // Nixie (TV 1.1, E): a Silo profile has no Jellyfin token
         }.maxByOrNull { it.lastUsedAt }?.userId
 
         StartMode.Fixed -> startProfile.userId.takeIf { startProfile.serverId == serverId }

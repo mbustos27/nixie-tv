@@ -15,9 +15,12 @@ import io.github.glacier_jellyfin.androidtv.core.data.playback.MediaSegment
 import io.github.glacier_jellyfin.androidtv.core.data.playback.SegmentAction
 import io.github.glacier_jellyfin.androidtv.core.data.playback.SegmentKind
 import io.github.glacier_jellyfin.androidtv.core.data.playback.SegmentPolicy
+import io.github.glacier_jellyfin.androidtv.core.data.playback.mergeOverlapping
 import io.github.glacier_jellyfin.androidtv.core.data.settings.SettingsRepository
 import io.github.glacier_jellyfin.androidtv.core.log.Log
 import io.github.mbustos27.nixie.tv.data.play.NixiePlaySettings
+import io.github.mbustos27.nixie.tv.silo.SiloDetails
+import io.github.mbustos27.nixie.tv.silo.SiloSkips
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -46,6 +49,8 @@ class SkipChain internal constructor(
     private val showIds: suspend (UUID) -> ShowInfo?,
     private val store: LearnedSkipStore,
     private val online: IntroOnline,
+    /** TV 1.1 (C): Silo's own markers of the file played ([SiloSkips], from `watch/{id}`); none on Jellyfin. */
+    private val siloMarkers: suspend (ItemDetails) -> List<MediaSegment> = { emptyList() },
 ) {
     @Inject
     constructor(
@@ -60,6 +65,7 @@ class SkipChain internal constructor(
         showIds = ShowIdsFromServer(sessions)::get,
         store = store,
         online = online,
+        siloMarkers = SiloSkips.feed(sessions),
     )
 
     val learnSkips: Boolean get() = playSettingsNow().learnSkips
@@ -83,7 +89,10 @@ class SkipChain internal constructor(
     ): List<MediaSegment> = withContext(Dispatchers.IO) {
         val chapters = ChapterSkips.segments(details.chapters, details.item.runtimeMs)
         val learned = SkipLearner.offered(store, learnedKey(details), playSettings().learnSkips)
-        SkipSources.combine(server, chapters, learned, wanted(policy))
+        // TV 1.1 (C): on Silo, its own markers are the server's
+        val silo = siloMarkers(details)
+        val fromServer = if (silo.isEmpty()) server else mergeOverlapping(server + silo)
+        SkipSources.combine(fromServer, chapters, learned, wanted(policy))
     }
 
     /**
@@ -128,6 +137,7 @@ private class ShowIdsFromServer(private val sessions: SessionManager) {
         shows[id]?.let { return it }
         val session = sessions.session.value ?: return null
         return try {
+            session.silo?.let { return SiloDetails.showInfo(it, id) } // Nixie (TV 1.1, C): Silo's own API
             val dto = session.api.libraryApi.getItem(itemId = id, userId = UUID.fromString(session.user.userId)).content
             ShowInfo(
                 ids = dto.providerIds.orEmpty().mapNotNull { (k, v) -> v?.let { k to it } }.toMap()

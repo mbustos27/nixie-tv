@@ -57,6 +57,8 @@ data class NixieReport(
     val url: String,
     val appVersion: String?,
     val serverVersion: String?,
+    /** TV 1.1 (F): the profile is a Silo profile: the page says "Silo server" and shows Silo's build. */
+    val onSilo: Boolean = false,
 )
 
 object NixieReportProblem {
@@ -77,10 +79,16 @@ object NixieReportProblem {
     const val SERVER_FIELD = "jellyfin"
 
     /** The report for [appVersion] (this build) and [serverVersion] (the one Settings › System shows, if known). */
-    fun report(appVersion: String?, serverVersion: String?): NixieReport {
+    fun report(
+        appVersion: String?,
+        serverVersion: String?,
+        onSilo: Boolean = false,
+    ): NixieReport {
         val app = version(appVersion)
         val server = version(serverVersion)
-        return NixieReport(url(app, server), app, server)
+        // TV 1.1 (F): Silo's build ("0a631fb9") is shown on the page; the form's field takes version numbers only
+        val shown = server ?: serverVersion?.trim()?.takeIf { onSilo && SILO_BUILD.matches(it) }
+        return NixieReport(url(app, server), app, shown, onSilo)
     }
 
     /**
@@ -102,6 +110,9 @@ object NixieReportProblem {
     private fun encode(value: String): String = URLEncoder.encode(value, "UTF-8")
 
     private val VERSION = Regex("\\d{1,4}(\\.\\d{1,6}){1,2}([-+][0-9A-Za-z.+-]{1,24})?")
+
+    /** A Silo build as its system/info names it: a short id of letters, digits and dots. */
+    private val SILO_BUILD = Regex("[0-9A-Za-z.+-]{1,24}")
 }
 
 /** The test tags of Report a problem's page. */
@@ -155,7 +166,9 @@ fun NixieReportScreen(report: NixieReport, onClose: () -> Unit) {
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         val unknown = stringResource(R.string.nixie_report_unknown)
                         Fact(stringResource(R.string.nixie_report_app), report.appVersion ?: unknown)
-                        Fact(stringResource(R.string.nixie_report_server), report.serverVersion ?: unknown)
+                        val server =
+                            if (report.onSilo) R.string.nixie_silo_report_server else R.string.nixie_report_server
+                        Fact(stringResource(server), report.serverVersion ?: unknown)
                     }
                 }
                 CodePanel(report.url, Modifier.width(620.dp).fillMaxHeight())

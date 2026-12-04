@@ -46,7 +46,16 @@ data class UserDataChange(
     val isFavorite: Boolean,
     val unplayedItemCount: Int?,
     val lastPlayed: LocalDateTime?,
-)
+    /** TV 1.1 (E): not a title's change but "read the rows again" (a quiet reload): Silo's live updates couldn't say. */
+    val reload: Boolean = false,
+) {
+    companion object {
+        /** TV 1.1 (E): a quiet reload: no title's data changes in place; Home reads its rows again ([LivePatch]). */
+        fun quietReload() = UserDataChange(QUIET, false, 0, null, false, null, null, reload = true)
+
+        private val QUIET = UUID(0, 0)
+    }
+}
 
 internal fun UserItemDataDto.toChange(): UserDataChange? = UserDataChange(
     itemId = itemId ?: return null,
@@ -150,6 +159,9 @@ class LiveUserData(
     /** The sign-in whose token the server refused: no tries for it, in front again or not (tv-player-4k). */
     private var refusedSession: Session? = null
 
+    /** TV 1.1 (E): the Silo sign-in a connection said hello for: its next hello is a reconnect (a quiet reload). */
+    private var siloConnected: Session? = null
+
     /** Follows the signed-in profile from now on; calling it again does nothing. */
     fun start() {
         if (started) return
@@ -191,6 +203,10 @@ class LiveUserData(
                         when (event) {
                             SocketEvent.Opened -> {
                                 _state.value = LiveState.Live
+                                // TV 1.1 (E): changes made while Silo's socket was down never come: Home reads its rows again
+                                val again = session.silo != null && siloConnected === session
+                                if (again) _changes.emit(UserDataChange.quietReload())
+                                if (session.silo != null) siloConnected = session
                                 stable?.cancel()
                                 stable = launch {
                                     delay(STABLE_MS)
@@ -246,7 +262,9 @@ class LiveUpdates @Inject constructor(
         link = link,
         tokenAccepted = { session ->
             val token = session.api.accessToken
-            if (token == null) {
+            if (session.silo != null) {
+                null // TV 1.1 (E): Silo's events link says itself when Silo refuses the session (SocketRefused)
+            } else if (token == null) {
                 false
             } else {
                 runSuspendCatching {

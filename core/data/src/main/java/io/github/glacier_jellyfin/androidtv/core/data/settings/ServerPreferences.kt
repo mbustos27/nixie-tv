@@ -57,7 +57,12 @@ data class ServerPreferences(
 data class Language(val code: String, val name: String)
 
 @Singleton
-class ServerPreferencesRepository @Inject constructor(private val sessions: SessionManager) {
+class ServerPreferencesRepository @Inject constructor(
+    private val sessions: SessionManager,
+    // Nixie (TV 1.1, E): a Silo profile's preferences are Silo's own (the profile and its resolved settings).
+    private val nixieSilo: io.github.mbustos27.nixie.tv.silo.SiloPreferences =
+        io.github.mbustos27.nixie.tv.silo.SiloPreferences.standalone(),
+) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lock = Mutex()
 
@@ -81,6 +86,12 @@ class ServerPreferencesRepository @Inject constructor(private val sessions: Sess
     /** Loads the preferences again; other clients may have changed them. */
     suspend fun refresh(): ServerPreferences? = withContext(Dispatchers.IO) {
         val session = sessions.session.value ?: return@withContext null
+        session.silo?.let { silo ->
+            // Nixie (TV 1.1, E): Silo's own resolved settings
+            val read = nixieSilo.refresh(silo)
+            if (read != null && sessions.session.value === session) _preferences.value = read
+            return@withContext read
+        }
         try {
             session.api.userApi.getCurrentUser().content.configuration?.toPreferences()
                 ?.also { if (sessions.session.value === session) _preferences.value = it }
@@ -99,6 +110,12 @@ class ServerPreferencesRepository @Inject constructor(private val sessions: Sess
     suspend fun update(transform: (ServerPreferences) -> ServerPreferences): Boolean = withContext(Dispatchers.IO) {
         lock.withLock {
             val session = sessions.session.value ?: return@withLock false
+            session.silo?.let { silo ->
+                // Nixie (TV 1.1, E)
+                val saved = nixieSilo.update(silo, transform) ?: return@withLock false
+                if (sessions.session.value === session) _preferences.value = saved
+                return@withLock true
+            }
             try {
                 val api = session.api
                 val config = api.userApi.getCurrentUser().content.configuration ?: return@withLock false
@@ -123,6 +140,7 @@ class ServerPreferencesRepository @Inject constructor(private val sessions: Sess
     suspend fun languages(): List<Language> = withContext(Dispatchers.IO) {
         languages?.let { return@withContext it }
         val session = sessions.session.value ?: return@withContext emptyList()
+        if (session.silo != null) return@withContext nixieSilo.languages().also { languages = it } // Nixie (TV 1.1, E)
         try {
             session.api.localizationApi.getCultures().content
                 .filter { !it.twoLetterIsoLanguageName.isNullOrBlank() }

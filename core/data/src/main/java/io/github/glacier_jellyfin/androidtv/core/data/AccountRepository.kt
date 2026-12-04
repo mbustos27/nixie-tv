@@ -136,6 +136,9 @@ class AccountRepository @Inject constructor(private val store: DataStore<Account
         store.updateData { it.copy(nixieSeen = NamesSeen()) }
     }
 
+    /** Nixie (TV 1.1, S0): a change of Nixie's own parts of the state (SiloSessions), saved as every change is. */
+    suspend fun nixieUpdate(transform: (AccountState) -> AccountState) = update(transform)
+
     /**
      * Nixie (tv-1.0-privacy): every change keeps the server and profile names it had before and after it
      * ([nixieWithNamesSeen]): the shared log's anonymiser still finds a removed one in older lines.

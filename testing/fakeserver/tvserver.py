@@ -23,6 +23,19 @@ server profile from profiles.json laid over it. Standard library only.
 - --profile silo | silo-10.12 (Nixie TV 1.0.2): a Silo server's Jellyfin-compatible API as its contract reads, laid over
   the same fake (silofake.py names every option and what a live Silo must still settle). --silo-opt KEY=JSON sets an
   option; POST /__harness/silo changes one while the server runs. <out>/silo.json lists the refused and unhandled routes.
+  Its state is the server's tv_silo (tv_silonative.py for its /api/v2 routes), never the desktop's own silo.
+- --profile silo-native (Nixie TV 1.1): the desktop fake's own PROFILE_SILO_NATIVE (desktop/server.py and silonative*.py),
+  Silo's whole native API (/api/v2/...) for "Silo, fully native", with the TV's layer rules above (one token per DeviceId,
+  /Items/Suggestions, the SDK 1.9.4 members) on its Jellyfin layer only; native answers are the desktop's, untouched. As the
+  desktop's, a request whose Host header starts with "localhost" is Silo's own address (/api/v2 and its web app); the same
+  listener reached as 127.0.0.1 is the Jellyfin layer (connect-info's public_url). Its options are the desktop's
+  SILO_DEFAULTS: --silo-opt KEY=JSON (an unknown key stops the server), FAKESERVER_SILO='{...}' at start (the command line
+  wins), POST /__harness/silo while it runs. The zero-Jellyfin counter: GET /__harness/silo-compat (POST {"reset": true}
+  clears it; ?since=<epoch> counts from then) and summary.json's silo_compat; GET/POST /__harness/silo-native: the native
+  sessions, plays and sockets, and the desktop's actions (end_session, expire_tokens, mark).
+  TV 1.1 (F): tv_native_more.py lays the TV's own overrides over it, for the native routes the TV reads that the desktop
+  fake has none of: POST catalog/letters, library/{id}/collections, collections/server, collections/{id}, catalog/box-sets
+  (search and one), catalog/filters/search, the catalog's `groups` rules and sort=rating_tmdb.
 - --refuse-transcodes (Nixie TV 1.0.1): a server where the test user may not transcode, as a shared server answers: a
   PlaybackInfo whose MaxStreamingBitrate is below a file's bitrate gets that file with nothing allowed and the
   ErrorCode NoCompatibleStream (route "playbackinfo-refused" in the summary); an unlimited one plays the file.
@@ -39,6 +52,7 @@ import re
 import sys
 import threading
 import time
+import urllib.parse
 from collections import Counter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -79,16 +93,31 @@ def load_desktop(folder):
 
 def tv_server_class(desktop, profile, refuse_transcodes=False, bitrate_test_kbps=0, silo=None):
     """A subclass of the desktop Server with `profile` applied (and the 1.0.1 options: --refuse-transcodes,
-    --bitrate-test-kbps)."""
+    --bitrate-test-kbps). `silo`: options for the TV's silo profiles (silofake.DEFAULTS), or for a profile that names a
+    "desktop_profile" (silo-native) the desktop's own SILO_DEFAULTS."""
+
+    desktop_profile = profile.get("desktop_profile")
+    silo_options = dict(profile.get("silo_options") or {}, **(silo or {}))
+    if desktop_profile:
+        # TV 1.1 (F): the TV's own overrides of the native routes the desktop fake lacks (tv_native_more.py)
+        import silonative_items  # noqa: E402  (the desktop's, beside server.py)
+        import tv_native_more  # noqa: E402
+        tv_native_more.install(silonative_items, desktop.silonative)
 
     class TvServer(desktop.Server):
         tv_profile = profile
         tv_refuse_transcodes = refuse_transcodes
         tv_bitrate_test_kbps = bitrate_test_kbps
-        is_silo = bool(profile.get("silo"))
+        is_silo = bool(profile.get("silo"))     # the TV's own silo profiles (silofake.py), not the desktop's
 
         def __init__(self, *args, **kwargs):
             kwargs["auth"] = profile["auth"]
+            # TV 1.1: the desktop's own profile (silo-native) when the TV profile names one; every other TV profile runs
+            # the desktop's Jellyfin profile under its own layer, as before (a copy older than 1.9.1 takes no profile)
+            if desktop_profile:
+                kwargs["profile"] = desktop_profile
+            elif "profile" in kwargs:
+                kwargs["profile"] = desktop.PROFILE_JELLYFIN
             super().__init__(*args, **kwargs)
             # token -> DeviceId it was issued to (never logged). Its own name: the desktop's token_device (1.5.1) holds
             # (device, client) pairs for its own rule, and a shared name broke both (bug hunt M5).
@@ -96,10 +125,28 @@ def tv_server_class(desktop, profile, refuse_transcodes=False, bitrate_test_kbps
             self.version = profile["version"]
             self.profile_log = open(os.path.join(self.out, "device-profiles.jsonl"), "a", encoding="utf-8")
             self.profile_lock = threading.Lock()
-            # the silo profile (silofake.py): its options, the refused routes and the quick-connect exchanges it repeats
-            self.silo = silofake.new_state(dict(profile.get("silo_options") or {}, **(silo or {})))
+            # the TV's silo profiles (silofake.py): their options, the refused routes and the quick-connect exchanges they
+            # repeat. Their own name (TV 1.1): the desktop's 1.9.1 Server has a silo of its own, and a truthy one turns its
+            # Silo behaviour on.
+            self.tv_silo = silofake.new_state({} if desktop_profile else silo_options)
             self.silo_refused = Counter()
             self.silo_exchanged = {}
+            if desktop_profile and silo_options:
+                # the desktop's options, as its FAKESERVER_SILO and POST /__harness/silo take them (unknown: refused)
+                unknown = sorted(k for k in silo_options if k not in desktop.SILO_DEFAULTS)
+                if unknown:
+                    self.httpd.server_close()
+                    self.log_file.close()
+                    self.profile_log.close()
+                    raise ValueError("--silo-opt: %s is no setting of the desktop's %s profile (SILO_DEFAULTS: %s)"
+                                     % (unknown, desktop_profile, ", ".join(sorted(desktop.SILO_DEFAULTS))))
+                self.silo.update(silo_options)
+
+        def tv_native(self, headers, low):
+            """True for a request to Silo's own address on the desktop's silo-native profile (Host: localhost...): the
+            desktop answers it, with none of the TV's layer rules."""
+            return bool(getattr(self, "silo_native", False)) and not low.startswith("/__harness/") and \
+                desktop.silonative.is_native(self, headers)
 
         def user_dto(self, uid):
             """The desktop's user, with the policy fields Jellyfin 12 always sends: SDK 1.9.4 (Glacier's) refuses a
@@ -139,6 +186,8 @@ def tv_server_class(desktop, profile, refuse_transcodes=False, bitrate_test_kbps
             class TvHandler(base):
                 def _route(self, method, path):
                     low = (path.rstrip("/") or "/").lower()
+                    if outer.tv_native(self.headers, low):
+                        return super()._route(method, path)     # TV 1.1: Silo's own address is the desktop's alone
                     if low == "/quickconnect/initiate" and method == "GET" and not profile["getInitiate"]:
                         self.route = "quickconnect"
                         return self._json(405, None)        # Jellyfin 12 removed GET Initiate
@@ -203,6 +252,8 @@ def tv_server_class(desktop, profile, refuse_transcodes=False, bitrate_test_kbps
                     self.sent = sent
 
                 def _json(self, code, obj):
+                    if outer.tv_native(self.headers, urllib.parse.urlsplit(self.path).path.lower()):
+                        return super()._json(code, obj)         # TV 1.1: a native answer goes out as the desktop made it
                     if outer.tv_refuse_transcodes and code == 200 and getattr(self, "route", None) == "playbackinfo":
                         if refuse_smaller(obj, self._body(), self._one("maxstreamingbitrate")):
                             self.route = "playbackinfo-refused"
@@ -244,7 +295,7 @@ def tv_server_class(desktop, profile, refuse_transcodes=False, bitrate_test_kbps
             if self.is_silo:
                 with open(os.path.join(self.out, "silo.json"), "w", encoding="utf-8") as f:
                     json.dump({"refused": dict(self.silo_refused), "unhandled": dict(self.unhandled),
-                               "options": {k: v for k, v in self.silo.items() if not k.startswith("_")}}, f, indent=2)
+                               "options": {k: v for k, v in self.tv_silo.items() if not k.startswith("_")}}, f, indent=2)
 
     return TvServer
 
@@ -409,15 +460,23 @@ def main(argv=None):
                     help="refuse every PlaybackInfo below a file's bitrate with NoCompatibleStream")
     ap.add_argument("--bitrate-test-kbps", type=int, default=0, help="GET /Playback/BitrateTest at this many kbit/s")
     ap.add_argument("--silo-opt", action="append", default=[], metavar="KEY=JSON",
-                    help="a silo profile option (silofake.py), e.g. --silo-opt cap_kbps=1000 --silo-opt unavailable_form='\"200\"'")
+                    help="a silo profile option (silofake.py), e.g. --silo-opt cap_kbps=1000 --silo-opt unavailable_form='\"200\"'; "
+                         "on silo-native one of the desktop's SILO_DEFAULTS, e.g. --silo-opt native_profiles='\"pin\"'")
     a, rest = ap.parse_known_args(argv)
     desktop = load_desktop(a.desktop_fakeserver)
     profile = profiles[a.profile]
-    desktop.Server = tv_server_class(desktop, profile, a.refuse_transcodes, a.bitrate_test_kbps,
-                                          {kv.split("=", 1)[0]: json.loads(kv.split("=", 1)[1]) for kv in a.silo_opt})
-    print("tvserver: profile %s (Jellyfin %s, %s auth)%s%s" % (
+    silo_opts = {kv.split("=", 1)[0]: json.loads(kv.split("=", 1)[1]) for kv in a.silo_opt}
+    if profile.get("desktop_profile"):
+        unknown = sorted(k for k in silo_opts if k not in getattr(desktop, "SILO_DEFAULTS", {}))
+        if unknown:
+            ap.error("--silo-opt %s: no setting of the desktop's %s profile (desktop/server.py SILO_DEFAULTS)"
+                     % (", ".join(unknown), profile["desktop_profile"]))
+    desktop.Server = tv_server_class(desktop, profile, a.refuse_transcodes, a.bitrate_test_kbps, silo_opts)
+    print("tvserver: profile %s (Jellyfin %s, %s auth)%s%s%s" % (
         a.profile, profile["version"], profile["auth"], ", refusing transcodes" if a.refuse_transcodes else "",
-        ", link test at %d kbit/s" % a.bitrate_test_kbps if a.bitrate_test_kbps else ""), flush=True)
+        ", link test at %d kbit/s" % a.bitrate_test_kbps if a.bitrate_test_kbps else "",
+        "; Silo's own address (/api/v2) is the listener reached as localhost, its Jellyfin layer as 127.0.0.1"
+        if profile.get("desktop_profile") == "silo-native" else ""), flush=True)
     return desktop.main(rest + ["--auth", profile["auth"]])
 
 

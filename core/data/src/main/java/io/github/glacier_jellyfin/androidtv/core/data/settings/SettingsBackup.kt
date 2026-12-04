@@ -72,7 +72,10 @@ class SettingsBackup @Inject constructor() {
     // Each write reads all copies first; two writes from this device must not overlap.
     private val writing = Mutex()
 
-    suspend fun list(session: Session): List<DeviceSettings> = decodeDeviceSettings(read(session).customPrefs)
+    suspend fun list(session: Session): List<DeviceSettings> {
+        if (session.silo != null) return emptyList() // Nixie (TV 1.1, E): on Silo the settings stay on this TV
+        return decodeDeviceSettings(read(session).customPrefs)
+    }
 
     suspend fun save(session: Session, copy: DeviceSettings) = change(session) { withDeviceSettings(it, copy = copy) }
 
@@ -80,7 +83,8 @@ class SettingsBackup @Inject constructor() {
         withDeviceSettings(it, removeDeviceId = deviceId)
     }
 
-    private suspend fun change(session: Session, transform: (Map<String, String?>) -> Map<String, String?>) =
+    private suspend fun change(session: Session, transform: (Map<String, String?>) -> Map<String, String?>) {
+        if (session.silo != null) return // Nixie (TV 1.1, E): on Silo the settings stay on this TV
         writing.withLock {
             val current = read(session)
             withContext(Dispatchers.IO) {
@@ -92,6 +96,7 @@ class SettingsBackup @Inject constructor() {
                 )
             }
         }
+    }
 
     private suspend fun read(session: Session) = withContext(Dispatchers.IO) {
         session.api.displayPreferenceApi.getDisplayPreferences(PREFERENCES_ID, userId(session), CLIENT).content

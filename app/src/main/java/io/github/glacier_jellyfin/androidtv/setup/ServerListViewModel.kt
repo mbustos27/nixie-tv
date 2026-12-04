@@ -33,6 +33,8 @@ data class ServerEntry(
     val latencyMillis: Long? = null,
     /** False while a saved server does not answer. */
     val reachable: Boolean = true,
+    // Nixie (TV 1.1, E): a Silo server: shown as "Silo <build>", never asked about its Jellyfin version.
+    val nixieSilo: Boolean = false,
 )
 
 data class ServerListState(
@@ -64,6 +66,12 @@ class ServerListViewModel @Inject constructor(
     private val reachability: ServerReachability,
     // Nixie (tv-gate-a): removing a saved server through its menu.
     private val removal: ServerRemoval,
+    // Nixie (TV 1.1, E): a saved Silo server is checked and opened at Silo's own address, never by a Jellyfin path.
+    private val nixieSilo: io.github.mbustos27.nixie.tv.silo.SiloServerList =
+        io.github.mbustos27.nixie.tv.silo.SiloServerList(
+            io.github.mbustos27.nixie.tv.silo.SiloClientFactory.plain(),
+            accounts,
+        ),
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ServerListState())
@@ -91,6 +99,7 @@ class ServerListViewModel @Inject constructor(
                         ServerInfo(stored.id, stored.name, stored.address, stored.version),
                         profileCount = current.profilesFor(stored.id, publicUsers = null).size,
                         reachable = reachability.isReachable(stored.id),
+                        nixieSilo = stored.siloUrl != null, // Nixie (TV 1.1, E)
                     )
                 },
                 savedLoaded = true,
@@ -110,7 +119,8 @@ class ServerListViewModel @Inject constructor(
     private suspend fun probeSaved() = coroutineScope {
         _state.value.saved.map { it.server }.forEach { stored ->
             launch {
-                val probe = finder.probe(stored.address)
+                val silo = nixieSilo.saved(stored.id) // Nixie (TV 1.1, E): a Silo server is asked at its own address
+                val probe = if (silo != null) nixieSilo.probe(silo) else finder.probe(stored.address)
                 reachability.report(stored.id, probe != null)
                 val accountState = accounts.current()
                 _state.update { state ->
@@ -119,7 +129,8 @@ class ServerListViewModel @Inject constructor(
                             if (entry.server.id != stored.id) {
                                 entry
                             } else {
-                                probe?.toEntry(accountState) ?: entry.copy(reachable = false, latencyMillis = null)
+                                probe?.toEntry(accountState)?.copy(nixieSilo = entry.nixieSilo) // Nixie (TV 1.1, E)
+                                    ?: entry.copy(reachable = false, latencyMillis = null)
                             }
                         },
                     )
@@ -143,7 +154,7 @@ class ServerListViewModel @Inject constructor(
             viewModelScope.launch { _events.send(UiEvent.Toast(R.string.setup_unreachable, listOf(entry.server.name))) }
             return
         }
-        if (!entry.server.isSupported) {
+        if (!entry.server.isSupported && !entry.nixieSilo) { // Nixie (TV 1.1, E): Silo isn't a Jellyfin version
             _state.update { it.copy(confirmUnsupported = entry.server) }
             return
         }
@@ -162,7 +173,7 @@ class ServerListViewModel @Inject constructor(
         connectJob?.cancel()
         connectJob = viewModelScope.launch {
             _state.update { it.copy(connecting = server.name) }
-            val route = connector.connect(server)
+            val route = nixieSilo.route(server.id) ?: connector.connect(server) // Nixie (TV 1.1, E)
             _state.update { it.copy(connecting = null) }
             _events.send(UiEvent.Navigate(route))
         }

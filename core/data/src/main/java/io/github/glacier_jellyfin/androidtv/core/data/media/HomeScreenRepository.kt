@@ -7,6 +7,8 @@ import io.github.mbustos27.nixie.tv.data.localNow
 import io.github.mbustos27.nixie.tv.data.watchnext.WatchNextProfiles
 import io.github.mbustos27.nixie.tv.data.watchnext.WatchNextRules
 import io.github.mbustos27.nixie.tv.jellyfin.deviceFor
+import io.github.mbustos27.nixie.tv.silo.SiloHome
+import io.github.mbustos27.nixie.tv.silo.SiloSessions
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 import java.util.UUID
@@ -67,6 +69,8 @@ class HomeScreenRepository @Inject constructor(
     private val accounts: AccountRepository,
     // Nixie (tv-watchnext): whose titles, and that profile's settings (WatchNextProfiles).
     private val nixieProfiles: WatchNextProfiles,
+    // Nixie (TV 1.1, B): a Silo profile's rows come from Silo's own API, through its account's stored session.
+    private val nixieSilo: SiloSessions,
 ) {
     /** Null when no profile on this device is signed in. */
     suspend fun load(): HomeScreenContent? = withContext(Dispatchers.IO) {
@@ -75,6 +79,8 @@ class HomeScreenRepository @Inject constructor(
         val user = nixieProfiles.owner() ?: return@withContext null
         val nixieSettings = nixieProfiles.settingsOf(user)
         val server = state.servers.firstOrNull { it.id == user.serverId } ?: return@withContext null
+        // Nixie (TV 1.1, B): Silo's own API
+        user.nixieSilo?.let { return@withContext SiloHome.homeScreen(nixieSilo, jellyfin, server, user, nixieSettings) }
         // Nixie: as the profile's own device id (DeviceIds).
         val api = jellyfin.createApi(
             baseUrl = server.address,

@@ -1,5 +1,5 @@
 {
-  "_about": "Server profiles for the TV app's tests, laid over the Windows app's fake Jellyfin server (tvserver.py). version: what /System/Info answers. auth: the desktop server's token rules, strict (Jellyfin 12: only 'Authorization: MediaBrowser Token=...' and ApiKey) or legacy (10.x: X-Emby-*, api_key too). getInitiate: whether GET /QuickConnect/Initiate still works (12 removed it). oneTokenPerDeviceId: a sign-in revokes the earlier token of the same DeviceId, as the SDK maintainer describes the server.",
+  "_about": "Server profiles for the TV app's tests, laid over the Windows app's fake Jellyfin server (tvserver.py). version: what /System/Info answers. auth: the desktop server's token rules, strict (Jellyfin 12: only 'Authorization: MediaBrowser Token=...' and ApiKey) or legacy (10.x: X-Emby-*, api_key too). getInitiate: whether GET /QuickConnect/Initiate still works (12 removed it). oneTokenPerDeviceId: a sign-in revokes the earlier token of the same DeviceId, as the SDK maintainer describes the server. silo: the TV's own Silo layer (silofake.py). desktop_profile: the desktop fake's own profile to run under the TV's layer (silo-native), with the desktop's SILO_DEFAULTS as its options.",
   "jellyfin-12": {
     "version": "12.4.0",
     "auth": "strict",
@@ -36,5 +36,13 @@
     "oneTokenPerDeviceId": true,
     "silo": true,
     "use": "Silo as an install from before the 12.1 defaults reports itself: 10.12.0, a version Jellyfin never released."
+  },
+  "silo-native": {
+    "version": "12.1.0",
+    "auth": "strict",
+    "getInitiate": true,
+    "oneTokenPerDeviceId": true,
+    "desktop_profile": "silo-native",
+    "use": "Nixie for TV 1.1: the pinned desktop fake's own silo-native profile, Silo's whole native API (/api/v2/..., Host: localhost) for Silo-native checks, with its Jellyfin layer at 127.0.0.1 and the zero-Jellyfin counter (GET /__harness/silo-compat). Options: the desktop's SILO_DEFAULTS. See tvserver.py."
   }
 }

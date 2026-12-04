@@ -17,6 +17,8 @@ data class AccountState(
     val startProfile: StartProfile = StartProfile(),
     // Nixie (tv-1.0-privacy): every server and profile name had here, for the shared log's anonymiser.
     val nixieSeen: NamesSeen = NamesSeen(),
+    // Nixie (TV 1.1, S0): Silo's native sessions, one per account, shared by its profiles (SiloSessions).
+    val nixieSilo: List<io.github.mbustos27.nixie.tv.silo.StoredSiloSession> = emptyList(),
 )
 
 @Serializable
@@ -48,6 +50,8 @@ data class StoredUser(
      * before, which goes out as the install's id and has it written in here when next opened.
      */
     val deviceId: String? = null,
+    // Nixie (TV 1.1, S0): the Silo profile this is, signed in through its account's native session; null on Jellyfin.
+    val nixieSilo: io.github.mbustos27.nixie.tv.silo.StoredSiloProfile? = null,
 )
 
 @Serializable

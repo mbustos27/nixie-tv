@@ -117,6 +117,7 @@ class SeerrRepository @Inject constructor(private val sessions: SessionManager) 
      */
     suspend fun available(): Boolean = withContext(Dispatchers.IO) {
         val session = sessions.session.value ?: return@withContext false
+        if (session.silo != null) return@withContext false // Nixie (TV 1.1, F): no Seerr (a Jellyfin plugin) on Silo
         val key = "${session.server.id}/${session.user.userId}"
         mutex.withLock {
             if (linkedFor == key &&

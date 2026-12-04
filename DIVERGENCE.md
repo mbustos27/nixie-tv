@@ -530,3 +530,137 @@ id, for checking the lookup on the emulator (`test_tvserver.py`); `tools/release
 | `app/.../channels/HomeChannels.kt` | `writeWatchNext` logs what the table holds after each write (`WatchNextStore.count`: rows, and rows the home screen hides), counts only; a failure to count never fails the write | The release's Watch Next can't be read on a box (the shell sees only its own rows, and the dump is in test builds only): the next box log says whether the rows are there and whether a home screen hides them |
 | `app/.../nixie/tv/channels/NixieWatchNext.kt` (tv-watchnext's) | The start's "reconciled" line at info level, with the same counts; the debug dump also prints `browsable` and `searchable` | The same; a `READ_TV_LISTINGS` home screen (Projectivy) reads only `searchable` rows |
 | `app/.../channels/HomeChannelsSync.kt` | The debug dump is registered in the staging build too (`BUILD_TYPE == "staging"`), never in a release | Watch Next checked on the emulator in the release-like build (R8, the release's rules, its own application id) |
+
+## TV 1.1, S0: the Silo-native seam (tv11-core, 2026-12-04)
+
+The map for streams A to E is `docs/SILO-NATIVE.md` (the hook pattern and which stream owns which method). Nixie's own
+files: `core/data/.../nixie/tv/silo/*` (the Silo client, the sessions, the id codec ported from desktop 1.11, the
+mapper into Glacier's models, `SiloUserData`, the tripwire client), `app/.../nixie/tv/silo/SiloImageKeys.kt`, and
+their tests (`SiloClientTest`, `SiloSessionsTest`, `SiloIdsTest` with desktop's 42 QA ids, `SiloMapperTest`, the
+opt-in `LiveSiloTest`, `SiloImageKeysTest`). The fake server's desktop copy is re-pinned at fluentfin-mpv v1.11.0
+(`testing/fakeserver/desktop/SOURCE.md`); the TV's 1.0.2 layer is `tv_silonative.py`.
+
+| File | Change | Why |
+|---|---|---|
+| `core/data/.../AccountState.kt` | `AccountState.nixieSilo` (one stored native session per account); `StoredUser.nixieSilo` (the Silo profile a user is) | One session per account, shared by its profiles: the refresh token rotates. Kept encrypted with the accounts, as the Jellyfin tokens are |
+| `core/data/.../AccountRepository.kt` | `nixieUpdate`: a change of Nixie's own parts of the state, saved as every change is | `SiloSessions` keeps its pairs without more methods in Glacier's file |
+| `core/data/.../SessionManager.kt` | `Session.silo`; a fourth constructor parameter `nixieSilo` (a default serves tests); `open` gives a Silo profile its session (`nixieOpen`: a `SiloTripwire` as `api`); `endOnServer` drops a Silo profile's link and ends the account's session when no profile uses it | A Silo session is the session; any Glacier call not rerouted fails loudly and never reaches the network |
+| `app/.../GlacierApplication.kt` | The image loader adds `SiloImageKeys` (keyer and interceptor) | Silo's signed picture URLs rotate their `exp` and `sig`; the cache keys leave them out. Jellyfin's keys are unchanged |
+| `app/.../setup/SiloSignInViewModel.kt`, `SiloSignInScreen.kt` (TV 1.0.2's) | The native sign-in finishes as a Silo session (contract, server id, account, `SiloSessions.signIn`); the Jellyfin-address and confirm stages, `connect-info`, `approve-handoff` and Quick Connect are gone | TV 1.1: on Silo, nothing goes to the Jellyfin layer |
+| `core/jellyfin/.../nixie/tv/jellyfin/SiloApi.kt` (TV 1.0.2's) | Only Silo's address check (`detect`), `SiloApiFactory` and `InconclusiveFailure` stay | The rest moved to `nixie.tv.silo` |
+| `core/data/.../nixie/tv/data/ContinueWatching.kt`, `watchnext/WatchNext.kt` (Nixie's) | `RowFacts`, `rowsOf`, `titlesOf`: the rows' rules over any title type; the BaseItemDto versions delegate, unchanged | Silo's cards go through Home's rules as Jellyfin's do (stream B) |
+| `app/src/main/res/values*/nixie_strings.xml` | The handoff's words out (Jellyfin address, layer off, confirm); "update Nixie" and "server too old" in (en, de, es) | The words of the native sign-in |
+
+## TV 1.1, A: browsing on Silo's own API (tv11-browse, 2026-12-04)
+
+A library's grid, its A–Z rail, genres, collections, favourites, a collection's titles and a library's count read Silo's
+own API (`docs/SILO-NATIVE.md`, "Browse (stream A)"). Nixie's own files: `core/data/.../nixie/tv/silo/SiloBrowse.kt`
+and `SiloPager.kt` (desktop 1.11's pager), with `SiloPagerTest`, `SiloBrowseTest` (on `FakeSiloCatalog`),
+`SiloBrowseHooksTest` (the hooks on a signed-in Silo profile over HTTP) and the opt-in `LiveSiloBrowseTest`.
+
+| File | Change | Why |
+|---|---|---|
+| `core/data/.../media/LibraryRepository.kt` | A `SiloBrowse` field; one-line hooks as the first line of `page`, `artistShare`, `availableLetters`, `knownLetters`, `indexOfLetter`, `indexOf`, `ids`, `rowStart`, `firstPage`, `indexReady` and `serverPosition` | On Silo the grid pages in Silo's order and the rail comes from `catalog/letters`: the index (every title of a library) is never read |
+| `core/data/.../media/FavoritesRepository.kt` | `load`: one-line hook | `catalog?source=favorites` |
+| `core/data/.../media/DetailRepository.kt` | `collectionItems`: one-line hook | A box set's or a collection's titles from Silo |
+| `core/data/.../media/HomeRepository.kt` | `count` (behind `counts`): one-line hook | A library's count is the catalog's total |
+
+## TV 1.1, B: Home, the user data and the launcher on Silo (tv11-home, 2026-12-04)
+
+Nixie's own files: `core/data/.../nixie/tv/silo/SiloHome.kt` (Home's rows from the Continue watching section, the
+user-data writes, WatchedUndo's episodes, the launcher's rows), `app/.../nixie/tv/channels/SiloLauncherArt.kt` (the
+launcher's rows written again before Silo's signed pictures expire), and their tests (`SiloHomeTest` over `HomeSilo`,
+the opt-in `LiveSiloHomeTest`, `SiloLauncherArtTest`). Nixie's Home classes changed too: `HomeStart` (`RowTitles`, the
+rows over any title type; `HomeParts.nixieSiloRows`), `ContinueWatchingServer`, `WatchedUndo`
+(`EpisodeStates.restoreAll`), `WatchNextOwner` (signed in as `AccountState.nixieSignedIn` says), `NixieWatchNext`.
+
+| File | Change | Why |
+|---|---|---|
+| `core/data/.../media/HomeRepository.kt` | `nixieOnSilo` and `nixieSiloRows()` (HomeParts; Up next follows Settings' rewatching and the year's cutoff: `UpNextRules`); hooks in `views`, `latest`, `favorites`, `spotlight`, `setFavorite` to `SiloHome`; `recentAlbums` and `favoriteSongs` empty on Silo | On Silo, Home's rows, the top bar's libraries and the favourite are Silo's own API; Silo has no music |
+| `core/data/.../media/DetailRepository.kt` | Hooks in `setPlayed` (a collection's titles one by one) and `setFavorite`; `playedChanged` and `favoriteChanged` still said | Watched marks and favourites are Silo's own writes |
+| `core/data/.../media/HomeScreenRepository.kt` | A fourth constructor parameter `nixieSilo` (`SiloSessions`); a Silo profile's rows from `SiloHome.homeScreen` | The launcher's rows of a Silo profile, read in the background through its account's stored session |
+| `app/.../channels/HomeChannelsSync.kt` | "Signed out, or the age limit changed" is `WatchNextOwner.refreshKey` (signed in as `AccountState.nixieSignedIn` says) | A Silo profile has no Jellyfin token; its account's session is its sign-in |
+
+## TV 1.1, E: the edges on Silo's own API (tv11-edges, 2026-12-04)
+
+Nixie's own files: `core/data/.../nixie/tv/silo/SiloProfiles.kt` ("Who's watching": the accounts' profiles, Silo's PIN,
+the 1.0.2 move-over), `SiloEvents.kt` (the events socket), `SiloPreferences.kt`, `SiloAgeFilter.kt`,
+`SiloDiagnostics.kt`; `app/.../nixie/tv/silo/SiloWhoIsWatching.kt`, `SiloPinSheet.kt` (with "update Nixie"),
+`SiloServerList.kt`; strings in `values*/nixie_silo_edges_strings.xml`; tests `SiloProfilesTest`, `SiloEventsTest`,
+`SiloEdgesTest`, `SiloStartTest` and the opt-in `LiveSiloEdgesTest`. Nixie's own files changed: `StartCheck.kt`,
+`LiveUserData.kt`, `LivePatch.kt`, `OkHttpSocketLink.kt`, `ServerRemoval.kt`.
+
+| File | Change | Why |
+|---|---|---|
+| `core/data/.../AccountStateUpdates.kt` | `Profile.nixieSiloPin`; "the last profile" counts a Silo profile signed in through its session (`nixieSignedIn`) | A Silo profile has no Jellyfin token; Silo's PIN is Silo's to check |
+| `core/data/.../media/AgeFilter.kt` | A third, defaulted parameter; on Silo the titles' ratings are noted from the lists and `blocked` goes to `SiloAgeFilter` (an episode by its series' rating); `effectiveAge` is the TV's own age | No `/Users/Me` or rating query on Silo; Silo enforces its profile's own limits itself |
+| `core/data/.../settings/ServerPreferences.kt` | A second, defaulted parameter; `refresh`, `update`, `languages` go to `SiloPreferences` on Silo | Silo's settings (`playback.*`), read resolved and written at the profile's scope; no `/Users/Me` |
+| `core/data/.../settings/SettingsBackup.kt` | `list` answers none and `change` does nothing on Silo | The settings copies stay on the TV |
+| `app/.../profiles/ProfilesViewModel.kt`, `ProfilesScreen.kt` | An eleventh parameter (`SiloWhoIsWatching`); on Silo no `identify`, public users or token check: Silo lists the profiles, a PIN profile's sheet checks the PIN with Silo, a sign-in is Silo's own | "Who's watching" on Silo without a new sign-in and with no Jellyfin request |
+| `app/.../setup/ServerListViewModel.kt`, `ServerListScreen.kt` | A defaulted parameter; `ServerEntry.nixieSilo`; a saved Silo server is checked at its Silo address (`system/info`), opens its profiles directly, shows "Silo <build>" and is never asked "Connect anyway" | No Jellyfin probe or public-users request at Silo's address or its layer's; Silo's build is no Jellyfin version |
+| `app/.../setup/SiloSignInViewModel.kt` (S0's) | The server id is the saved server's at that Silo address when there is one; Silo's build is saved as the version | A TV 1.0.2 server moved over keeps its id and what it keyed |
+| `app/.../MainActivity.kt` | `StartViewModel` moves TV 1.0.2's handoff servers over first (defaulted parameter); `SiloUpgradeNotice` | Never a request to the layer; "update Nixie" in plain words |
+| `app/.../GlacierApplication.kt`, `channels/HomeChannelsSync.kt` | The process start runs `SiloMoveOver`; the home screen's worker waits for it before it loads | A background refresh before any screen never loads through the layer |
+| `app/.../diagnostics/Diagnostics.kt`, `settings/SettingsViewModel.kt`, `SettingsScreen.kt` | The log's server line and Settings' version from Silo's `system/info` and `system/identity`; no log upload on Silo | Silo takes no app logs; the identity is said, never written out |
+
+## TV 1.1, C: details, seasons, people, search, skips and trailers on Silo (tv11-details, 2026-12-04)
+
+Nixie's own files: `core/data/.../nixie/tv/silo/SiloDetails.kt` (a title's or box set's page, trailer files, seasons,
+episodes by the season's id, the next episode from `play_content_id`, neighbours from the season lists, similar titles,
+people, a show's public ids for the online skip lookup), `SiloSearch.kt` (search, gated by Silo's search capabilities),
+`SiloTracks.kt` (a version's tracks with desktop 1.11's stream indexes; `SiloSkips`: the markers of `watch/{id}`), and
+their tests (`SiloDetailsTest`, `SiloSearchTest`, `SiloSkipsTest`, the opt-in `LiveSiloDetailsTest`, the bed
+`SiloDetailsBed`). The hook pattern is `docs/SILO-NATIVE.md`'s; on Jellyfin every hook does nothing. `details` opens every collection
+kind: a box set (`catalog/box-sets/{id}`), a personal collection (`collections/{id}`), a library's (found in
+`library/{id}/collections`); its members (`collectionItems`) are stream A's.
+
+| File | Change | Why |
+|---|---|---|
+| `core/data/.../media/DetailRepository.kt` | One-line hooks into `SiloDetails` at the top of `details`, `localTrailers`, `seasons`, `episodes`, `nextEpisode`, `neighbours`, `similar`, `person`, `findPerson` (the age filter kept on the lists) | On Silo the pages come from Silo's own API (`catalog/items`, `catalog/series/{id}/seasons`, `catalog/items/{season}/episodes`, `catalog/people`, `recommendations/similar`) |
+| `core/data/.../media/SearchRepository.kt` | One-line hooks into `SiloSearch` in `search`, `byIds`, `suggestions` | Silo's search; no suggestions on Silo, so the titles added last |
+| `core/data/.../nixie/tv/data/search/NixieSearch.kt` (Nixie's) | `SearchAsks`: the four requests of a search as an interface; Glacier's requests implement it, `SiloSearch.Asks` is Silo's; search switched off on the server is no matches; a kind the server isn't asked for (`asks`: music on Silo, box sets where it has none) has no matches and doesn't count as an answer, so a search whose every request failed fails (review Major 2) | One ranking for both servers; Retry when Silo is unreachable |
+| `core/data/.../nixie/tv/data/skips/SkipChain.kt` (Nixie's) | `siloMarkers` (default none): on Silo the played file's markers from `watch/{id}` join the server's segments; the online lookup's show ids come from `catalog/items` | Silo's intro, credits, recap and preview markers, as desktop 1.10's B3 maps them |
+| `core/data/.../nixie/tv/data/trailers/TmdbTitle.kt` (Nixie's) | `ofSilo`: a film's or show's own `tmdb_id`, never a number in its content id (review Minor 6: the fake's are made up) | TV 1.0.3's TMDb trailer lookup when Silo lists no trailer |
+| `core/data/.../media/Versions.kt` | `forVersion` sets `fileId` to the version picked when the details have one (Silo; Jellyfin's is null with versions) | The skip markers, and the rest of the play, are the picked file's (review Major 1) |
+| `core/data/src/test/.../silo/FakeSilo.kt` (S0's test fake) | `Seen.query`: the request's query | The tests check the queries sent (`type=`, `facet=genre`, `cursor=`) |
+
+## TV 1.1, D: playback on Silo's protocol v3 (tv11-play, 2026-12-04)
+
+On a Silo profile, playback is Silo's own protocol v3 (`docs/SILO-NATIVE.md`, "Playback (D)"). Nixie's own files:
+`core/data/.../nixie/tv/silo/SiloPlayback.kt` (start, replans, progress, heartbeat, stop, restarts, the link),
+`SiloPlaySession.kt`, `SiloPlaySources.kt` (a plan as Glacier's `PlaybackSource`), `SiloPlayOffer.kt` (the TV's
+capabilities in v3's terms, with what that loses), `SiloTrackMap.kt` (Glacier's track numbering and Silo's ordinals),
+`SiloPlayModels.kt`; `app/.../nixie/tv/play/SiloPlayNotes.kt` and `res/values*/nixie_silo_play_strings.xml` (the
+refusals' words, en, de, es); tests `SiloPlayTest`, `SiloPlayOfferTest`, `SiloPlayRepositoryTest`, the opt-in
+`LiveSiloPlayTest`, `SiloPlayerHooksTest`, `SiloPlayNotesTest`, `NixieStreamHeadersTest`.
+
+| File | Change | Why |
+|---|---|---|
+| `core/data/.../playback/PlaybackRepository.kt` | `nixieSilo` (SiloPlayback); one-line hooks: `openNow` (a v3 start or a replan, `nixieOpen`), `directVersions` (judged on the TV from `watch/{id}`), `segments` (the file's markers), `reportStart`, `reportProgress`, `reportStopped` (`nixieSiloDoes(...) ?: report(...)`), `reportHandOver`, `discard`, `giveBackWhenDone` (the session waits for a retry of the open, else is stopped), `transcodeStatus` (null), `probeBudget` (null), `stopTierJob` (none), `audioSource` (no music) | On Silo nothing goes to the Jellyfin layer; Jellyfin's paths are unchanged (their tests pass as before) |
+| `core/player/.../GlacierPlayer.kt` | `GlacierPlayback.nixieRefreshHeaders`: the stream's data source factory's headers set anew | A Silo plan's `header_refresh: "session"` makes its headers fresh while it plays; they were fixed at the start |
+| `app/.../player/PlayerViewModel.kt` | `reopen` carries a Silo session over (`carryOver`) instead of stopping it; `seekTo` sends a seek outside the plan's window to a reopen; `open` starts the title's clock at the plan's offset (`time.startAt`, the player's start in stream time); `lowerQuality` hands no stream over on Silo; `onPlayerError` opens a failed Silo stream again once (`nixieSiloRecovers`); `serverNote` says a refusal in words; `init` collects Silo's asks (`nixieSiloAsk`: a restart, a new link, fresh headers) | Silo replans a session (seek, track, quality, failure) instead of a new one; a session Silo ended starts again from the viewer's spot; Glacier's tier ladder doesn't carry over |
+| `app/.../player/PlayerInfo.kt` | `reasonText`'s fallback reads Silo's reasons as words (`SiloPlayNotes.reasonWords`) | The info panel shows Silo's `decision_reason` and transformations |
+
+## TV 1.1, F: integration and the emulator pass (rel-tv-1.1, 2026-12-04)
+
+Streams S0, E, A, B, C and D merged in that order. Found while merging, on the emulator (the local QA Silo and the fake
+server) and in review of the merged tree. Nixie's own files: `app/.../nixie/tv/silo/SiloServerLine.kt`,
+`app/.../nixie/tv/silo/SiloWords.kt`, `testing/fakeserver/tv_native_more.py`, tests `SiloQuietCornersTest`, `SiloServerLineTest`, `SiloPinSheetTest`.
+
+| File | Change | Why |
+|---|---|---|
+| `core/data/.../media/MusicRepository.kt` | `themeSong`: none on Silo (one line) | The tripwire caught `GET /Items/{id}/ThemeSongs` from a title's page; Silo has no theme songs |
+| `core/data/.../media/SeerrRepository.kt` | `available`: false on Silo (one line) | The tripwire caught Seerr's status (`/JellyfinEnhanced/...`, a Jellyfin plugin) from search |
+| `app/.../profiles/ProfilesScreen.kt` | The server line's string comes from `SiloServerLine.of` (one line) | "Who's watching" said "Jellyfin 0a631fb9" for a Silo server; it says "Silo 0a631fb9" |
+| `app/.../settings/SettingsScreen.kt`, `SettingsViewModel.kt` | System's server kind, Account's "remove this profile" line and About's line from `SiloWords` (three lines, an import); `nixieOnSilo` | On a Silo profile they said "Jellyfin", "The Jellyfin account stays" and "Jellyfin client for Android TV" (About on Silo: "A media server client"; the Glacier credit and its upstream link stay whole) |
+| `app/.../settings/SettingsCopies.kt` | `RemoveProfileDialog`: a defaulted `nixieOnSilo`; its text from `SiloWords.removeBody` (one line each) | The remove confirm sheet said "The Jellyfin account stays" on a Silo profile |
+| `app/.../settings/SettingsViewModel.kt` | Report a problem's report knows the profile is a Silo profile (`NixieReportProblem.report(..., nixieOnSilo)`) | Report a problem said "Jellyfin server: Not known" on Silo; it says "Silo server" and Silo's build (the public form still gets version numbers only) |
+| `core/log/.../Redaction.kt` | Silo's `st` as a URL's query key is hidden in the log (one regex) | `st` alone opens a play session's stream and sidecars |
+| `app/.../GlacierApplication.kt` | After the process start's Silo step (`SiloMoveOver.run`, which now also drops every Silo PIN profile's proof), the home screen's rows are written again when a proof was dropped (one line) | The owner's "TV only" (2026-12-04): a PIN profile asks its PIN after every restart, and its titles leave the home screen until then |
+| `app/.../profiles/ProfilesScreen.kt` | Each tile keyed by its profile (`key(userId)`, one wrap) | After a restart the start focused the last-used PIN profile, then Silo's list arrived in another order and the focus stayed on the first place, on another profile |
+| `core/data/.../nixie/tv/silo/SiloClient.kt` (S0's) | `send` reads on `Dispatchers.IO`; a GET whose kept-alive connection was gone is asked once more | A screen asked from the main thread (NetworkOnMainThreadException at sign-in on the fake); the library failed after a play with "unexpected end of stream" |
+| `core/data/.../nixie/tv/silo/SiloPlaySources.kt` (D's) | `SiloPlayUrls.sidecar`: a sidecar subtitle on Silo's address with no `st` gets the stream's `st` | Every sidecar answered 401 to the player (checked live: the stream's `st` opens it) |
+| `app/.../nixie/tv/silo/SiloPinSheet.kt` (E's) | The keyboard's own field sits inside the sheet | The sheet keeps focus inside itself, so the PIN could not be typed |
+| `core/data/.../nixie/tv/silo/SiloBrowse.kt` (A's) | A scope whose ratings can't be read sends no rules | E's "a failed check hides nothing": the grid failed instead |
+| `core/data/.../nixie/tv/silo/SiloDetails.kt`, `SiloPlayModels.kt` (C's, D's) | One set of track and marker models (D's, a marker's start and end nullable) | C and D both declared them: the merged tree didn't compile |
+| `testing/fakeserver/tvserver.py` | Lays `tv_native_more.py` over the pinned desktop fake for `--profile silo-native` | The desktop fake has no `catalog/letters`, library or server collections, box sets, facet search, `groups` rules or `sort=rating_tmdb` |

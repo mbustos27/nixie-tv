@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -107,11 +108,14 @@ fun ProfilesScreen(onNavigate: (UiEvent.Navigate) -> Unit, viewModel: ProfilesVi
                     }.coerceAtLeast(0)
                     Row(horizontalArrangement = Arrangement.spacedBy(52.dp)) {
                         state.profiles.forEachIndexed { index, card ->
-                            ProfileTile(
-                                card = card,
-                                onClick = { viewModel.select(card.profile) },
-                                focusRequester = firstFocus.takeIf { index == focusIndex },
-                            )
+                            // Nixie (TV 1.1, F): a tile keeps its focus when Silo's list arrives and the tiles move
+                            key(card.profile.userId) {
+                                ProfileTile(
+                                    card = card,
+                                    onClick = { viewModel.select(card.profile) },
+                                    focusRequester = firstFocus.takeIf { index == focusIndex },
+                                )
+                            }
                         }
                     }
                     PillButton(
@@ -135,9 +139,10 @@ fun ProfilesScreen(onNavigate: (UiEvent.Navigate) -> Unit, viewModel: ProfilesVi
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 46.dp),
                 contentAlignment = Alignment.Center,
             ) { focused ->
+                val line = io.github.mbustos27.nixie.tv.silo.SiloServerLine.of(server) // Nixie (TV 1.1, F): Silo's
                 Text(
                     stringResource(
-                        R.string.profiles_server_line,
+                        line,
                         server.address,
                         server.version.orEmpty(),
                         BuildConfig.VERSION_NAME,
@@ -148,6 +153,17 @@ fun ProfilesScreen(onNavigate: (UiEvent.Navigate) -> Unit, viewModel: ProfilesVi
                 )
             }
         }
+    }
+
+    // Nixie (TV 1.1, E): a Silo PIN profile's PIN, checked by Silo.
+    state.nixieSiloPin?.let { ask ->
+        io.github.mbustos27.nixie.tv.silo.SiloPinSheet(
+            ask,
+            onType = viewModel::nixieSiloPinTyping,
+            onText = viewModel::nixieSiloPinText,
+            onContinue = viewModel::nixieSiloPinContinue,
+            onDismiss = viewModel::nixieSiloPinDismiss,
+        )
     }
 
     state.pinFor?.let { profile ->

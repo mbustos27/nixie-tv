@@ -198,7 +198,7 @@ private fun ServerCard(
 ) {
     val accent = LocalAccent.current.main
     val shape = RoundedCornerShape(GlacierShapes.RadiusMd)
-    val dimmed = !entry.server.isSupported || !entry.reachable
+    val dimmed = (!entry.server.isSupported && !entry.nixieSilo) || !entry.reachable // Nixie (TV 1.1, E)
     GlacierClickable(
         onClick = onClick,
         shape = shape,
@@ -248,7 +248,9 @@ private fun ServerCard(
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 val version = entry.server.version.orEmpty()
                 Text(
-                    if (entry.server.isSupported) {
+                    if (entry.nixieSilo) {
+                        "Silo $version".trim() // Nixie (TV 1.1, E): Silo's build, from its system/info
+                    } else if (entry.server.isSupported) {
                         "Jellyfin $version"
                     } else {
                         stringResource(R.string.setup_unsupported, version.ifEmpty { "?" })

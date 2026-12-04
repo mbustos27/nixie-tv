@@ -3,10 +3,13 @@
 package io.github.mbustos27.nixie.tv.data.watchnext
 
 import io.github.glacier_jellyfin.androidtv.core.data.AccountState
+import io.github.glacier_jellyfin.androidtv.core.data.Protection
 import io.github.glacier_jellyfin.androidtv.core.data.StoredServer
 import io.github.glacier_jellyfin.androidtv.core.data.StoredUser
 import io.github.glacier_jellyfin.androidtv.core.data.settings.ProfileSettings
 import io.github.mbustos27.nixie.tv.data.NixieHomeSettings
+import io.github.mbustos27.nixie.tv.silo.StoredSiloProfile
+import io.github.mbustos27.nixie.tv.silo.StoredSiloSession
 import java.time.LocalDateTime
 import java.util.UUID
 import org.jellyfin.sdk.model.api.BaseItemDto
@@ -46,6 +49,36 @@ class WatchNextRulesTest {
         assertNull(WatchNextOwner.of(serverGone, "s1/alice"))
         // Another server's profile of the same id is someone else.
         assertNull(WatchNextOwner.of(state, "s2/alice"))
+    }
+
+    @Test
+    fun aSiloProfileOwnsTheRowsWhileItsAccountHasASession() {
+        // TV 1.1 (B): a Silo profile has no Jellyfin token; its account's stored session is its sign-in
+        val anna = user("anna", null).copy(nixieSilo = StoredSiloProfile("acct-1", "p-main", primary = true))
+        val session = StoredSiloSession("s1", "acct-1", "http://127.0.0.1:2", "a", deviceId = "dev-1")
+        val signedIn = state.copy(users = listOf(anna), nixieSilo = listOf(session))
+        assertEquals("anna", WatchNextOwner.of(signedIn, "s1/anna")?.userId)
+        // Silo ended the session, or the account signed out: nobody's
+        assertNull(WatchNextOwner.of(signedIn.copy(nixieSilo = emptyList()), "s1/anna"))
+    }
+
+    @Test
+    fun theLauncherIsWrittenAgainWhenASiloProfilesSessionEnds() {
+        // TV 1.1 (B): HomeChannelsSync follows refreshKey; a Silo profile is signed in by its account's session
+        val silo = StoredSiloProfile("acct-1", "p-main", primary = true)
+        val anna = user("anna", null).copy(nixieSilo = silo, lastUsedAt = 5)
+        val session = StoredSiloSession("s1", "acct-1", "http://127.0.0.1:2", "a", deviceId = "dev-1")
+        val signedIn = state.copy(users = state.users + anna, nixieSilo = listOf(session))
+        assertEquals("anna", WatchNextOwner.refreshKey(signedIn)?.second)
+        // Silo ended the session: the key moves on to the profile used before, so the rows are written again
+        val ended = WatchNextOwner.refreshKey(signedIn.copy(nixieSilo = emptyList()))
+        assertTrue(ended != null && ended.second != "anna")
+        // a new age limit also changes it
+        val limit = Protection(blockUnrated = true)
+        val limited = signedIn.copy(
+            users = signedIn.users.map { if (it.userId == "anna") it.copy(protection = limit) else it },
+        )
+        assertTrue(WatchNextOwner.refreshKey(signedIn) != WatchNextOwner.refreshKey(limited))
     }
 
     private val now = LocalDateTime.of(2026, 11, 21, 12, 0)

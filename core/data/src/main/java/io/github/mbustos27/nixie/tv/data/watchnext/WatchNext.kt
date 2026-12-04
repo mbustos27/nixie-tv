@@ -11,11 +11,15 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import io.github.glacier_jellyfin.androidtv.core.data.AccountRepository
 import io.github.glacier_jellyfin.androidtv.core.data.AccountState
+import io.github.glacier_jellyfin.androidtv.core.data.Protection
 import io.github.glacier_jellyfin.androidtv.core.data.StoredUser
 import io.github.glacier_jellyfin.androidtv.core.data.settings.ProfileSettings
 import io.github.glacier_jellyfin.androidtv.core.data.settings.SettingsState
 import io.github.glacier_jellyfin.androidtv.core.data.settings.profileKey
 import io.github.mbustos27.nixie.tv.data.ContinueWatchingRules
+import io.github.mbustos27.nixie.tv.data.RowFacts
+import io.github.mbustos27.nixie.tv.data.rowFacts
+import io.github.mbustos27.nixie.tv.silo.nixieSignedIn
 import java.time.LocalDateTime
 import java.util.UUID
 import javax.inject.Inject
@@ -61,10 +65,20 @@ object WatchNextOwner {
     fun of(state: AccountState, recorded: String?): StoredUser? {
         if (recorded == null) return null
         val user = state.users.firstOrNull { key(it) == recorded } ?: return null
-        if (user.accessToken == null) return null
+        // TV 1.1 (B): signed in as AccountState says (a Silo profile has no Jellyfin token, but a stored session)
+        if (!state.nixieSignedIn(user)) return null
         if (state.servers.none { it.id == user.serverId }) return null
         return user
     }
+
+    /**
+     * TV 1.1 (B): what Glacier's HomeChannelsSync follows to write the rows again: the signed-in profile used last and
+     * its age limit. A sign-out, a session Silo ended (a Silo profile has no token, only its account's session) or a
+     * new limit changes it.
+     */
+    fun refreshKey(state: AccountState): Triple<String, String, Protection>? =
+        state.users.filter { state.nixieSignedIn(it) }.maxByOrNull { it.lastUsedAt }
+            ?.let { Triple(it.serverId, it.userId, it.protection) }
 }
 
 /**
@@ -78,9 +92,18 @@ object WatchNextRules {
         nextUp: List<BaseItemDto>,
         settings: ProfileSettings,
         now: LocalDateTime,
-    ): List<BaseItemDto> {
+    ): List<BaseItemDto> = titlesOf(resume, nextUp, settings, now) { it.rowFacts() }
+
+    /** TV 1.1 (S0): [titles] of any title type, through the [RowFacts] [facts] reads of it (Silo's: SiloUserData). */
+    fun <T> titlesOf(
+        resume: List<T>,
+        nextUp: List<T>,
+        settings: ProfileSettings,
+        now: LocalDateTime,
+        facts: (T) -> RowFacts,
+    ): List<T> {
         if (!settings.nixieWatchNext.showOnHomeScreen) return emptyList()
-        val rows = ContinueWatchingRules.rows(resume, nextUp, settings.nixieHome, now)
+        val rows = ContinueWatchingRules.rowsOf(resume, nextUp, settings.nixieHome, now, facts)
         return rows.continueWatching + rows.upNext
     }
 }

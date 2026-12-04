@@ -563,7 +563,7 @@ class SettingsViewModel @Inject constructor(
     // Nixie (tv-1.0-r1): Report a problem's code, with this build's version and the server's as Settings › System shows
     // it (no request: the saved one until the fresh one came). Nothing is sent.
     fun showReport() = _state.update {
-        val report = NixieReportProblem.report(BuildConfig.VERSION_NAME, it.serverSummary?.version)
+        val report = NixieReportProblem.report(BuildConfig.VERSION_NAME, it.serverSummary?.version, nixieOnSilo)
         it.copy(diagnostics = it.diagnostics.copy(report = report))
     }
 
@@ -573,10 +573,21 @@ class SettingsViewModel @Inject constructor(
         logServer?.close()
     }
 
+    /** Nixie (TV 1.1, E): a Silo server takes no app logs, so Diagnostics offers no upload. */
+    val nixieNoLogUpload: Boolean get() = sessions.session.value?.silo != null
+
+    /** Nixie (TV 1.1, F): the profile in use is a Silo profile (Settings' words name Silo, never Jellyfin). */
+    val nixieOnSilo: Boolean get() = sessions.session.value?.silo != null
+
     private suspend fun loadServerSummary() {
         val session = sessions.session.value ?: return
         val server = session.server
         _state.update { it.copy(serverSummary = ServerSummary(server.name, server.address, server.version)) }
+        session.silo?.let { silo ->
+            // Nixie (TV 1.1, E): Silo's own system/info
+            val version = io.github.mbustos27.nixie.tv.silo.SiloDiagnostics.version(silo) ?: return
+            return _state.update { it.copy(serverSummary = it.serverSummary?.copy(version = version)) }
+        }
         try {
             val version = session.api.systemApi.getPublicSystemInfo().content.version ?: return
             _state.update { it.copy(serverSummary = it.serverSummary?.copy(version = version)) }

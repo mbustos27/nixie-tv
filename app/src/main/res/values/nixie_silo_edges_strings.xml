@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Nixie contributors -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- TV 1.1 (E): "Who's watching" on a Silo server, and "update Nixie". -->
+<resources>
+    <string name="nixie_silo_pin_ask">Enter this profile\'s PIN.</string>
+    <string name="nixie_silo_pin_continue">Continue</string>
+    <string name="nixie_silo_pin_failed">Silo couldn\'t check the PIN. Try again; if it keeps happening, the log has the details.</string>
+    <string name="nixie_silo_pin_locked_while">Too many wrong PINs. This profile is locked for a few minutes; try again then, or pick another profile.</string>
+    <plurals name="nixie_silo_pin_locked">
+        <item quantity="one">Too many wrong PINs. This profile is locked for about %1$d minute; try again then, or pick another profile.</item>
+        <item quantity="other">Too many wrong PINs. This profile is locked for about %1$d minutes; try again then, or pick another profile.</item>
+    </plurals>
+    <string name="nixie_silo_update_signed_in">This Silo server needs a newer version of Nixie. Update Nixie to keep watching.</string>
+</resources>

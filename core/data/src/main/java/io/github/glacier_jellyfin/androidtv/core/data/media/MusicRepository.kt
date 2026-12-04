@@ -225,6 +225,7 @@ class MusicRepository @Inject constructor(private val sessions: SessionManager) 
      */
     suspend fun themeSong(itemId: UUID): MusicTrack? = withContext(Dispatchers.IO) {
         val session = requireSession()
+        if (session.silo != null) return@withContext null // Nixie (TV 1.1, F): Silo has no theme songs
         val song = session.api.libraryApi.getThemeSongs(
             itemId = itemId,
             userId = session.userId,

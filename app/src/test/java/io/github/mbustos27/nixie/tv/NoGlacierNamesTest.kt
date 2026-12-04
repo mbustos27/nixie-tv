@@ -93,8 +93,17 @@ class NoGlacierNamesTest {
         /** Lines that hold no code: package and import lines, comments. */
         val NOT_CODE = listOf("package ", "import ", "*", "//", "/*")
 
-        /** The credit in Settings › About, and the original look's name in the theme picker (debug builds only). */
-        val STRINGS_ALLOWED = setOf("settings_about_sub", "nixie_based_on", "nixie_based_on_sub", "nixie_theme_glacier")
+        /**
+         * The credit in Settings › About (on a Silo profile too: `nixie_silo_settings_about_sub`, TV 1.1), and the
+         * original look's name in the theme picker (debug builds only).
+         */
+        val STRINGS_ALLOWED = setOf(
+            "settings_about_sub",
+            "nixie_silo_settings_about_sub",
+            "nixie_based_on",
+            "nixie_based_on_sub",
+            "nixie_theme_glacier",
+        )
 
         /** Literals allowed in the code (the file, how the literal starts), each a credit or a name no user reads. */
         val CONSTANTS_ALLOWED = listOf(

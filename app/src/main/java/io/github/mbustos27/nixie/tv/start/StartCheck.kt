@@ -20,9 +20,18 @@ import io.github.glacier_jellyfin.androidtv.core.jellyfin.runSuspendCatching
 import io.github.glacier_jellyfin.androidtv.core.log.Log
 import io.github.glacier_jellyfin.androidtv.navigation.ProfilesRoute
 import io.github.glacier_jellyfin.androidtv.navigation.SignInRoute
+import io.github.glacier_jellyfin.androidtv.navigation.SiloSignInRoute
 import io.github.glacier_jellyfin.androidtv.setup.ServerConnector
 import io.github.mbustos27.nixie.tv.data.SavedHome
 import io.github.mbustos27.nixie.tv.data.StartLine
+import io.github.mbustos27.nixie.tv.silo.SiloError
+import io.github.mbustos27.nixie.tv.silo.SiloListed
+import io.github.mbustos27.nixie.tv.silo.SiloProfiles
+import io.github.mbustos27.nixie.tv.silo.SiloSessions
+import io.github.mbustos27.nixie.tv.silo.StoredSiloSession
+import io.github.mbustos27.nixie.tv.silo.nixieIsSilo
+import io.github.mbustos27.nixie.tv.silo.nixieProfilesFor
+import io.github.mbustos27.nixie.tv.silo.nixieSiloSessionOf
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
@@ -67,7 +76,7 @@ object SavedStart {
         userId: String?,
         rememberedSingle: String?,
     ): Profile? {
-        val profiles = state.profilesFor(serverId, null)
+        val profiles = state.nixieProfilesFor(serverId, null, null) // TV 1.1 (E): a Silo profile opens on its session
         val choice = when {
             userId != null -> profileChoice(userId, profiles)
             state.startProfile.mode == StartMode.Single -> rememberedSingle?.let { profileChoice(it, profiles) }
@@ -123,6 +132,9 @@ class StartCheck @Inject constructor(
     private val sessions: SessionManager,
     private val memory: StartMemory,
     private val startLine: StartLine,
+    // TV 1.1 (E): a Silo profile is checked with its account's native session; nothing goes to a Jellyfin path.
+    private val siloProfiles: SiloProfiles,
+    private val siloSessions: SiloSessions,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _redirects = Channel<Any>(Channel.CONFLATED)
@@ -130,7 +142,13 @@ class StartCheck @Inject constructor(
     /** Screens the app opens from scratch after a check: sign-in, or the profiles of the server that answers now. */
     val redirects: Flow<Any> = _redirects.receiveAsFlow()
 
+    init {
+        // TV 1.1 (E): Silo ended the session the profile in use signs in through (its refresh was refused): sign-in
+        scope.launch { siloSessions.ended.collect { serverId -> siloEnded(serverId) } }
+    }
+
     fun verify(server: StoredServer, profile: Profile) {
+        if (server.nixieIsSilo) return verifySilo(server, profile) // TV 1.1 (E)
         scope.launch {
             val began = startLine.now()
             val answering = runSuspendCatching { finder.identify(server.address) }.getOrNull()
@@ -157,6 +175,50 @@ class StartCheck @Inject constructor(
         }
     }
 
+    /**
+     * TV 1.1 (E): a Silo profile opened from what is saved: its account's session lists the profiles (refreshed when
+     * due). A session Silo ended asks for Silo's sign-in; a profile Silo no longer lists goes back to the profiles; a
+     * Silo that doesn't answer changes nothing. "The single profile" counts the profiles Silo lists.
+     */
+    private fun verifySilo(server: StoredServer, profile: Profile) {
+        scope.launch {
+            val began = startLine.now()
+            val link = accounts.current().users
+                .firstOrNull { it.serverId == server.id && it.userId == profile.userId }?.nixieSilo ?: return@launch
+            val listed = try {
+                siloProfiles.list(StoredSiloSession.keyOf(server.id, link.accountId))
+            } catch (e: SiloError) {
+                Log.i(TAG, "Silo's profiles couldn't be read after the start (${e.failure} ${e.status})")
+                if (e.code == NO_SESSION) siloSignIn(server, profile.userId)
+                return@launch
+            }
+            startLine.step("Start: the Silo session checked after Home opened", startLine.now() - began)
+            if (listed.none { it.id == link.profileId }) {
+                Log.i(TAG, "Silo no longer lists the profile that opened: the profiles")
+                if (sessions.session.value?.user?.userId == profile.userId) sessions.leave()
+                _redirects.send(ProfilesRoute(server.id))
+                return@launch
+            }
+            val state = accounts.current()
+            if (state.startProfile.mode != StartMode.Single) return@launch
+            val silo = listed.map { SiloListed(server.id, link.accountId, it) }
+            val open = state.startChoice(server.id, state.nixieProfilesFor(server.id, null, silo)) as? StartChoice.Open
+            memory.rememberSingle(server.id, open?.userId)
+        }
+    }
+
+    private suspend fun siloSignIn(server: StoredServer, userId: String) {
+        if (sessions.session.value?.user?.userId == userId) sessions.leave()
+        _redirects.send(SiloSignInRoute(server.siloUrl ?: server.address))
+    }
+
+    private suspend fun siloEnded(serverId: String) {
+        val current = sessions.session.value?.takeIf { it.server.id == serverId && it.silo != null } ?: return
+        if (accounts.current().nixieSiloSessionOf(current.user) != null) return // signed in again meanwhile
+        Log.i(TAG, "Silo ended the session of the profile in use: Silo's sign-in")
+        siloSignIn(current.server, current.user.userId)
+    }
+
     /** "The single profile": the next start opens one only while the server still lists one. */
     private suspend fun checkSingle(server: StoredServer) {
         val users = runSuspendCatching { authenticator.publicUsers(server.address) }.getOrNull() ?: return
@@ -167,5 +229,6 @@ class StartCheck @Inject constructor(
 
     private companion object {
         const val TAG = "StartCheck"
+        const val NO_SESSION = "no_session"
     }
 }

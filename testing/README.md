@@ -8,7 +8,9 @@ answers real boxes give recorded as files.
 `tvserver.py` runs the Windows app's fake Jellyfin server with a server profile from `profiles.json` laid over it.
 The fake is nixie-tv's own pinned copy in `fakeserver/desktop/` (`SOURCE.md` names the fluentfin-mpv commit it came
 from; never edited here), so a change in the desktop repository cannot break the TV's tests or scripts (it did on
-2026-11-21, bug hunt M5); a test checks that every method `tvserver.py` overrides keeps the desktop's signature. The profiles:
+2026-11-21, bug hunt M5); a test checks that every method `tvserver.py` overrides keeps the desktop's signature. The
+TV's own Silo profiles (`silo`, `silo-10.12`: `silofake.py` and `tv_silonative.py`) and the desktop's `silo-native` are
+described in `tvserver.py` and below. The Jellyfin profiles:
 
 | Profile | Version | Token rules | GET `/QuickConnect/Initiate` | Use |
 |---|---|---|---|---|
@@ -40,6 +42,29 @@ runs on both (1.0.1); `GET /__harness/tv` names the server's, the test user's an
 python -B testing\fakeserver\tvserver.py --profile jellyfin-12 --out <dir> --media <dir> --ready-file <file>
 python -B -m unittest discover -s testing\fakeserver -p "test_*.py"
 ```
+
+### `--profile silo-native`: Silo, fully native (TV 1.1)
+
+The desktop fake's own `silo-native` profile (`desktop/silonative*.py`, pinned at desktop 1.11.0): Silo's whole native
+API under `/api/v2/...` (sign-in and token refresh, profiles and PINs, device sign-in, the catalog and its pages, Home,
+user data, playback and HLS, signed artwork, the events socket), from Silo's contract, not a live Silo. One listener has
+two faces, as the desktop's: a request whose `Host` header starts with `localhost` is Silo's own address, the same port
+reached as `127.0.0.1` is its Jellyfin layer (what `GET /api/v2/compat/connect-info` names), where the TV's rules above
+still apply. Its options are the desktop's `SILO_DEFAULTS` (`desktop/server.py`): `--silo-opt KEY=JSON` at start (an
+unknown key stops it), `POST /__harness/silo` while it runs.
+
+```powershell
+python -B testing\fakeserver\tvserver.py --profile silo-native --out <dir> --media <dir> --ready-file <file>
+python -B testing\fakeserver\serve_synthetic.py <empty dir> silo-native   # on synthetic media, writes <dir>\ready.json
+```
+
+The **zero-Jellyfin counter** proves a run used Silo's own API only: every request to the Jellyfin layer counts as
+`layer`, a Jellyfin path asked of Silo's own address as `probe`, a native call that only serves the layer
+(`compat/connect-info`, `approve-handoff`) as `handoff`; the harness's own `/__harness/` routes never count.
+`GET /__harness/silo-compat` reads it (`?since=<epoch>` counts from then, `POST {"reset": true}` clears it), and
+`summary.json` carries it as `silo_compat`. A fully native run ends with all three at 0. `GET`/`POST
+/__harness/silo-native` shows the native sessions, plays and sockets and ends sessions or expires tokens.
+Streams A-E use this profile for their Silo-native checks.
 
 `--media` is a folder built by the desktop's `media.py` (silent test video, two audio and three subtitle tracks);
 the tests use a synthetic one. Always run Python with `-B`, so nothing is written into the desktop repository.

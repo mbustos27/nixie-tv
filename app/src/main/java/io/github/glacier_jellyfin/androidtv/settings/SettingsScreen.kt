@@ -139,6 +139,7 @@ import io.github.mbustos27.nixie.tv.data.NixieHomeSettings
 import io.github.mbustos27.nixie.tv.data.TopBarLibraries
 import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
 import io.github.mbustos27.nixie.tv.diagnostics.NixieReportScreen
+import io.github.mbustos27.nixie.tv.silo.SiloWords
 import java.text.DateFormat
 import java.util.Date
 import kotlin.math.roundToInt
@@ -660,6 +661,7 @@ fun SettingsScreen(onNavigate: (UiEvent.Navigate) -> Unit, viewModel: SettingsVi
                 hasCopy = state.hasOwnCopy,
                 onRemove = viewModel::removeProfile,
                 onDismiss = viewModel::dismissRemove,
+                nixieOnSilo = viewModel.nixieOnSilo, // Nixie (TV 1.1, F)
             )
         }
         val updateCandidate = (state.update as? UpdateState.Available)?.candidate
@@ -1869,7 +1871,7 @@ private fun accountRows(
                 ),
                 SettingRow.Action(
                     stringResource(R.string.settings_remove),
-                    stringResource(R.string.settings_remove_sub),
+                    stringResource(SiloWords.removeSub(viewModel.nixieOnSilo)), // Nixie (TV 1.1, F)
                     button = stringResource(R.string.settings_remove_value),
                     onClick = pinOrigins.tap("remove-profile", viewModel::askRemove),
                     focus = pinOrigins.of("remove-profile"),
@@ -2003,7 +2005,7 @@ private fun systemRows(state: SettingsUiState, viewModel: SettingsViewModel): Li
                 ),
                 info(
                     stringResource(R.string.settings_server_version),
-                    stringResource(R.string.settings_server_version_sub),
+                    stringResource(SiloWords.serverKind(viewModel.nixieOnSilo)), // Nixie (TV 1.1, F)
                     server?.version ?: stringResource(R.string.settings_unknown),
                 ),
             ),
@@ -2014,7 +2016,7 @@ private fun systemRows(state: SettingsUiState, viewModel: SettingsViewModel): Li
             listOfNotNull(
                 info(
                     stringResource(R.string.app_name),
-                    stringResource(R.string.settings_about_sub),
+                    stringResource(SiloWords.aboutSub(viewModel.nixieOnSilo)), // Nixie (TV 1.1, F)
                     BuildConfig.VERSION_NAME,
                 ),
                 info(
@@ -2135,7 +2137,7 @@ private fun diagnosticsGroup(diagnostics: DiagnosticsState, viewModel: SettingsV
     }
     return SettingGroup(
         stringResource(R.string.settings_group_diagnostics),
-        listOf(
+        listOfNotNull( // Nixie (TV 1.1, E): no log upload on Silo
             // Nixie (tv-1.0-r1): Report a problem first, a code for the public form (NixieReportProblem).
             SettingRow.Action(
                 stringResource(R.string.nixie_report),
@@ -2151,7 +2153,7 @@ private fun diagnosticsGroup(diagnostics: DiagnosticsState, viewModel: SettingsV
                 stringResource(if (diagnostics.sending) R.string.diag_sending else R.string.diag_send_button),
                 onClick = viewModel::sendLog,
                 primary = diagnostics.lastCrash != null,
-            ),
+            ).takeUnless { viewModel.nixieNoLogUpload }, // Nixie (TV 1.1, E): Silo takes no app logs
             SettingRow.Action(
                 stringResource(R.string.diag_share),
                 stringResource(R.string.diag_share_sub),

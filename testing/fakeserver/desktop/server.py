@@ -11,6 +11,19 @@ subtitle tracks, media segments, trickplay, progress reports). Standard library 
   next GET /QuickConnect/Connect sees it and signs in (POST /Users/AuthenticateWithQuickConnect). Either way each
   sign-in gets a fresh random access token; tokens and Quick Connect secrets are never printed or logged. A signed-in
   client approves another device's code with POST /QuickConnect/Authorize?code=... (Settings > Other devices).
+- Nixie 1.10 (silo, B1): --profile silo-native is the silo profile with Silo's native catalog (keywords, critics, box sets) at its own
+  address too (silonative.py); with FAKESERVER_BIG_LIBRARY=152800 FAKESERVER_BIG_SHOWS=37700, the owner's scale (190,992 titles).
+- Nixie 1.11 (S8): and Silo's whole native API for "Silo, fully native" (silonative.py and silonative_items, _play, _events): sign-in
+  and sessions, the catalog and its pages, Home, user data, playback with a playable stream and HLS, signed artwork, the events socket,
+  the pressure modes (SILO_DEFAULTS' native_*), and the zero-Jellyfin counter (GET/POST /__harness/silo-compat; summary.json's
+  silo_compat; the request log's "compat"), with GET/POST /__harness/silo-native for the native state and its actions.
+- Nixie 1.9.1 (silo): --profile silo (run-offscreen: NIXIE_FAKE_PROFILE=silo) answers as a Silo server's Jellyfin API does
+  (briefs/silo/jellycompat-api.md, no live Silo yet): version 12.1.0, a 1,000-row page cap with the full TotalRecordCount, 24 rows
+  with no Limit except a series' or season's children, MinDateLastSaved ignored (or honoured/refused), no /Playlists, /Devices
+  or SyncPlay groups (404), Tags ignored, Quick Connect codes of six digits and 64-character upper-case secrets, name#profile,
+  a 401 with a body for a temporary password, 429 for a locked name, 503 busy, media-source ids of their own and PlaybackInfo's
+  PlaybackUnavailable/NoCompatibleStream. POST /__harness/silo {...} or FAKESERVER_SILO='{...}' (a run's start) sets the modes
+  (SILO_DEFAULTS). A latency rule 'status:429;retry-after=N;count=M' sends Retry-After (and X-RateLimit-* on a 429) for M requests.
 - Library: library.py (several views, hundreds of movies and shows with seasons and episodes, continue watching, next
   up, latest), artwork from imagegen.py at real sizes (posters 1000x1500, backdrops 1920x1080, ...), resized to the
   fillHeight/fillWidth/maxHeight/maxWidth asked for, as Jellyfin does.
@@ -19,8 +32,22 @@ subtitle tracks, media segments, trickplay, progress reports). Standard library 
   'hang' = never answer, 'status:NNN' = answer that status (400-599) at once, 'empty' = 200 with no items); also
   POST /__harness/latency {"default": ms, "rules": [["regex", ms], ...]} while running. A REGEX with "\\?" in it is
   matched against the path and its query string, unquoted ('^/Items\\?.*ParentId=' = the item lists of one parent).
+- FAKESERVER_SHOWCASE=<manifest.json or its folder> (repo polish): the README screenshots' curated library (showcase.py)
+  instead of the generated one: its films, series and collections with their own files for pictures, nothing generated;
+  GET /__harness/showcase lists its credits and problems. Off by default.
+- FAKESERVER_BIG_SHOWS=<n> (Nixie 1.9, the summaries' pass): a "Shows Archive" library of n shows, each a season of one
+  episode, every show's summary themed for the categories' word lists or plain, about 8 % with none; with
+  FAKESERVER_BIG_LIBRARY=25877 and FAKESERVER_BIG_SHOWS=4975, the survey's library shape (30,852 titles). Every
+  generated show's summary begins with a theme sentence about two times in three (library.py's SHOW_THEMES).
 - FAKESERVER_BIG_SERIES=<seasons>x<episodes> (e.g. 10x20): a second showcase series in Shows, "A Tide of Seasons", every
-  episode named uniquely in it; the fixture's "big_series" lists its seasons and episodes (null when off).
+  episode named uniquely in it; the fixture's "big_series" lists its seasons and episodes (null when off). Nixie 1.7.4: the
+  series and its seasons have a cast of 16 with long names (library.py's LONG_CAST; the fixture's "big_series"."cast").
+- FAKESERVER_REAL_SHAPE=1 (Nixie 1.7.5, the basics gate; rule 12's real shape): after everything else, with random sources
+  of its own (the rest unchanged): "A Very Long-Running Chronicle of ..." in Shows (Season 1 of 13 episodes, Season 2 of 24,
+  long names and one with no space to break at, the long cast; Season 1 and S2 E1-E5 watched, S2 E6 in progress: Continue
+  watching's first card), a film with a long title and a cast of 48 in Movies, LONG_CAST's "Anneliese van der Westhuizen"
+  in 40 films besides, and with FAKESERVER_COLLECTIONS a box set of 40 with a long name. Their names sort right after
+  the showcase titles. The fixture's "real_shape" names them (null when off).
 - Segments: POST /__harness/segments {"outro_seconds": N}: the end credits (Outro) run the last N seconds (40).
 - Streams: POST /__harness/streams {"encode_subtitle": true} serves the last embedded subtitle as burnt in
   ("Encode"), so picking it renegotiates the stream (a track change that can fail, with a PlaybackInfo rule).
@@ -35,6 +62,8 @@ subtitle tracks, media segments, trickplay, progress reports). Standard library 
   GET /__harness/summary, POST /__harness/latency, POST /__harness/streams, POST /__harness/shutdown,
   GET /__harness/quickconnect (the codes waiting, never their secrets), POST /__harness/quickconnect/approve,
   POST /__harness/libraries {"rename": {"old": "new"}, "add": ["name"]} (the views change; clients hear LibraryChanged),
+  POST /__harness/titles {"add": [{"name", "library", "collection"}], "remove": ["name"]} (Nixie 1.8.1: films added, saved
+  now, in a library made if it isn't there, "collection": null a mixed one; titles removed by name; LibraryChanged),
   POST /__harness/search {"mode": "stock" | "loose"} (1.5: search as 12.4's built-in provider, or any word as a plugin),
   POST /__harness/art {"art": "white"|"black"|""} (Nixie 1.4.0: every image one flat colour from now on, as FAKESERVER_ART
   sets it at start; the image tags change with it, so a client that reads an item again asks for the new picture).
@@ -76,6 +105,9 @@ import library  # noqa: E402
 import media as media_mod  # noqa: E402
 import admin  # noqa: E402  (Nixie 1.2.0: the administration endpoints)
 import release as release_mod  # noqa: E402  # 1.5 updater: the fake GitHub release (release.py)
+import outside as outside_mod  # noqa: E402  # 1.7 keyless: the outside sources' fakes (outside.py)
+import silonative  # noqa: E402  # Nixie 1.9.1 (silo 2a): the silo profile's own-address face
+import showcase as showcase_mod  # noqa: E402  # repo polish: the screenshots' curated library (FAKESERVER_SHOWCASE)
 from release import release_answer  # noqa: E402,F401  # 1.5 updater: kept importable from here
 
 # Nixie 1.3.1: the trailer embed's stand-in (GET /__harness/trailer/<id>): a still frame of a "film" with a play bar, made of
@@ -165,7 +197,8 @@ TRANSPARENT_GIF = base64.b64decode("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAAB
 TICKS = library.TICKS
 TOKEN_RE = re.compile(r'Token="([^"]*)"')
 CLIENT_RE = re.compile(r'Client="([^"]*)"')
-SECRET_KEYS = {"api_key", "apikey", "token", "x-emby-token", "pw", "password", "secret"}
+SECRET_KEYS = {"api_key", "apikey", "token", "x-emby-token", "pw", "password", "secret",
+               "st", "sig"}   # Nixie 1.11 (S8): Silo's stream reference and artwork signature are credentials too
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 # 1.5 qacheck (BH-140X-m4): how the token may be sent. "strict", the default, as Jellyfin 12 (EnableLegacyAuthorization off,
 # its default from v12; tools\qa-servers\live-auth.ps1 checks it against 12.4.0): only "Authorization: MediaBrowser ...
@@ -174,6 +207,74 @@ WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 # as 10.x does by default, for a run that needs the old forms (run-offscreen.ps1: NIXIE_FAKE_LEGACY_AUTH=1).
 AUTH_STRICT, AUTH_LEGACY = "strict", "legacy"
 VERSIONS = {AUTH_STRICT: "12.4.0", AUTH_LEGACY: "10.11.11"}
+# Nixie 1.9.1 (silo): --profile silo (run-offscreen: NIXIE_FAKE_PROFILE=silo) makes the fake answer as a Silo server's Jellyfin
+# API does, from briefs\silo\jellycompat-api.md (not from a live Silo, none exists yet). The Jellyfin profile is the default and
+# is unchanged. POST /__harness/silo sets the modes below at run time.
+PROFILE_JELLYFIN, PROFILE_SILO = "jellyfin", "silo"
+PROFILE_SILO_NATIVE = "silo-native"   # Nixie 1.10 (silo, B1): the silo profile with Silo's native catalog too (silonative.py)
+SILO_VERSION = "12.1.0"
+SILO_DEFAULTS = {
+    "cap": 1000,              # rows per page (an explicit Limit above it gets this many)
+    "default": 24,            # rows when /Items names no Limit (a series' or season's children get the cap)
+    "delta": "ignore",        # MinDateLastSaved / MinDateLastSavedForUser: honour | ignore | refuse (the contract is silent)
+    "compound": False,        # more than the first SortBy key counts
+    "playback": "ok",         # PlaybackInfo: ok | unavailable (400) | unavailable200 | nocompat (200, no sources, ErrorCode)
+    "playback_item": "",      # limit the playback mode to this item id ("" = every item)
+    "temp_password": [],      # names whose sign-in is 401 with a body (a temporary password)
+    "locked": [],             # names whose sign-in is 429 with Retry-After
+    "lock_after": 5,          # wrong passwords before a name is locked (0 = never)
+    "busy": 0,                # the next N password sign-ins answer 503 with Retry-After: 1
+    "authorize_budget": 0,    # Quick Connect approvals before 429 (0 = no limit)
+    "refuse": [],             # more routes answered 404: users-me, favorite, search-hints, plugins
+    # 1.9.1 (silo 2a), Silo's own address (Host: localhost, silonative.py): connect-info's Jellyfin layer on | off | badurl | nourl,
+    # the profiles one | pin (a PIN profile "locked", PIN 1234), and whether the account's password works on the layer
+    "native_layer": "on",
+    "native_profiles": "one",
+    "native_password_login": False,
+    # 1.10.0 (silo-native): each library's box_sets_enabled (listUserLibraries): some (every movie library but Documentaries, so a run
+    # sees a library with box sets on and one with them off) | on | off
+    "native_box_sets": "some",
+    # 1.10 (silo, B2): the recommendations (silonative.py): on | off (404, as a Silo with its engine off) | empty (every list empty),
+    # and Not interested's capability: available | disabled
+    "native_recs": "on",
+    "native_not_interested": "available",
+    # 1.10 (silo, B3): Silo's markers on the silo-native profile (silonative.py): episodes | intro | none (the QA server's, no detection),
+    # and who may write them: the account's role (user | admin: an admin may on the primary profile) and its permissions (marker_edit)
+    "native_markers": "episodes",
+    "native_role": "user",
+    "native_permissions": [],
+    # Nixie 1.11 (S8, silo-native; silonative*.py): sign-in and session: the access token's life (s; 28,800 on the QA server; a
+    # short one tests expiry) and the refresh token's (each refresh rotates it)
+    "native_token_ttl": 28800,
+    "native_refresh_ttl": 2592000,
+    # pressure: the hourly session quota ({"burst": N, "per_hour": R}: enforced; null: counted only), a burst of refusals
+    # ({"count": M, "retry_after": S, "status": 429 | 503, "match": "regex of the route under /api/v2"}), every request refused as
+    # too old an app (410 | 426, client_upgrade_required; 0 off), and the next N requests with a cursor answered invalid_cursor
+    "native_quota": None,
+    "native_burst": None,
+    "native_upgrade": 0,
+    "native_invalid_cursor": 0,
+    # playback: how the server delivers (original_http | server_remux_progressive | server_remux_hls | server_transcode_hls |
+    # terminal: a refusal with native_terminal_reason), a session's end after so many seconds with no progress, or paused, and the
+    # life of a plan's stream reference (st)
+    "native_delivery": "original_http",
+    "native_terminal_reason": "no_compatible_route",
+    "native_idle_timeout": 45,
+    "native_paused_timeout": 1800,
+    "native_st_ttl": 86400,
+    # media: the life of a signed artwork URL, how an expired one is refused (404 as the QA server; 403), seek-bar previews
+    "native_art_ttl": 86400,
+    "native_art_refusal": 404,
+    "native_trickplay": True,
+    # realtime: available | disabled, and a socket's life (s)
+    "native_events": "available",
+    "native_ws_lifetime": 300,
+}
+NATIVE_DELIVERIES = ("original_http", "server_remux_progressive", "server_remux_hls", "server_transcode_hls", "terminal")
+SILO_REFUSED = ("/playlists", "/devices", "/syncplay/")
+SILO_ROUTES = {"users-me": "/users/me", "favorite": "/userfavoriteitems", "search-hints": "/search/hints",
+               "plugins": "/plugins"}
+HEX32 = re.compile(r"[0-9a-f]{32}")
 
 
 def auth_token(headers, query, mode):
@@ -228,21 +329,52 @@ def rule_value(value):
     if s in ("hang", "empty"):
         return s
     if s.startswith("status:"):
-        code = s.split(":", 1)[1]
+        code, *opts = s.split(":", 1)[1].split(";")
         if not code.isdigit() or not 400 <= int(code) <= 599:
             raise ValueError("status:%s is not an HTTP error status (400-599)" % code)
-        return "status:%d" % int(code)
+        # Nixie 1.9.1 (silo): status:429;retry-after=N;count=M: sends Retry-After (and X-RateLimit-* on a 429) for the next M
+        # matching requests (every one without count), then the rule is spent
+        kept = []
+        for o in opts:
+            k, _, v = o.strip().partition("=")
+            if k not in ("retry-after", "count") or not v.isdigit() or (k == "count" and int(v) < 1):
+                raise ValueError("status:%s: %r is not retry-after=N or count=M (N, M whole numbers)" % (code, o))
+            kept.append("%s=%d" % (k, int(v)))
+        return ";".join(["status:%d" % int(code)] + kept)
     return float(value)
 
 
 class Server:
     def __init__(self, out, media_meta, credentials, latency=0.0, rules=(), jitter=0.0, port=0, seed=20261115,
-                 admin=True, auth=AUTH_STRICT):
+                 admin=True, auth=AUTH_STRICT, profile=PROFILE_JELLYFIN):
         self.out = out
         if auth not in VERSIONS:
             raise ValueError("auth must be %s or %s" % (AUTH_STRICT, AUTH_LEGACY))
+        if profile not in (PROFILE_JELLYFIN, PROFILE_SILO, PROFILE_SILO_NATIVE):
+            raise ValueError("profile must be %s, %s or %s" % (PROFILE_JELLYFIN, PROFILE_SILO, PROFILE_SILO_NATIVE))
         self.auth = auth            # 1.5 qacheck: AUTH_STRICT (Jellyfin 12) or AUTH_LEGACY
-        self.version = VERSIONS[auth]
+        self.profile = profile
+        self.silo = dict(SILO_DEFAULTS) if profile in (PROFILE_SILO, PROFILE_SILO_NATIVE) else None   # Nixie 1.9.1: the silo profile's modes
+        self.silo_native = profile == PROFILE_SILO_NATIVE   # 1.10 (silo, B1): and Silo's native catalog
+        self.native_refresh = {}    # 1.10: refresh token -> user id (never logged)
+        self.native_cache = {}      # 1.10: the native catalog's order and box sets, made once a library size
+        self.native_not_interested = {}   # 1.10 (silo, B2): by profile (X-Profile-Id), the content ids marked Not interested, newest first
+        self.native_markers = {}    # 1.10 (silo, B3): the manual markers written (file id -> kind -> segment)
+        self.nstate = silonative.State()   # 1.11 (S8): the native API's sessions, plays, sockets and the zero-Jellyfin counter
+        if self.silo and os.environ.get("FAKESERVER_SILO"):
+            # a run's starting modes (the same names as POST /__harness/silo): FAKESERVER_SILO='{"playback": "nocompat"}'
+            start = json.loads(os.environ["FAKESERVER_SILO"])
+            unknown = [k for k in start if k not in SILO_DEFAULTS]
+            if unknown:
+                raise ValueError("FAKESERVER_SILO: unknown setting %s" % unknown)
+            self.silo.update(start)
+        self.silo_fails = collections.Counter()   # wrong passwords per name (the silo lock)
+        self.native_tokens, self.native_devices = {}, {}   # 1.9.1 (silo 2a): the native sessions and device codes (never logged)
+        self.native_fails = collections.Counter()           # wrong native passwords per name
+        self.silo_authorized = 0
+        self._src_map = (0, {})
+        self.rule_used = collections.Counter()    # 1.9.1: requests a count= rule has answered
+        self.version = SILO_VERSION if self.silo else VERSIONS[auth]
         os.makedirs(out, exist_ok=True)
         self.media = media_meta
         self.creds = credentials
@@ -255,6 +387,7 @@ class Server:
         self.admin = admin
         runtime = int(media_meta["duration_ms"]) * 10_000
         self.lib = library.Library(self.server_id, self.user_id, runtime, seed=seed)
+        self.lib.no_collection_ids = profile == PROFILE_SILO_NATIVE   # 1.10 (silo, B1): franchises come as native box sets
         self.tokens = {}            # token -> user id (never logged)
         self.token_device = {}      # 1.5.1 fixes (BH-150-M2): token -> (device id, client) it was given to (never logged)
         self.quick = {}             # Quick Connect secret -> {code, user (once approved), client...} (never logged)
@@ -266,6 +399,8 @@ class Server:
         # Nixie 1.3.1: the version GET /__harness/release/latest answers (the app's update check in a harness run)
         # 1.5 updater: the whole fake release (release.py): the installer, a rename, rate limits, failures
         self.release = release_mod.FakeRelease(os.environ.get("FAKESERVER_RELEASE") or "0.0.1")
+        # 1.7 keyless: the outside sources (TMDb export files, Wikidata; stream T adds its own), as strict as the real ones
+        self.outside = outside_mod.FakeOutside(self.lib)
         # Nixie 1.4.0: how the trailer stand-in answers (POST /__harness/trailer {"mode"}: TRAILER_MODES)
         self.trailer_mode = "play"
         self.trailer_slow = 0
@@ -276,6 +411,7 @@ class Server:
         self.reports = []           # playback reports: kind, item, position, play session, client
         self.sockets = []
         self.stopped_lag = 0.0      # sg-cw: POST /__harness/lag: a Stopped report is applied this many seconds after it is answered
+        self.refuse_playlists = 0   # 1.6 collections: POST /__harness/playlists {"refuse": 403}: POST /Playlists answers that
         self.image_cache = collections.OrderedDict()
         self.started = time.time()
         self.log_file = open(os.path.join(out, "requests.jsonl"), "a", encoding="utf-8")
@@ -296,8 +432,13 @@ class Server:
     def delay_for(self, path, query=""):
         # season speed: a rule with "\?" in its regex is matched against the path and its query string, unquoted
         # ("/Items?ParentId=..."), so it can pick out one kind of list request; any other rule against the path alone
-        for rx, ms in self.rules:
+        for n, (rx, ms) in enumerate(self.rules):
             if rx.search(path + "?" + query if "\\?" in rx.pattern else path):
+                if isinstance(ms, str) and ";count=" in ms:   # 1.9.1: a rule with count=M answers M requests, then is spent
+                    with self.lock:
+                        if self.rule_used[n] >= int(ms.split(";count=")[1].split(";")[0]):
+                            continue
+                        self.rule_used[n] += 1
                 return ms
         return self.latency
 
@@ -313,11 +454,14 @@ class Server:
 
     def summary(self):
         with self.lock:
-            return {"url": self.url, "uptime_s": round(time.time() - self.started, 1), "requests": self.seq,
-                    "by_route": dict(self.counts.most_common()), "unhandled": dict(self.unhandled.most_common()),
-                    "play_sessions": list(self.sessions), "reports": list(self.reports),
-                    "latency": {"default_ms": self.latency, "rules": [[r.pattern, ms] for r, ms in self.rules],
-                                "jitter_ms": self.jitter}}
+            out = {"url": self.url, "uptime_s": round(time.time() - self.started, 1), "requests": self.seq,
+                   "by_route": dict(self.counts.most_common()), "unhandled": dict(self.unhandled.most_common()),
+                   "play_sessions": list(self.sessions), "reports": list(self.reports),
+                   "latency": {"default_ms": self.latency, "rules": [[r.pattern, ms] for r, ms in self.rules],
+                               "jitter_ms": self.jitter}}
+        if self.silo_native:   # Nixie 1.11 (S8): what the zero-Jellyfin check reads
+            out["silo_compat"] = silonative.compat_summary(self)
+        return out
 
     def write_summary(self):
         with open(os.path.join(self.out, "summary.json"), "w", encoding="utf-8") as f:
@@ -325,6 +469,14 @@ class Server:
 
     # ------------------------------------------------------------------ model helpers
     # 1.5.1 fixes (BH-150-M2): sign-ins and devices, as Jellyfin keeps them
+    def quick_get(self, secret):
+        """The Quick Connect request for a secret; Silo matches the secret in any case (jellycompat-api.md 894)."""
+        entry = self.quick.get(secret)
+        if entry or not self.silo:
+            return entry
+        low = secret.lower()
+        return next((e for k, e in self.quick.items() if k.lower() == low), None)
+
     def uid_of(self, name):
         """The id of the user called name (None: the test user)."""
         name = (name or self.creds["username"]).lower()
@@ -415,10 +567,27 @@ class Server:
                         "Path": self.lib.path(item)[:-4] + ".fr.srt", "Level": 0})
         return streams
 
+    @staticmethod
+    def silo_source_id(iid):
+        """Silo gives each version its own media-source id, 32 lowercase hex (jellycompat-api.md 477-493)."""
+        return hashlib.md5(("ffh-silo-source:" + iid).encode()).hexdigest()
+
+    def silo_resolve(self, path):
+        """The silo profile: a media-source id where an item id belongs is the item that owns the file (contract 485-488)."""
+        if not self.silo or not HEX32.search(path):
+            return path
+        n = len(self.lib.items)
+        if self._src_map[0] != n:
+            self._src_map = (n, {self.silo_source_id(i): i for i, v in self.lib.items.items() if v["kind"] in ("movie", "episode")})
+        known = self._src_map[1]
+        return HEX32.sub(lambda m: known.get(m.group(0), m.group(0)), path)
+
     def media_source(self, item, audio=None, subtitle=None):
         iid = item["Id"]
-        return {"Protocol": "File", "Id": iid, "Path": self.lib.path(item), "Type": "Default", "Container": "mkv",
-                "Size": self.media["size"], "Name": item["Name"], "IsRemote": False, "ETag": library._tag(iid, "src")[:32],
+        sid = self.silo_source_id(iid) if self.silo else iid
+        return {"Protocol": "File", "Id": sid, "Path": ("/silo/%s.mkv" % sid) if self.silo else self.lib.path(item),
+                "Type": "Default", "Container": "mkv",
+                "Size": self.media["size"], "Name": ("1080p H264" if self.silo else item["Name"]), "IsRemote": False, "ETag": library._tag(iid, "src")[:32],
                 "RunTimeTicks": self.lib.runtime, "ReadAtNativeFramerate": False, "IgnoreDts": False,
                 "IgnoreIndex": False, "GenPtsInput": False, "SupportsTranscoding": True, "SupportsDirectStream": True,
                 "SupportsDirectPlay": True, "IsInfiniteStream": False, "UseMostCompatibleTranscodingProfile": False,
@@ -441,6 +610,8 @@ class Server:
         d = self.lib.dto(item, detail=True)
         if item["kind"] in ("movie", "episode"):
             source = self.media_source(item)
+            if self.silo:
+                d["Path"] = source["Path"]
             d["MediaSources"] = [source]
             d["MediaStreams"] = source["MediaStreams"]
             tp = self.trickplay(item)
@@ -581,9 +752,13 @@ class Server:
                 path = urllib.parse.unquote(parsed.path)
                 raw_query = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
                 self.q = {k.lower(): v for k, v in raw_query.items()}
+                self.q_raw = raw_query   # Nixie 1.11 (S8): Silo's own API reads its query keys case-sensitively
                 self.method = method
                 self.status, self.sent, self.route, self.pattern, self.unhandled = 0, 0, None, None, False
                 self.extra = None
+                self.compat = None
+                if outer.silo_native:   # Nixie 1.11 (S8): the zero-Jellyfin counter counts a request when it arrives (a held /socket too)
+                    self.compat = silonative.count_compat(outer, self, path)
                 self.body_bytes = b""
                 if method in ("POST", "PUT", "DELETE"):
                     n = int(self.headers.get("Content-Length") or 0)
@@ -630,10 +805,12 @@ class Server:
                                                   "{id}", path)
                     if self.extra:
                         entry["report"] = self.extra
+                    if outer.silo_native:   # Nixie 1.11 (S8): the counted request's kind and a native one's acting profile
+                        silonative.annotate(outer, self, path, entry)
                     outer.record(entry)
 
             def _redacted(self):
-                return {k: (["<redacted>"] if k in SECRET_KEYS else v) for k, v in self.q.items()}
+                return {k: (["<redacted>"] if k.lower() in SECRET_KEYS else v) for k, v in self.q.items()}
 
             # ---------------- responses
             def _send(self, code, body=b"", ctype=None, headers=None):
@@ -662,7 +839,26 @@ class Server:
                     empty = [] if path.lower().rstrip("/").endswith("/latest") else \
                         {"Items": [], "TotalRecordCount": 0, "StartIndex": 0}
                     return self._json(200, empty)
-                return self._json(int(fault.split(":", 1)[1]), {"error": "injected by the harness"})
+                code, *opts = fault.split(":", 1)[1].split(";")
+                if not opts:
+                    return self._json(int(code), {"error": "injected by the harness"})
+                # 1.9.1 (silo): status:NNN;retry-after=N;count=M: the listener's error envelope with Retry-After (and, on a 429,
+                # the X-RateLimit-* headers), as jellycompat-api.md 1006-1008
+                after = next((o.split("=")[1] for o in opts if o.startswith("retry-after=")), None)
+                return self._error(int(code), after, "injected by the harness")
+
+            def _error(self, code, retry_after=None, message="", name=None):
+                """The Silo listener's error envelope {"Error", "Message"}; Retry-After when given; a 429 carries X-RateLimit-*."""
+                name = name or {400: "BadRequest", 401: "Unauthorized", 403: "Forbidden", 404: "NotFound", 409: "Conflict",
+                                413: "PayloadTooLarge", 429: "TooManyRequests", 503: "ServiceUnavailable"}.get(code, "Error")
+                headers = {}
+                if retry_after is not None:
+                    headers["Retry-After"] = str(retry_after)
+                if code == 429:
+                    headers.update({"X-RateLimit-Limit": "120", "X-RateLimit-Remaining": "0",
+                                    "X-RateLimit-Reset": str(int(retry_after or 1))})
+                return self._send(code, json.dumps({"Error": name, "Message": message}).encode("utf-8"),
+                                  "application/json; charset=utf-8", headers)
 
             def _body(self):
                 try:
@@ -682,6 +878,10 @@ class Server:
 
             # ---------------- routing
             def _route(self, method, path):
+                if silonative.is_native(outer, self.headers) and not path.lower().startswith("/__harness/"):
+                    return silonative.handle(outer, self, method, path)   # 1.9.1 (silo 2a): Silo's own address
+                if outer.silo and not path.lower().startswith("/__harness/"):
+                    path = outer.silo_resolve(path)
                 p = path.rstrip("/") or "/"
                 low = p.lower()
                 ID = r"([0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"
@@ -718,14 +918,21 @@ class Server:
                     return self._quick_initiate()
                 if low == "/quickconnect/connect":
                     self.route = "quickconnect"
-                    entry = outer.quick.get(self._one("secret") or "")
+                    entry = outer.quick_get(self._one("secret") or "")
                     return self._json(200, self._quick_dto(entry)) if entry else self._json(404, None)
                 if low == "/users/authenticatewithquickconnect" and method == "POST":
                     self.route = "authenticate"
                     with outer.lock:
-                        entry = outer.quick.get(str(self._body().get("Secret") or ""))
-                        if entry and entry["user"]:
+                        entry = outer.quick_get(str(self._body().get("Secret") or ""))
+                        if entry and entry["user"] and not outer.silo:
                             del outer.quick[entry["secret"]]   # one sign-in per approved code
+                    if outer.silo:
+                        # jellycompat-api.md 898: the same secret again gives the same session; one not approved is 404
+                        if not entry or not entry["user"]:
+                            return self._error(404, None, "No approved Quick Connect request.")
+                        if "session" not in entry:
+                            entry["session"] = self._session(entry["user"])
+                        return self._json(200, entry["session"])
                     if not entry or not entry["user"]:
                         return self._send(401, b"Error processing request.", "text/plain")
                     return self._signed_in(entry["user"])
@@ -736,6 +943,25 @@ class Server:
                     if not self._need_auth():
                         return
                     code = self._one("code") or ""
+                    if outer.silo:
+                        # jellycompat-api.md 896: an API key is refused, an unknown code is 404, one already approved 409,
+                        # a spent budget 429 with Retry-After (userId of another user: 403, above)
+                        if self.auth_form == "apikey":
+                            return self._error(401, None, "An API key can't approve a Quick Connect request.")
+                        asked = self._one("userId")
+                        if asked and library.norm_id(asked) != library.norm_id(self.uid):
+                            return self._error(403, None, "Only your own account can approve a request.")
+                        budget = outer.silo.get("authorize_budget") or 0
+                        with outer.lock:
+                            entry = next((e for e in outer.quick.values() if e["code"] == code), None)
+                            if budget and outer.silo_authorized >= budget:
+                                return self._error(429, 60, "Too many Quick Connect approvals.")
+                            if entry and entry["user"]:
+                                return self._error(409, None, "That code is already approved.")
+                            if entry:
+                                entry["user"] = self.uid
+                                outer.silo_authorized += 1
+                        return self._json(200, True) if entry else self._error(404, None, "No such code.")
                     with outer.lock:
                         entry = next((e for e in outer.quick.values() if e["code"] == code), None)
                         if entry:
@@ -765,6 +991,15 @@ class Server:
                     if not item:
                         return self._json(404, None)
                     kind = mm.group(2).capitalize()
+                    # repo polish (showcase): a showcase item's own file, or 404: never a generated picture
+                    if "art" in item:
+                        path = showcase_mod.art_file(item, kind)
+                        if not path:
+                            return self._json(404, None)
+                        with open(path, "rb") as f:
+                            data = f.read()
+                        return self._send(200, data, showcase_mod.content_type(path),
+                                          {"Cache-Control": "public, max-age=31536000", "ETag": '"%s"' % library._tag(item["Id"], kind)})
                     photo = outer.photo(item, kind)
                     data = photo or outer.image(item, kind, int(mm.group(3)) if mm.group(3) else None, self.q)
                     return self._send(200, data, "image/jpeg" if photo else "image/png", {"Cache-Control": "public, max-age=31536000",
@@ -799,8 +1034,26 @@ class Server:
                 if not self._need_auth():
                     self.route = "unauthorized"
                     return
+                if outer.silo:
+                    if any(low == r.rstrip("/") or low.startswith(r if r.endswith("/") else r + "/") for r in SILO_REFUSED) \
+                            and low != "/syncplay/list":
+                        self.route = "silo-refused"
+                        return self._error(404, None, "Not served by this server.")
+                    if re.fullmatch(r"/sessions/[0-9a-f]{32}/(?:playing(?:/.*)?|message|command(?:/.*)?)", low):
+                        self.route = "silo-refused"
+                        return self._error(404, None, "Remote control is not available.")
+                    if any(low.startswith(SILO_ROUTES[k]) for k in outer.silo.get("refuse") or [] if k in SILO_ROUTES):
+                        self.route = "silo-refused"
+                        return self._error(404, None, "Not served by this server.")
                 if admin.route(self, outer, method, p, low):   # Nixie 1.2.0: admin.py (logged to <out>/admin.jsonl)
                     return
+                # 1.6.1 (the 1.6 review): another user's userId is refused (403), as Jellyfin refuses it to a user who is
+                # not an administrator. Nixie asks only for its own user's items: a request naming another user (a stale
+                # user after a switch) is a bug the fake must not hide. The admin pages (admin.py, above) keep theirs.
+                asked = self._one("userId")
+                if asked and library.norm_id(asked) != library.norm_id(self.uid):
+                    self.route = "another-user"
+                    return self._send(403, b"Forbidden", "text/plain")
                 lib = outer.lib
                 if low == "/system/info":
                     self.route = "system-info"
@@ -813,7 +1066,8 @@ class Server:
                                             "CachePath": "", "ProgramDataPath": "", "ItemsByNamePath": "",
                                             "WebPath": "", "EncoderLocation": "System", "SystemArchitecture": "X64",
                                             "LocalAddress": outer.url, "StartupWizardCompleted": True,
-                                            "ProductName": "Jellyfin Server", "CompletedInstallations": []})
+                                            "ProductName": "Jellyfin Server", "CompletedInstallations": [],
+                                            **({"CastReceiverApplications": []} if outer.silo else {})})
                 if low == "/system/endpoint":
                     self.route = "endpoint"
                     return self._json(200, {"IsLocal": True, "IsInNetwork": True})
@@ -880,9 +1134,14 @@ class Server:
                 if low == "/items" or match(r"/users/" + ID + r"/items"):
                     self.route = "items"
                     # 1.5 season: only the image types asked for (Library.keep_image_types)
-                    found = lib.query(self.q)
+                    try:
+                        found = lib.query(self.q, outer.silo)
+                    except library.Refused as ex:
+                        return self._error(ex.status, None, "Query option not supported.")
                     for d in (found.get("Items") or []) if isinstance(found, dict) else []:
                         library.Library.keep_image_types(d, self.q)
+                        if outer.silo and "Tags" in d:
+                            d["Tags"] = []   # tag facets are outside Silo's subset: an empty array on lists
                     return self._json(200, found)
                 # 1.5 search: the other search shapes (library.py hints/persons, search.py); an empty hints term is a 400
                 if low == "/search/hints":
@@ -893,7 +1152,7 @@ class Server:
                     return self._json(200, found)
                 if low == "/persons":
                     self.route = "persons"
-                    return self._json(200, lib.persons(self.q))
+                    return self._json(200, lib.persons(self.q, (outer.silo or {}).get("cap")))
                 if low == "/shows/nextup":
                     self.route = "nextup"
                     return self._json(200, lib.next_up(int(self._one("limit", "24")), self._one("seriesid"),
@@ -905,18 +1164,28 @@ class Server:
                 mm = match(r"/shows/" + ID + r"/episodes")
                 if mm:
                     self.route = "episodes"
-                    return self._json(200, lib.episodes(mm.group(1), self._one("seasonid"),
-                                                        int(self._one("startindex", "0")),
-                                                        lib.int_of(self._one("limit"), None)))
+                    page = lib.episodes(mm.group(1), self._one("seasonid"), int(self._one("startindex", "0")),
+                                        lib.int_of(self._one("limit"), None), (outer.silo or {}).get("cap"))
+                    # 1.10 (silo, B3): Fields=MediaSources gives each episode its versions (their ids, paths and lengths)
+                    if "mediasources" in {f.lower() for v in self.q.get("fields", []) for f in v.split(",")}:
+                        for d in page.get("Items", []):
+                            ep = lib.get(d["Id"])
+                            if ep:
+                                d["MediaSources"] = [outer.media_source(ep)]
+                                d["Path"] = d["MediaSources"][0]["Path"]
+                    return self._json(200, page)
                 mm = match(r"/(?:items|movies|shows)/" + ID + r"/similar")
                 if mm:
                     self.route = "similar"
-                    return self._json(200, lib.similar(mm.group(1), int(self._one("limit", "12"))))
+                    limit = int(self._one("limit", "12"))
+                    return self._json(200, lib.similar(mm.group(1), min(limit, outer.silo["cap"]) if outer.silo else limit))
                 mm = match(r"/mediasegments/" + ID)
                 if mm:
                     self.route = "segments"
                     item = lib.get(mm.group(1))
                     segs = lib.segments(item) if item else []
+                    if outer.silo_native and item:   # 1.10 (silo, B3): Silo's layer serves its own markers (seen on the QA server)
+                        segs = silonative.layer_segments(outer, item)
                     if os.environ.get("FAKESERVER_NO_SEGMENTS"):
                         segs = []      # a server without Intro Skipper: Skip intro then comes from the file's chapters
                     types = {t.lower() for v in self.q.get("includesegmenttypes", []) for t in v.split(",") if t}
@@ -1006,6 +1275,8 @@ class Server:
                         return self._json(404, None)
                     if method == "POST":
                         body = self._body()
+                        if outer.silo and body.get("Rating") is not None:   # jellycompat-api.md 102-103
+                            return self._error(400, None, "Rating is not supported.")
                         if "Played" in body and body["Played"] is not None:
                             item = lib.set_played(item["Id"], bool(body["Played"])) or item
                         if "IsFavorite" in body and body["IsFavorite"] is not None:
@@ -1014,6 +1285,28 @@ class Server:
                             item = lib.set_position(item["Id"], body["PlaybackPositionTicks"]) or item
                         outer.push_user_data(self.uid, [item])
                     return self._json(200, lib.user_data(item))
+                # 1.6 collections: "Save as playlist": POST /Playlists (any signed-in user may), the ids in the body (or the
+                # query, as older clients send them); the playlist is the user's own, in the order sent
+                if low == "/playlists" and method == "POST":
+                    self.route = "playlist-create"
+                    if outer.refuse_playlists:
+                        return self._json(outer.refuse_playlists, None)
+                    body = self._body()
+                    ids = body.get("Ids") or [x for v in self.q.get("ids", []) for x in v.split(",") if x]
+                    # an empty name is made too, as 10.11.11 and 12.4.0 make it (live-save-playlist.ps1)
+                    name = str(body.get("Name") or self._one("name", "") or "").strip()
+                    # as 10.11.11 and 12.4.0: a playlist whose IsPublic is left out is public (every account sees it)
+                    public = body.get("IsPublic", True) is not False
+                    return self._json(200, {"Id": lib.create_playlist(name, [library.norm_id(i) for i in ids], public)})
+                # 1.6 collections: GET /Playlists/{id}: who sees a playlist (Jellyfin 10.9+'s PlaylistDto)
+                mm = match(r"/playlists/" + ID)
+                if mm and method == "GET":
+                    self.route = "playlist"
+                    item = lib.items.get(library.norm_id(mm.group(1)))
+                    if not item or not item.get("playlist"):
+                        return self._json(404, None)
+                    return self._json(200, {"OpenAccess": bool(item.get("public", False)), "Shares": [],
+                                            "ItemIds": list(lib.children.get(item["Id"], []))})
                 if low.startswith("/user_usage_stats/"):
                     # the Playback Reporting plugin's API: a server without the plugin answers 404, as this one does
                     self.route = "plugin-absent"
@@ -1022,6 +1315,8 @@ class Server:
                     return self._report(low)
                 if low in ("/sessions/capabilities/full", "/sessions/capabilities"):
                     self.route = "capabilities"
+                    if outer.silo and len(self.body_bytes) > 256 * 1024:   # jellycompat-api.md 588-605
+                        return self._error(413, None, "The device profile is too large.")
                     return self._send(204)
                 if low == "/sessions/logout":
                     self.route = "logout"
@@ -1075,6 +1370,9 @@ class Server:
                 if low == "/__harness/fixture":
                     return self._json(200, dict(outer.lib.showcase(), server=outer.url, username=outer.creds["username"],
                                                 counts=outer.lib.counts()))
+                # repo polish: the showcase library's credits and problems ({"on": false} when FAKESERVER_SHOWCASE is unset)
+                if low == "/__harness/showcase":
+                    return self._json(200, showcase_mod.report(outer.lib))
                 # 1.5 search: {"mode": "stock" | "loose"}: how search matches from now on (search.py)
                 if low == "/__harness/search" and method == "POST":
                     body = self._body()
@@ -1107,6 +1405,10 @@ class Server:
                     if "outro_seconds" in body:
                         outer.lib.outro_seconds = float(body["outro_seconds"])
                     return self._json(200, {"outro_seconds": outer.lib.outro_seconds})
+                # 1.7 keyless: the outside sources a harness run's app asks (NIXIE_OUTSIDE_BASE): /__harness/outside/<host>/... (outside.py)
+                if low.startswith(outside_mod.PREFIX) and outer.outside.handle(
+                        self, method, urllib.parse.unquote(urllib.parse.urlsplit(self.path).path)):
+                    return
                 # 1.5 updater: GitHub's latest-release API, the installer and its .sha256, and their settings (release.py)
                 if low.startswith("/__harness/release") and outer.release.handle(
                         self, method, urllib.parse.unquote(urllib.parse.urlsplit(self.path).path)):
@@ -1136,7 +1438,10 @@ class Server:
                     if "url" in body:
                         url = str(body.get("url") or "")
                         outer.lib.trailer_url = url if re.match(r"^https?://[^\s\"<>]+$", url) else None
-                    return self._json(200, {"mode": outer.trailer_mode, "url": outer.lib.trailer_url, "slow": outer.trailer_slow})
+                    if isinstance(body.get("none"), bool):   # 1.10 trailer: the showcase movie lists no trailer at all
+                        outer.lib.trailer_none = body["none"]
+                    return self._json(200, {"mode": outer.trailer_mode, "url": outer.lib.trailer_url, "slow": outer.trailer_slow,
+                                            "none": outer.lib.trailer_none})
                 if low == "/__harness/played" and method == "POST":
                     # sg-cw: {"series": id, "played": true}: the test user marks a whole series (or any item) watched or not,
                     # as from another device (clients hear UserDataChanged); answers its episodes for the driver
@@ -1151,6 +1456,29 @@ class Server:
                     return self._json(200, {"episodes": [{"id": e["Id"], "name": e["Name"], "season": e["parent_index"],
                                                           "index": e["index"], "runtime": outer.lib.runtime / 1e7}
                                                          for e in eps]})
+                # 1.6 collections: {"refuse": 403|401|500|0}: "Save as playlist" is refused with that status from now on (0: made)
+                if low == "/__harness/playlists" and method == "POST":
+                    outer.refuse_playlists = int(self._body().get("refuse") or 0)
+                    return self._json(200, {"refuse": outer.refuse_playlists})
+                # Nixie 1.9.1 (silo): {"delta": "honour"|"ignore"|"refuse", "playback": "ok"|"unavailable"|"unavailable200"|"nocompat",
+                # "temp_password": [name], "locked": [name], "busy": N, "cap": N, "refuse": [route], ...}: the silo profile's modes
+                if low == "/__harness/silo":
+                    if not outer.silo:
+                        return self._json(404, {"error": "the silo profile is not on (--profile silo)"})
+                    if method == "POST":
+                        body = self._body()
+                        bad = [k for k in body if k not in SILO_DEFAULTS]
+                        if bad:
+                            return self._json(400, {"error": "unknown setting", "settings": sorted(SILO_DEFAULTS), "got": bad})
+                        if body.get("native_delivery", "original_http") not in NATIVE_DELIVERIES:   # 1.11 (S8)
+                            return self._json(400, {"error": "native_delivery is " + " | ".join(NATIVE_DELIVERIES)})
+                        if body.get("delta", "ignore") not in ("honour", "ignore", "refuse") or \
+                                body.get("playback", "ok") not in ("ok", "unavailable", "unavailable200", "nocompat"):
+                            return self._json(400, {"error": "delta is honour|ignore|refuse; playback is ok|unavailable|unavailable200|nocompat"})
+                        outer.silo.update(body)
+                        if "lock_after" in body or "locked" in body:
+                            outer.silo_fails.clear()
+                    return self._json(200, outer.silo)
                 if low == "/__harness/lag" and method == "POST":
                     # sg-cw: {"stopped_ms": N}: Stopped reports are answered at once and applied N ms later (0: at once)
                     outer.stopped_lag = max(0.0, float(self._body().get("stopped_ms") or 0) / 1000.0)
@@ -1179,6 +1507,28 @@ class Server:
                         seen = sorted({(d, c, outer.users[u]["name"]) for t, u in outer.tokens.items()
                                        for d, c in [outer.token_device.get(t, ("", ""))]})
                     return self._json(200, [{"device": d, "client": c, "user": n} for d, c, n in seen])
+                # Nixie 1.11 (S8): the silo-native profile's zero-Jellyfin counter (GET; POST {"reset": true}) and its native state
+                # (GET: sessions, plays, sockets, quota, bursts, events; POST: {"end_session": id | "all"} as an administrator,
+                # {"expire_tokens": true}, {"mark": {"content_id", "played" | "favorite", "profile"}} as Silo's own web app would)
+                if low in ("/__harness/silo-compat", "/__harness/silo-native"):
+                    if not outer.silo_native:
+                        return self._json(404, {"error": "the silo-native profile is not on (--profile silo-native)"})
+                    body = self._body() if method == "POST" else {}
+                    if low == "/__harness/silo-compat":
+                        if body.get("reset"):
+                            silonative.compat_reset(outer)
+                        since = self._one("since")
+                        try:
+                            since = None if since in (None, "") else float(since)
+                        except ValueError:
+                            return self._json(400, {"error": "since is an epoch time (seconds)"})
+                        return self._json(200, silonative.compat_summary(outer, since))
+                    return self._json(200, silonative.harness(outer, body))
+                if low == "/__harness/silo-played":
+                    # Nixie 1.10 (silo, B2): the names of the titles the test user played (a film played, a show with an episode
+                    # played), for a run's check that a taste cluster is named only by them; and the recommendations' rows' sizes
+                    names = sorted({outer.lib.items[i]["Name"] for i in silonative._played(outer) if i in outer.lib.items})
+                    return self._json(200, {"names": names, "count": len(names)})
                 if low == "/__harness/shutdown" and method == "POST":
                     self._json(200, {"ok": True})
                     outer.stop()
@@ -1225,6 +1575,26 @@ class Server:
                             pass
                     return self._json(200, {"views": [outer.lib.items[v]["Name"] for v in outer.lib.views],
                                             "told": len(sockets)})
+                if low == "/__harness/titles" and method == "POST":
+                    # Nixie 1.8.1 (BH-175-q4): films added and titles removed on the server, as a scan does: {"add": [{"name",
+                    # "library", "collection"}], "remove": ["name"]}; the added are saved now (MinDateLastSaved finds them),
+                    # and every connected client hears LibraryChanged
+                    body = self._body()
+                    with outer.lock:
+                        added = outer.lib.add_titles([t for t in body.get("add") or [] if isinstance(t, dict)])
+                        removed = outer.lib.remove_titles(body.get("remove") or [])
+                        sockets = list(outer.sockets)
+                    message = {"MessageType": "LibraryChanged", "MessageId": uuid.uuid4().hex,
+                               "Data": {"FoldersAddedTo": [], "FoldersRemovedFrom": [], "ItemsAdded": added,
+                                        "ItemsRemoved": removed, "ItemsUpdated": [], "CollectionFolders": []}}
+                    if outer.silo_native:   # Nixie 1.11 (S8): and the native socket's catalog.item.changed
+                        silonative.titles_changed(outer, added, removed)
+                    for ws in sockets:
+                        try:
+                            ws.send_json(message)
+                        except (ConnectionError, OSError):
+                            pass
+                    return self._json(200, {"added": added, "removed": removed, "told": len(sockets)})
                 return self._json(404, None)
 
             def _quick_dto(self, entry):
@@ -1242,24 +1612,64 @@ class Server:
                     return m.group(1) if m else ""
                 with outer.lock:
                     codes = {e["code"] for e in outer.quick.values()}
-                    code = "%06d" % secrets.randbelow(1_000_000)
+                    # silo: six digits with no leading zero, a 64-character upper-case hex secret (jellycompat-api.md 894)
+                    make = (lambda: str(100000 + secrets.randbelow(900000))) if outer.silo else \
+                        (lambda: "%06d" % secrets.randbelow(1_000_000))
+                    code = make()
                     while code in codes:
-                        code = "%06d" % secrets.randbelow(1_000_000)
-                    entry = {"secret": secrets.token_hex(32), "code": code, "user": None, "client": self.client,
+                        code = make()
+                    entry = {"secret": secrets.token_hex(32).upper() if outer.silo else secrets.token_hex(32), "code": code, "user": None, "client": self.client,
                              "device": field("Device"), "device_id": field("DeviceId"), "version": field("Version"),
                              "added": library.iso(datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None))}
                     outer.quick[entry["secret"]] = entry
                 return self._json(200, self._quick_dto(entry))
 
             def _authenticate(self):
+                if outer.silo:
+                    answered = self._silo_signin_gate()
+                    if answered:
+                        return
                 body = self._body()
                 name, pw = body.get("Username") or "", body.get("Pw") or ""
+                if outer.silo:
+                    name = name.split("#", 1)[0]   # username#profile: the account is the part before the #
                 uid = next((u for u, v in outer.users.items() if v["name"].lower() == name.lower()), None)
                 if uid is None or not secrets.compare_digest(outer.users[uid]["password"], pw):
+                    if outer.silo:
+                        with outer.lock:
+                            outer.silo_fails[name.lower()] += 1
+                        return self._error(401, None, "Wrong username or password.")
                     return self._send(401, b"Error processing request.", "text/plain")
                 return self._signed_in(uid)
 
+            def _silo_signin_gate(self):
+                """AuthenticateByName's refusals on Silo (jellycompat-api.md 972-984, 843-846): 413 over 64 KiB, 503 when too
+                busy to check a password, 429 for a locked name (15 min), 401 with a message for a temporary password.
+                True when it has answered."""
+                s = outer.silo
+                if len(self.body_bytes) > 64 * 1024:
+                    self._error(413, None, "The body is too large.")
+                    return True
+                body = self._body()
+                name = str(body.get("Username") or "").split("#", 1)[0].lower()
+                if s.get("busy", 0) > 0:
+                    s["busy"] -= 1
+                    self._error(503, 1, "The server is too busy to check the password.")
+                    return True
+                locked = name in [n.lower() for n in s.get("locked") or []] or \
+                    (s.get("lock_after") and outer.silo_fails[name] >= s["lock_after"])
+                if locked:
+                    self._error(429, 900, "Too many sign-in attempts for this name.")
+                    return True
+                if name in [n.lower() for n in s.get("temp_password") or []]:
+                    self._error(401, None, "This account has a temporary password. Sign in to Silo first to change it.")
+                    return True
+                return False
+
             def _signed_in(self, uid):
+                return self._json(200, self._session(uid))
+
+            def _session(self, uid):
                 device = self._device_id()
                 token = outer.sign_in(uid, device, self.client)
                 self.extra = {"device": device}   # 1.5.1 fixes: which device signed in (logged; never the token)
@@ -1268,8 +1678,8 @@ class Server:
                            "IsActive": True, "SupportsMediaControl": False, "SupportsRemoteControl": False,
                            "PlayableMediaTypes": [], "ServerId": outer.server_id,
                            "LastActivityDate": library.iso(datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None))}
-                return self._json(200, {"User": outer.user_dto(uid), "SessionInfo": session, "AccessToken": token,
-                                        "ServerId": outer.server_id})
+                return {"User": outer.user_dto(uid), "SessionInfo": session, "AccessToken": token,
+                        "ServerId": outer.server_id}
 
             def _playback_info(self, item_id):
                 item = outer.lib.get(item_id)
@@ -1285,6 +1695,13 @@ class Server:
                         return None if v is None else int(v)
                     except (TypeError, ValueError):
                         return None
+                silo = outer.silo
+                mode = silo["playback"] if silo and silo.get("playback_item") in ("", item["Id"], None) else "ok"
+                if mode == "unavailable":   # the status for PlaybackInfo is not stated in the contract (452-455)
+                    return self._error(400, None, "Playback is unavailable under this account's stream limit.", "PlaybackUnavailable")
+                if mode in ("unavailable200", "nocompat"):
+                    return self._json(200, {"MediaSources": [], "PlaySessionId": uuid.uuid4().hex,
+                                            "ErrorCode": "PlaybackUnavailable" if mode == "unavailable200" else "NoCompatibleStream"})
                 session = uuid.uuid4().hex
                 with outer.lock:
                     outer.sessions.append(session)
@@ -1494,6 +1911,9 @@ def main(argv=None):
     # 1.5 qacheck (BH-140X-m4)
     ap.add_argument("--auth", choices=[AUTH_STRICT, AUTH_LEGACY], default=AUTH_STRICT,
                     help="strict (default): only the token forms Jellyfin 12 reads, and version 12.4.0; legacy: every form, 10.11.11")
+    ap.add_argument("--profile", choices=[PROFILE_JELLYFIN, PROFILE_SILO, PROFILE_SILO_NATIVE], default=PROFILE_JELLYFIN,
+                    help="jellyfin (default), or silo: answers as a Silo server's Jellyfin API does (version 12.1.0, 1,000-row cap, "
+                         "no playlists or devices, Quick Connect shapes, media-source ids of their own; jellycompat-api.md)")
     a = ap.parse_args(argv)
     meta_path = os.path.join(a.media, "media.json")
     if not os.path.exists(meta_path):
@@ -1510,7 +1930,7 @@ def main(argv=None):
         except ValueError as ex:
             ap.error("--latency-rule %s: %s" % (r, ex))
     srv = Server(os.path.abspath(a.out), meta, load_credentials(a.credentials), a.latency, rules, a.jitter, a.port,
-                 a.seed, admin=not a.not_admin, auth=a.auth)
+                 a.seed, admin=not a.not_admin, auth=a.auth, profile=a.profile)
     if a.ready_file:
         tmp = a.ready_file + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:

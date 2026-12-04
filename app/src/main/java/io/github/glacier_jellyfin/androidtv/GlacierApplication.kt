@@ -41,12 +41,17 @@ class GlacierApplication :
     @Inject
     lateinit var nixieAccounts: AccountRepository
 
+    // Nixie (TV 1.1, E): TV 1.0.2's handoff servers move to Silo's own sign-in when the process starts.
+    @Inject
+    lateinit var nixieMoveOver: io.github.mbustos27.nixie.tv.silo.SiloMoveOver
+
     /** Coil's defaults plus SVG, for the language flags. */
     override fun newImageLoader(context: PlatformContext): ImageLoader = ImageLoader.Builder(context)
         .components {
             add(SvgDecoder.Factory())
             // Nixie (TV-S13's finding): a picture already coming is not asked of the server again.
             add(NixieImageRequests.network())
+            io.github.mbustos27.nixie.tv.silo.SiloImageKeys.install(this) // Nixie (TV 1.1, S0): no exp/sig in the keys
         }
         // Nixie (TV-S1): the library's first picture, for the detailed log (NixieImageWatch).
         .eventListener(NixieImageWatch)
@@ -69,7 +74,12 @@ class GlacierApplication :
         // The playback check's own process only plays its samples.
         if (!PlaybackCheckActivity.isCheckProcess(getProcessName())) {
             // Nixie (tv-home-start): read once now; the first screen and the profile then find it in memory.
-            CoroutineScope(Dispatchers.IO).launch { runCatching { nixieAccounts.current() } }
+            CoroutineScope(Dispatchers.IO).launch {
+                runCatching { nixieAccounts.current() }
+                runCatching { nixieMoveOver.run() } // Nixie (TV 1.1, E): before any job or screen reads a server
+                // Nixie (TV 1.1, F): a PIN profile's launcher rows go while it waits for its PIN
+                if (nixieMoveOver.pinProofsDropped > 0) HomeChannelsSync.refresh(this@GlacierApplication)
+            }
             CoroutineScope(Dispatchers.Default).launch { homeChannels.get().start() }
         }
         if (BuildConfig.DEBUG) registerThrottle()

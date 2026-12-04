@@ -5,6 +5,9 @@ import io.github.glacier_jellyfin.androidtv.core.data.SessionManager
 import io.github.glacier_jellyfin.androidtv.core.data.settings.ServerPreferencesRepository
 import io.github.glacier_jellyfin.androidtv.core.data.settings.SubtitleMode
 import io.github.mbustos27.nixie.tv.data.library.NixieAllPages
+import io.github.mbustos27.nixie.tv.silo.SiloBrowse
+import io.github.mbustos27.nixie.tv.silo.SiloDetails
+import io.github.mbustos27.nixie.tv.silo.SiloHome
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -53,6 +56,7 @@ class DetailRepository @Inject constructor(
 
     suspend fun details(id: UUID): ItemDetails = withContext(Dispatchers.IO) {
         val session = requireSession()
+        session.silo?.let { return@withContext SiloDetails.details(it, id, serverPreferences) } // Nixie (TV 1.1, C)
         val dto = session.api.libraryApi.getItem(itemId = id, userId = session.userId).content
         val mapper = MediaMapper(session.api)
         ItemDetails(
@@ -165,6 +169,7 @@ class DetailRepository @Inject constructor(
     /** Trailer files of [id], in the server's order. */
     suspend fun localTrailers(id: UUID): List<LocalTrailer> = withContext(Dispatchers.IO) {
         val session = requireSession()
+        session.silo?.let { return@withContext SiloDetails.localTrailers(it, id) } // Nixie (TV 1.1, C)
         session.api.libraryApi.getLocalTrailers(itemId = id, userId = session.userId).content.map { dto ->
             LocalTrailer(
                 id = dto.id,
@@ -184,6 +189,7 @@ class DetailRepository @Inject constructor(
 
     suspend fun seasons(seriesId: UUID): List<Season> = withContext(Dispatchers.IO) {
         val session = requireSession()
+        session.silo?.let { return@withContext SiloDetails.seasons(it, seriesId) } // Nixie (TV 1.1, C)
         session.api.showApi.getSeasons(seriesId = seriesId, userId = session.userId, enableUserData = true)
             .content.items.map {
                 Season(
@@ -197,6 +203,8 @@ class DetailRepository @Inject constructor(
 
     suspend fun episodes(seriesId: UUID, seasonId: UUID): List<MediaItem> = withContext(Dispatchers.IO) {
         val session = requireSession()
+        // Nixie (TV 1.1, C): Silo's own API
+        session.silo?.let { return@withContext ageFilter.screen(SiloDetails.episodes(it, seriesId, seasonId)) }
         val mapper = MediaMapper(session.api)
         session.api.showApi.getEpisodes(
             seriesId = seriesId,
@@ -210,6 +218,7 @@ class DetailRepository @Inject constructor(
     /** The episode to play for a show: in progress, else the next unwatched one. */
     suspend fun nextEpisode(seriesId: UUID): MediaItem? = withContext(Dispatchers.IO) {
         val session = requireSession()
+        session.silo?.let { return@withContext SiloDetails.nextEpisode(it, seriesId) } // Nixie (TV 1.1, C)
         session.api.showApi.getNextUp(userId = session.userId, seriesId = seriesId, limit = 1, enableUserData = true)
             .content.items.firstOrNull()?.let(MediaMapper(session.api)::item)
     }
@@ -217,6 +226,7 @@ class DetailRepository @Inject constructor(
     /** The episodes before and after [episodeId] in the whole show, across seasons. */
     suspend fun neighbours(seriesId: UUID, episodeId: UUID): EpisodeNeighbours = withContext(Dispatchers.IO) {
         val session = requireSession()
+        session.silo?.let { return@withContext SiloDetails.neighbours(it, seriesId, episodeId) } // Nixie (TV 1.1, C)
         val mapper = MediaMapper(session.api)
         val items = session.api.showApi.getEpisodes(
             seriesId = seriesId,
@@ -278,6 +288,7 @@ class DetailRepository @Inject constructor(
 
     suspend fun similar(id: UUID): List<MediaItem> = withContext(Dispatchers.IO) {
         val session = requireSession()
+        session.silo?.let { return@withContext ageFilter.screen(SiloDetails.similar(it, id)) } // Nixie (TV 1.1, C)
         val mapper = MediaMapper(session.api)
         session.api.libraryApi.getSimilarItems(itemId = id, userId = session.userId, limit = SIMILAR_LIMIT)
             .content.items.map(mapper::item).let { ageFilter.screen(it) }
@@ -286,6 +297,7 @@ class DetailRepository @Inject constructor(
     /** Movies of a Jellyfin collection in release order (design: "chronological"). */
     suspend fun collectionItems(id: UUID): List<MediaItem> = withContext(Dispatchers.IO) {
         val session = requireSession()
+        session.silo?.let { return@withContext SiloBrowse.collectionItems(it, id, ageFilter) } // Nixie (TV 1.1, A)
         val mapper = MediaMapper(session.api)
         // Nixie (TV 1.0.2, Silo): every member, page by page (NixieAllPages)
         NixieAllPages.read { start, limit ->
@@ -304,6 +316,7 @@ class DetailRepository @Inject constructor(
 
     suspend fun person(id: UUID): PersonDetails = withContext(Dispatchers.IO) {
         val session = requireSession()
+        session.silo?.let { return@withContext SiloDetails.person(it, id, ageFilter::screen) } // Nixie (TV 1.1, C)
         val mapper = MediaMapper(session.api)
         val dto = session.api.libraryApi.getItem(itemId = id, userId = session.userId).content
         // Nixie (TV 1.0.2, Silo): every credit, page by page (NixieAllPages)
@@ -353,6 +366,7 @@ class DetailRepository @Inject constructor(
     suspend fun findPerson(tmdbId: Int, name: String): UUID? = withContext(Dispatchers.IO) {
         if (name.isBlank()) return@withContext null
         val session = requireSession()
+        session.silo?.let { return@withContext SiloDetails.findPerson(it, tmdbId, name) } // Nixie (TV 1.1, C)
         val people = session.api.personApi.getPersons(
             searchTerm = name,
             userId = session.userId,
@@ -364,6 +378,14 @@ class DetailRepository @Inject constructor(
     }
 
     suspend fun setPlayed(id: UUID, played: Boolean) {
+        // Nixie (TV 1.1, B): Silo's own API; a collection's titles one by one; the lists hear of it either way
+        requireSession().silo?.let { silo ->
+            try {
+                return SiloHome.setPlayed(silo, id, played) { collectionItems(id) }
+            } finally {
+                _playedChanged.tryEmit(id)
+            }
+        }
         val api = requireSession().api.userDataApi
         withContext(Dispatchers.IO) {
             if (played) api.markPlayedItem(itemId = id) else api.markUnplayedItem(itemId = id)
@@ -372,6 +394,10 @@ class DetailRepository @Inject constructor(
     }
 
     suspend fun setFavorite(id: UUID, favorite: Boolean) {
+        // Nixie (TV 1.1, B): Silo's own API
+        requireSession().silo?.let { silo ->
+            return SiloHome.setFavorite(silo, id, favorite).also { _favoriteChanged.tryEmit(id) }
+        }
         val api = requireSession().api.userDataApi
         withContext(Dispatchers.IO) {
             if (favorite) api.markFavoriteItem(itemId = id) else api.unmarkFavoriteItem(itemId = id)

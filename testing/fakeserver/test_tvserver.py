@@ -569,6 +569,233 @@ class SiloProfileTests(unittest.TestCase):
         self.assertEqual((429, "900"), (status, headers["Retry-After"]))
 
 
+class SiloNativeProfileTests(unittest.TestCase):
+    """Nixie for TV 1.1 (S0): --profile silo-native, the pinned desktop fake's own Silo-native profile (desktop/silonative*.py,
+    Silo's whole native API) under the TV's layer, and its zero-Jellyfin counter. Silo's own address is the listener reached with
+    Host: localhost; every request here still goes to 127.0.0.1. The account's password is read from credentials.json, never
+    printed."""
+
+    def server(self, **silo):
+        s = ProfileServer("silo-native", silo=silo)
+        self.addCleanup(s.close)
+        return s
+
+    @staticmethod
+    def native(s, path, method="GET", body=None, token=None, headers=None):
+        """(status, headers, parsed body: JSON, or the text of any other answer) from Silo's own address: 127.0.0.1 with
+        Host: localhost:<port>."""
+        h = {"Host": "localhost:%d" % s.srv.port}
+        if token:
+            h["Authorization"] = "Bearer " + token
+        h.update(headers or {})
+        req = urllib.request.Request(s.srv.url + path, method=method, headers=h,
+                                     data=None if body is None else json.dumps(body).encode())
+        if body is not None:
+            req.add_header("Content-Type", "application/json")
+        try:
+            r = urllib.request.urlopen(req, timeout=10)
+        except urllib.error.HTTPError as e:
+            r = e
+        with r:
+            data = r.read()
+            kind = r.headers.get("Content-Type") or ""
+            return r.status, r.headers, (json.loads(data) if data and "json" in kind else data.decode("utf-8", "replace"))
+
+    def login(self, s):
+        status, _, pair = self.native(s, "/api/v2/auth/login", "POST",
+                                      {"username": CREDS["username"], "password": CREDS["password"]})
+        self.assertEqual(200, status)
+        return pair
+
+    @staticmethod
+    def problem(body):
+        """An RFC 9457 answer's code: the last segment of its type."""
+        return str((body or {}).get("type", "")).rsplit("/", 1)[-1]
+
+    def test_system_info_sign_in_refresh_and_profiles(self):
+        s = self.server()
+        status, headers, info = self.native(s, "/api/v2/system/info")
+        self.assertEqual(200, status)
+        self.assertEqual(2, info["api_major"])
+        self.assertTrue(info["contract_digest"])
+        pair = self.login(s)
+        self.assertTrue(pair["access_token"] and pair["refresh_token"])
+        self.assertGreater(pair["expires_in"], 0)
+        self.assertEqual(CREDS["username"], pair["user"]["username"])
+        status, _, body = self.native(s, "/api/v2/auth/login", "POST", {"username": CREDS["username"], "password": "wrong"})
+        self.assertEqual((401, "invalid_token"), (status, self.problem(body)))
+        # the refresh token rotates: a new pair, and the one used is refused from then on
+        status, _, fresh = self.native(s, "/api/v2/auth/refresh", "POST", {"refresh_token": pair["refresh_token"]})
+        self.assertEqual(200, status)
+        self.assertNotEqual(pair["refresh_token"], fresh["refresh_token"])
+        self.assertNotEqual(pair["access_token"], fresh["access_token"])
+        status, _, body = self.native(s, "/api/v2/auth/refresh", "POST", {"refresh_token": pair["refresh_token"]})
+        self.assertEqual((401, "session_expired"), (status, self.problem(body)))
+        self.assertEqual(200, self.native(s, "/api/v2/auth/refresh", "POST", {"refresh_token": fresh["refresh_token"]})[0])
+        # the fake does not end the earlier access token on a refresh: it lives until its own expiry
+        self.assertEqual(200, self.native(s, "/api/v2/profiles", token=pair["access_token"])[0])
+        status, _, profiles = self.native(s, "/api/v2/profiles", token=fresh["access_token"])
+        self.assertEqual(200, status)
+        self.assertEqual([("prof-main", "Main", True, False)],
+                         [(p["id"], p["name"], p["is_primary"], p["has_pin"]) for p in profiles["items"]])
+        status, _, body = self.native(s, "/api/v2/profiles")
+        self.assertEqual((401, "authentication_required"), (status, self.problem(body)))
+        status, _, body = self.native(s, "/api/v2/profiles", token="not-a-token")
+        self.assertEqual((401, "invalid_token"), (status, self.problem(body)))
+
+    def test_the_zero_jellyfin_counter_counts_only_jellyfin_layer_requests(self):
+        s = self.server()
+        token = self.login(s)["access_token"]
+        self.assertEqual(200, self.native(s, "/api/v2/system/info")[0])
+        self.assertEqual(200, self.native(s, "/api/v2/profiles", token=token)[0])
+        status, _, catalog = self.native(s, "/api/v2/catalog?limit=3", token=token, headers={"X-Profile-Id": "prof-main"})
+        self.assertEqual(200, status)
+        self.assertTrue(catalog["items"])
+        compat = s.call("/__harness/silo-compat")[1]
+        self.assertEqual((0, 0, 0), (compat["layer"], compat["probe"], compat["handoff"]), compat)
+        # one request to the Jellyfin layer (the listener reached as 127.0.0.1)
+        self.assertEqual("12.1.0", s.call("/System/Info/Public")[1]["Version"])
+        compat = s.call("/__harness/silo-compat")[1]
+        self.assertEqual((1, 0, 0), (compat["layer"], compat["probe"], compat["handoff"]), compat)
+        self.assertEqual({"GET /System/Info/Public": 1}, compat["by_path"])
+        self.assertEqual(1, s.call("/__harness/summary")[1]["silo_compat"]["layer"])
+        # a Jellyfin path asked of Silo's own address is a probe; connect-info a handoff; POST {"reset": true} clears them
+        self.assertEqual(200, self.native(s, "/System/Info/Public")[0])
+        self.assertEqual(200, self.native(s, "/api/v2/compat/connect-info", token=token)[0])
+        compat = s.call("/__harness/silo-compat")[1]
+        self.assertEqual((1, 1, 1), (compat["layer"], compat["probe"], compat["handoff"]), compat)
+        compat = s.call("/__harness/silo-compat", "POST", {"reset": True})[1]
+        self.assertEqual((0, 0, 0), (compat["layer"], compat["probe"], compat["handoff"]))
+        s.srv.write_summary()
+        with open(os.path.join(s.srv.out, "summary.json"), encoding="utf-8") as f:
+            self.assertIn("silo_compat", json.load(f))
+
+    def test_the_desktop_options_pass_through(self):
+        s = self.server(native_profiles="pin", native_token_ttl=60)
+        pair = self.login(s)
+        self.assertEqual(60, pair["expires_in"])
+        names = [p["name"] for p in self.native(s, "/api/v2/profiles", token=pair["access_token"])[2]["items"]]
+        self.assertEqual(["Main", "locked"], names)
+        self.assertEqual("pin", s.call("/__harness/silo")[1]["native_profiles"])
+        s.call("/__harness/silo", "POST", {"native_profiles": "one"})
+        names = [p["name"] for p in self.native(s, "/api/v2/profiles", token=pair["access_token"])[2]["items"]]
+        self.assertEqual(["Main"], names)
+        tmp = tempfile.mkdtemp(prefix="nixie-tvserver-")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        cls = tvserver.tv_server_class(desktop, PROFILES["silo-native"], silo={"no_such_setting": 1})
+        with self.assertRaises(ValueError):
+            cls(os.path.join(tmp, "out"), make_media(os.path.join(tmp, "media")), CREDS)
+
+    def test_the_device_id_header_and_the_profile_header(self):
+        s = self.server()
+        token = self.login(s)["access_token"]
+        good = {"X-Silo-Device-Id": "nixie-tv.emulator:01_A"}
+        self.assertEqual(200, self.native(s, "/api/v2/profiles", token=token, headers=good)[0])
+        for bad in ("has space", "x" * 129, "slash/no"):
+            status, _, body = self.native(s, "/api/v2/profiles", token=token, headers={"X-Silo-Device-Id": bad})
+            self.assertEqual((422, "validation_failed"), (status, self.problem(body)), bad)
+            self.assertEqual("header.x-silo-device-id", body["errors"][0]["location"])
+        status, _, body = self.native(s, "/api/v2/catalog", token=token)
+        self.assertEqual((422, "header.x-profile-id"), (status, body["errors"][0]["location"]))
+
+    def test_the_tv_silo_profiles_keep_their_own_state(self):
+        # TV 1.1 (S0): the TV's silo profiles (silofake.py, tv_silonative.py) never turn on the desktop's own Silo behaviour,
+        # and the two native modules are two modules (both were "silonative" on sys.path).
+        import silofake
+        self.assertIsNot(silofake.tv_silonative, desktop.silonative)
+        self.assertEqual(os.path.normcase(os.path.join(HERE, "desktop", "silonative.py")),
+                         os.path.normcase(os.path.abspath(desktop.silonative.__file__)))
+        for name in ("jellyfin-12", "silo", "silo-10.12"):
+            with self.subTest(name):
+                s = ProfileServer(name)
+                try:
+                    self.assertIsNone(s.srv.silo)
+                    self.assertFalse(s.srv.silo_native)
+                    self.assertEqual(404, s.call("/__harness/silo-compat")[0])
+                finally:
+                    s.close()
+        s = self.server()
+        self.assertTrue(s.srv.silo_native)
+        self.assertEqual(desktop.PROFILE_SILO_NATIVE, s.srv.profile)
+
+
+    # ---- TV 1.1 (F): the TV's own overrides of the native routes the desktop fake lacks (tv_native_more.py)
+
+    def profile_call(self, s, token, path, method="GET", body=None):
+        return self.native(s, path, method, body, token=token, headers={"X-Profile-Id": "prof-main"})
+
+    def test_letters_agree_with_the_catalog_rules_included(self):
+        s = self.server()
+        token = self.login(s)["access_token"]
+        status, _, libraries = self.profile_call(s, token, "/api/v2/user/libraries")
+        movies = next(lib["id"] for lib in libraries["items"] if lib["type"] == "movies")
+        status, _, letters = self.profile_call(s, token, "/api/v2/catalog/letters", "POST",
+                                               {"type": "movie", "library_id": movies, "order": "asc"})
+        self.assertEqual(200, status)
+        status, _, page = self.profile_call(s, token, "/api/v2/catalog?type=movie&library_id=%s&sort=title&limit=200" % movies)
+        self.assertEqual(letters["total"], page["total"])
+        self.assertEqual(sum(x["count"] for x in letters["letters"]), letters["total"])
+        for x in letters["letters"]:
+            title = page["items"][x["position"]]["title"] if x["position"] < len(page["items"]) else None
+            if title and x["letter"] != "#":
+                self.assertTrue(title.lstrip("The ").upper().startswith(x["letter"]) or title.upper().startswith(x["letter"]), (x, title))
+        # a rule leaves the same titles out of both
+        ratings = self.profile_call(s, token, "/api/v2/catalog/filters?type=movie&library_id=%s" % movies)[2]["content_ratings"]
+        self.assertTrue(ratings)
+        groups = [{"match": "all", "rules": [{"field": "content_rating", "op": "is_not", "value": ratings[0]}]}]
+        status, _, ruled = self.profile_call(s, token, "/api/v2/catalog?type=movie&library_id=%s&sort=title&limit=200&groups=%s"
+                                             % (movies, urllib.request.quote(json.dumps(groups))))
+        self.assertEqual(200, status)
+        self.assertTrue(all(c["content_rating"] != ratings[0] for c in ruled["items"]))
+        self.assertLess(ruled["total"], page["total"])
+        status, _, ruled_letters = self.profile_call(s, token, "/api/v2/catalog/letters", "POST",
+                                                     {"type": "movie", "library_id": movies, "groups": groups})
+        self.assertEqual(ruled["total"], ruled_letters["total"])
+        # Silo's own refusals: an unknown rule, an unknown body key
+        bad = [{"match": "all", "rules": [{"field": "watched", "op": "eq", "value": False}]}]
+        status, _, body = self.profile_call(s, token, "/api/v2/catalog?groups=%s" % urllib.request.quote(json.dumps(bad)))
+        self.assertEqual((422, "query.groups"), (status, body["errors"][0]["location"]))
+        status, _, body = self.profile_call(s, token, "/api/v2/catalog/letters", "POST", {"sort": "title"})
+        self.assertEqual((422, "body.sort"), (status, body["errors"][0]["location"]))
+        self.assertEqual(200, self.profile_call(s, token, "/api/v2/catalog?type=movie&sort=-rating_tmdb&limit=5")[0])
+
+    def test_collections_box_sets_and_facet_search(self):
+        s = self.server()
+        token = self.login(s)["access_token"]
+        status, _, server = self.profile_call(s, token, "/api/v2/collections/server")
+        self.assertEqual(200, status)
+        shelf = server["libraries"][0]
+        self.assertEqual(shelf["total_count"], len(shelf["collections"]))
+        curated = shelf["collections"][0]
+        status, _, tab = self.profile_call(s, token, "/api/v2/library/%s/collections" % shelf["library_id"])
+        self.assertEqual((200, [curated["id"]]), (status, [c["id"] for c in tab["collections"]]))
+        self.assertEqual(404, self.profile_call(s, token, "/api/v2/library/nope/collections")[0])
+        # a curated collection's titles list through the catalog; its id is no personal collection
+        status, _, members = self.profile_call(s, token, "/api/v2/catalog?source=library_collection&collection_id=%s" % curated["id"])
+        self.assertEqual((200, curated["item_count"]), (status, len(members["items"])))
+        self.assertEqual(404, self.profile_call(s, token, "/api/v2/collections/%s" % curated["id"])[0])
+        personal = self.profile_call(s, token, "/api/v2/collections")[2]["items"][0]
+        status, _, page = self.profile_call(s, token, "/api/v2/collections/%s" % personal["id"])
+        self.assertEqual((200, personal["name"]), (status, page["name"]))
+        # box sets: found by name, opened with their library; without it, 422
+        status, _, refused = self.profile_call(s, token, "/api/v2/catalog/box-sets")
+        self.assertEqual((422, "query.q"), (status, refused["errors"][0]["location"]))
+        sets = [b for word in ("box", "harbor", "the") for b in self.profile_call(s, token, "/api/v2/catalog/box-sets?q=%s&limit=20" % word)[2]["items"]]
+        self.assertTrue(sets, "the fake has box sets")
+        one = sets[0]
+        status, _, detail = self.profile_call(s, token, "/api/v2/catalog/box-sets/%s?library_id=%s&image_size=large" % (one["id"], one["library_id"]))
+        self.assertEqual((200, one["movie_count"]), (status, len(detail["items"])))
+        self.assertEqual(422, self.profile_call(s, token, "/api/v2/catalog/box-sets/%s" % one["id"])[0])
+        self.assertEqual(404, self.profile_call(s, token, "/api/v2/catalog/box-sets/0?library_id=%s" % one["library_id"])[0])
+        # a facet's values that contain q, with counts
+        status, _, found = self.profile_call(s, token, "/api/v2/catalog/filters/search?facet=genre&q=a&type=video")
+        self.assertEqual(200, status)
+        self.assertTrue(found["values"] and all("a" in v["value"].lower() and v["count"] > 0 for v in found["values"]))
+        self.assertEqual(422, self.profile_call(s, token, "/api/v2/catalog/filters/search?facet=colour")[0])
+        compat = s.call("/__harness/silo-compat")[1]
+        self.assertEqual((0, 0, 0), (compat["layer"], compat["probe"], compat["handoff"]), compat)
+
+
 class PinTests(unittest.TestCase):
     def test_the_desktop_server_is_the_pinned_copy(self):
         # Bug hunt M5: a change in the desktop repository's live checkout broke every sign-in.

@@ -87,6 +87,7 @@ import io.github.glacier_jellyfin.androidtv.ui.FactBadge
 import io.github.glacier_jellyfin.androidtv.ui.FactsRow
 import io.github.glacier_jellyfin.androidtv.ui.episodeText
 import io.github.glacier_jellyfin.androidtv.ui.runtimeText
+import io.github.mbustos27.nixie.tv.play.SiloPlayNotes
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import kotlin.math.roundToInt
@@ -988,7 +989,7 @@ internal fun reasonText(reason: String): String = when (reason) {
     "StreamCountExceedsLimit" -> R.string.reason_stream_count
     "VideoRotationNotSupported" -> R.string.reason_rotation
     else -> null
-}?.let { stringResource(it) } ?: reason
+}?.let { stringResource(it) } ?: SiloPlayNotes.reasonWords(reason) // Nixie (TV 1.1, D): Silo's reasons as words
 
 // Building blocks
 

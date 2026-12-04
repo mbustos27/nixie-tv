@@ -140,6 +140,9 @@ class StartViewModel @Inject constructor(
     nixieCheck: StartCheck,
     private val nixieStartLine: StartLine,
     private val nixieStart: StartFromSaved,
+    // Nixie (TV 1.1, E): TV 1.0.2's handoff servers move to Silo's own sign-in before anything opens.
+    private val nixieMoveOver: io.github.mbustos27.nixie.tv.silo.SiloMoveOver =
+        io.github.mbustos27.nixie.tv.silo.SiloMoveOver(accounts),
 ) : ViewModel() {
     /** Where "Fotos & Videos" was left, for the way back into it. */
     fun folderMemory(): FolderMemory = browseMemory.folders()
@@ -212,6 +215,7 @@ class StartViewModel @Inject constructor(
         viewModelScope.launch {
             val began = nixieStartLine.now() // Nixie (tv-home-start)
             offerCrashLog()
+            nixieMoveOver.run() // Nixie (TV 1.1, E): no request to Silo's Jellyfin layer from here on
             val server = accounts.current().startServerId()
             // Nixie (tv-home-start): the start profile opens from what is saved, and Home is the first screen.
             val saved = (launches.pending?.serverId ?: server)?.let { id ->
@@ -463,6 +467,8 @@ class MainActivity : ComponentActivity() {
                             NixieCrashLogQuestion(it, onAnswer = startViewModel::answerCrashLog)
                         }
                         CrashNotice(startViewModel.crashNotice, toaster)
+                        // Nixie (TV 1.1, E): "update Nixie" when Silo asks
+                        io.github.mbustos27.nixie.tv.silo.SiloUpgradeNotice(toaster)
                         ToastHost(toaster)
                         NowPlayingSaver(saverOn, nowPlaying, startViewModel.music.state, startViewModel.music.progress)
                     }

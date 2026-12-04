@@ -79,6 +79,7 @@ class StartFromSavedTest {
             mockk<ServerConnector>(relaxed = true),
             StartFromSaved(accounts, sessions, memory, mockk<SavedHome>(relaxed = true), check, StartLine()),
             memory,
+            mockk(relaxed = true), // TV 1.1 (E): Silo's "Who's watching" (no Silo server here)
         )
     }
 

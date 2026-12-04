@@ -421,6 +421,7 @@ fun RemoveProfileDialog(
     hasCopy: Boolean,
     onRemove: (RemoveProfile) -> Unit,
     onDismiss: () -> Unit,
+    nixieOnSilo: Boolean = false, // Nixie (TV 1.1, F): a Silo profile's sheet names Silo's account
 ) {
     ModalSheet(onDismiss = onDismiss, width = 720) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -432,7 +433,7 @@ fun RemoveProfileDialog(
             )
             Text(
                 stringResource(
-                    if (hasCopy) R.string.settings_remove_body_copy else R.string.settings_remove_body,
+                    io.github.mbustos27.nixie.tv.silo.SiloWords.removeBody(nixieOnSilo, hasCopy), // Nixie (TV 1.1, F)
                     userName,
                 ),
                 style = GlacierText.body(19).copy(lineHeight = 28.sp),

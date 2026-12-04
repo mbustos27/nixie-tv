@@ -27,6 +27,10 @@ import io.github.mbustos27.nixie.tv.data.play.SmallerStreamRefusals
 import io.github.mbustos27.nixie.tv.data.play.askServer
 import io.github.mbustos27.nixie.tv.data.play.pictureOnlyCopied
 import io.github.mbustos27.nixie.tv.data.watchnext.WatchNextProgress
+import io.github.mbustos27.nixie.tv.silo.SiloOpen
+import io.github.mbustos27.nixie.tv.silo.SiloPlayOffers
+import io.github.mbustos27.nixie.tv.silo.SiloPlayback
+import io.github.mbustos27.nixie.tv.silo.SiloSession
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
 import java.net.URI
@@ -276,6 +280,20 @@ class PlaybackRepository @Inject constructor(
     /** Nixie (tv-watchnext): videos only (music has no file, Live TV no resume point). */
     private fun nixieVideo(source: PlaybackSource) = !source.live && source.file != null
 
+    /** Nixie (TV 1.1, D): playback on Silo's own protocol (v3), for a Silo profile; the player's hooks reach it here. */
+    val nixieSilo = SiloPlayback(
+        reportScope,
+        onProgress = { _nixieProgress.tryEmit(it) },
+        onStopped = { _stopped.tryEmit(it) },
+    )
+
+    /** Nixie (TV 1.1, D): [source] is a Silo play's, or the profile is a Silo one: never Jellyfin's reports. */
+    private fun nixieSiloOwns(source: PlaybackSource) = nixieSilo.plays(source) || sessions.session.value?.silo != null
+
+    /** Nixie (TV 1.1, D): [silo] done for a Silo source (Unit), else null for Glacier's own report. */
+    private inline fun nixieSiloDoes(source: PlaybackSource, silo: () -> Unit): Unit? =
+        if (nixieSiloOwns(source)) silo() else null
+
     /** Nixie (tv-1.0.1): the profiles whose server refused a smaller stream; forgotten at sign-out. */
     internal val refusals = SmallerStreamRefusals(
         read = { settings.refusedSmaller() },
@@ -336,6 +354,8 @@ class PlaybackRepository @Inject constructor(
      */
     suspend fun directVersions(itemId: UUID): Set<String> = withContext(Dispatchers.IO) {
         val session = requireSession()
+        // Nixie (TV 1.1, D): judged on the TV from Silo's watch/{id} (Silo has no dry run)
+        session.silo?.let { return@withContext nixieSilo.directVersions(it, itemId, capabilities.capabilities) }
         val playback = settings.current().playback
         val device = capabilities.capabilities.forSettings(playback)
         val info = session.api.mediaInfoApi.getPostedPlaybackInfo(
@@ -412,6 +432,7 @@ class PlaybackRepository @Inject constructor(
             if (failure != null) return@invokeOnCompletion
             reportScope.launch {
                 val source = opening.await()
+                nixieSilo.giveBack(source) // Nixie (TV 1.1, D): kept for a retry of this open, else stopped
                 val id = source.liveStreamId ?: return@launch
                 Log.i(TAG, "Closing the live stream of ${source.itemId}, it was opened after the caller gave up")
                 closeLiveStreams(requireSession().api, setOf(id))
@@ -570,7 +591,10 @@ class PlaybackRepository @Inject constructor(
     fun budget(): Int? = currentBudget()
 
     /** A new measurement for a reduced stream that may go back to the file; null when it fails. */
-    suspend fun probeBudget(): Int? = withContext(Dispatchers.IO) { measureBudget(requireSession(), fresh = true) }
+    // Nixie (TV 1.1, D): not on Silo (its link test is the Jellyfin layer's; Silo's own bandwidth probe isn't used yet).
+    suspend fun probeBudget(): Int? = withContext(Dispatchers.IO) {
+        requireSession().takeIf { it.silo == null }?.let { measureBudget(it, fresh = true) }
+    }
 
     /**
      * A master playlist of the [resolutions] of a transcode, each asked from the server with [transcodingUrl] and joined.
@@ -692,6 +716,7 @@ class PlaybackRepository @Inject constructor(
      */
     suspend fun stopTierJob(playSessionId: String) = withContext(Dispatchers.IO) {
         val session = sessions.session.value ?: return@withContext
+        if (session.silo != null) return@withContext // Nixie (TV 1.1, D): Silo has no tier jobs
         runSuspendCatching {
             val base = checkNotNull(session.api.baseUrl).trimEnd('/')
             val deviceId = URLEncoder.encode(session.api.deviceInfo.id, "UTF-8")
@@ -755,6 +780,8 @@ class PlaybackRepository @Inject constructor(
         versionId: String?,
     ): PlaybackSource = withContext(Dispatchers.IO) {
         val session = requireSession()
+        // Nixie (TV 1.1, D): a Silo profile's stream is Silo's protocol v3 (a start, or the replan of a carried session)
+        session.silo?.let { return@withContext nixieOpen(it, itemId, startMs, audioIndex, subtitleIndex, versionId) }
         val api = session.api
         val playback = settings.current().playback
         val device = capabilities.capabilities.forSettings(playback)
@@ -1333,6 +1360,8 @@ class PlaybackRepository @Inject constructor(
      * for direct play, when the server does not say, or when this account may not see sessions.
      */
     suspend fun transcodeStatus(source: PlaybackSource): TranscodeStatus? = withContext(Dispatchers.IO) {
+        // Nixie (TV 1.1, D): Silo has no sessions read; its decision_reason and transformations are the file's reasons.
+        if (nixieSiloOwns(source)) return@withContext null
         val api = sessions.session.value?.api ?: return@withContext null
         val info = runSuspendCatching { api.sessionApi.getSessions(deviceId = api.deviceInfo.id).content }
             .onFailure { Log.w(TAG, "Loading the transcode status failed", it) }
@@ -1366,6 +1395,7 @@ class PlaybackRepository @Inject constructor(
      */
     fun audioSource(track: MusicTrack): PlaybackSource {
         val session = requireSession()
+        if (session.silo != null) throw PlaybackUnavailableException() // Nixie (TV 1.1, D): no music on Silo
         val api = session.api
         val direct = track.format?.codec?.lowercase()?.let { it in capabilities.capabilities.audioCodecs } == true
         val url = if (direct) {
@@ -1400,6 +1430,7 @@ class PlaybackRepository @Inject constructor(
 
     /** Intro, credits and the like; empty when the server has none or cannot tell (no segment provider). */
     suspend fun segments(itemId: UUID): List<MediaSegment> = withContext(Dispatchers.IO) {
+        requireSession().silo?.let { return@withContext nixieSilo.segments(it, itemId) } // Nixie (TV 1.1, D)
         val api = requireSession().api
         runSuspendCatching { api.mediaSegmentApi.getItemSegments(itemId).content.items }
             .onFailure { Log.w(TAG, "Loading media segments failed", it) }
@@ -1419,7 +1450,10 @@ class PlaybackRepository @Inject constructor(
             .let(::mergeOverlapping)
     }
 
-    fun reportStart(source: PlaybackSource, position: PlaybackPosition) = report("start") {
+    // Nixie (TV 1.1, D): on Silo, the player's first real position (no start call: the start was playback/start).
+    fun reportStart(source: PlaybackSource, position: PlaybackPosition) = nixieSiloDoes(source) {
+        nixieSilo.started(source, position)
+    } ?: report("start") {
         sendStart(source, position)
     }
 
@@ -1452,6 +1486,7 @@ class PlaybackRepository @Inject constructor(
         new: PlaybackSource,
         position: PlaybackPosition,
     ) {
+        if (nixieSiloOwns(old)) return nixieSilo.handOver(old, new, position) // Nixie (TV 1.1, D): none on Silo
         report("hand over") {
             sendStopped(old, position.positionMs, failed = false, watched = false)
             sendStart(new, position)
@@ -1464,13 +1499,17 @@ class PlaybackRepository @Inject constructor(
      * move the resume point of the title.
      */
     fun discard(source: PlaybackSource) {
+        if (nixieSiloOwns(source)) return nixieSilo.discard(source) // Nixie (TV 1.1, D)
         if (source.method == PlaybackMethod.DirectPlay) return
         (source.tierSessions.values + listOfNotNull(source.playSessionId))
             .toSet()
             .forEach { id -> reportScope.launch { stopTierJob(id) } }
     }
 
-    fun reportProgress(source: PlaybackSource, position: PlaybackPosition) = report(
+    // Nixie (TV 1.1, D): on Silo, a sequenced sample and the heartbeat's spot.
+    fun reportProgress(source: PlaybackSource, position: PlaybackPosition) = nixieSiloDoes(source) {
+        nixieSilo.progress(source, position)
+    } ?: report(
         "progress",
         // Nixie (tv-watchnext): each position the server took, for the playing title's home screen row.
         onDone = {
@@ -1507,7 +1546,9 @@ class PlaybackRepository @Inject constructor(
         positionMs: Long,
         failed: Boolean = false,
         watched: Boolean = false,
-    ) = report(
+    ) = nixieSiloDoes(source) {
+        nixieSilo.stopped(source, positionMs, watched) // Nixie (TV 1.1, D): the DELETE with its stop_id
+    } ?: report(
         "stopped",
         onDone = {
             if (!source.live) _stopped.tryEmit(source.itemId)
@@ -1585,6 +1626,32 @@ class PlaybackRepository @Inject constructor(
         PlaybackMethod.DirectPlay -> PlayMethod.DIRECT_PLAY
         PlaybackMethod.DirectStream -> PlayMethod.DIRECT_STREAM
         PlaybackMethod.Transcode -> PlayMethod.TRANSCODE
+    }
+
+    /**
+     * Nixie (TV 1.1, D): a Silo profile's stream, from Silo's own protocol (SiloPlayback): the device's capabilities after
+     * the playback settings ([forSettings]) in v3's terms, the bitrate setting as the cap, a stall's budget beside it.
+     */
+    private suspend fun nixieOpen(
+        silo: SiloSession,
+        itemId: UUID,
+        startMs: Long,
+        audioIndex: Int?,
+        subtitleIndex: Int?,
+        versionId: String?,
+    ): PlaybackSource {
+        val playback = settings.current().playback
+        val offer = SiloPlayOffers.of(
+            capabilities.capabilities.forSettings(playback),
+            playback.subtitleBurnIn,
+            playback.maxBitrate.bitsPerSecond,
+            requireSession().api.clientInfo.version,
+            runCatching { android.os.Build.VERSION.RELEASE }.getOrNull(),
+        )
+        return nixieSilo.open(
+            silo,
+            SiloOpen(itemId, startMs, audioIndex, subtitleIndex, versionId, offer, currentBudget()),
+        )
     }
 
     private fun requireSession(): Session = checkNotNull(sessions.session.value) { "No profile is signed in" }

@@ -13,6 +13,8 @@ import threading
 import uuid
 
 import search as search_mod   # 1.5 search
+import showcase as showcase_mod   # repo polish: the screenshots' curated library (FAKESERVER_SHOWCASE)
+import smartdata   # 1.6 collections
 
 TICKS = 10_000_000
 
@@ -35,6 +37,24 @@ DOC_GENRES = ["Documentary", "History", "Nature", "Science", "Music", "Sport"]
 TAGS = ["based on novel", "time travel", "heist", "coming of age", "road trip", "found family", "space",
         "small town", "revenge", "dystopia", "friendship", "survival"]
 MOVIE_RATINGS = ["G", "PG", "PG-13", "R", "NR"]
+# Nixie 1.9 (stream text): the first sentence of a show's summary, so the categories' summary word lists (micro-genres.json's
+# textAny: "office", "best friends", "hospital"...) have something to match; a show's own by a hash of its id (no draw of the
+# fixture's random source, so every other value stays as it was), about a third with none of them
+SHOW_THEMES = [
+    "An office manager and his co-workers try to keep a struggling paper company afloat.",
+    "Four best friends share an apartment, a coffee shop and too much of each other's lives.",
+    "Two parents and their three kids outgrow a tiny house, and each other.",
+    "A first-year teacher takes on the toughest class at a high school.",
+    "Surgeons and nurses at a city hospital face long nights and harder choices.",
+    "Detectives in a big-city precinct chase a killer through the homicide files.",
+    "The crew of a starship explores the far reaches of space.",
+    "Lawyers at a downtown law firm take a case that could ruin them.",
+    "In a small town, the sheriff learns that everyone has a secret.",
+    "After the outbreak, a band of survivors holds off the zombies.",
+    "A time machine sends a teenager back in time to save her family.",
+    "Aliens land outside a farming village, and nobody believes the one who saw them.",
+    "A mafia family runs its empire from the back of a quiet restaurant.",
+]
 TV_RATINGS = ["TV-Y7", "TV-PG", "TV-14", "TV-MA"]
 STUDIOS = ["Northlight Pictures", "Blue Kite Films", "Harborview Studios", "Paper Moon", "Ironwood Media",
            "Studio Kestrel", "Lantern House", "Seventh Wave"]
@@ -55,6 +75,17 @@ SHOWCASE = {"movie": "A Quiet Harbor", "series": "A Signal in Winter", "anime": 
 
 def _id(*parts):
     return hashlib.md5(("ffh:" + ":".join(str(p) for p in parts)).encode("utf-8")).hexdigest()
+
+
+def _critic(item_id, drawn):
+    """1.7.3 fix round (BH-173-m3): the critics' rating a film keeps. The servers Nixie meets keep few or none (the one the
+    owner uses, the QA throwaway), and every film having one hid Acclaimed's backing check from every harness run: two films
+    in five have none (by their id, so the seed's draws, and every other name and number, stay as they were), and with
+    FAKESERVER_PLAIN=1 none has one (the throwaway's shape: Acclaimed by the rating alone). Tags are 0 to 3 a title already."""
+    import os
+    if os.environ.get("FAKESERVER_PLAIN") or int(hashlib.sha1(item_id.encode()).hexdigest(), 16) % 5 < 2:
+        return None
+    return drawn
 
 
 def _tag(item_id, kind):
@@ -84,6 +115,9 @@ class Library:
         self.outro_seconds = 40
         #: Nixie 1.4.0: the showcase movie's trailer link instead of the harness's YouTube id (POST /__harness/trailer {"url"})
         self.trailer_url = None
+        #: Nixie 1.10 (B11): the showcase movie lists no trailer either (POST /__harness/trailer {"none": true}): the app's
+        #: Trailer button then asks TMDb (the outside fake) by the movie's Tmdb id
+        self.trailer_none = False
         self.now = now or datetime.datetime(2026, 11, 14, 20, 0, 0)
         self.lock = threading.RLock()
         self.items = {}          # id -> item dict
@@ -148,7 +182,7 @@ class Library:
         return {"Id": item_id, "kind": kind, "Name": name, "parent": parent, "view": view, "created": created,
                 "year": year, "premiere": datetime.datetime(year, rng.randint(1, 12), rng.randint(1, 28)),
                 "genres": genres, "tags": rng.sample(TAGS, rng.randint(0, 3)), "rating": rating,
-                "community": round(rng.uniform(4.8, 9.1), 1), "critic": rng.randint(28, 99),
+                "community": round(rng.uniform(4.8, 9.1), 1), "critic": _critic(item_id, rng.randint(28, 99)),
                 "people": cast, "studios": rng.sample(STUDIOS, rng.randint(1, 2)),
                 "overview": self._overview(name, kind), "tagline": rng.choice(
                     ["Some doors stay open.", "Nothing stays buried.", "Every road ends somewhere.",
@@ -178,7 +212,81 @@ class Library:
             added.append(vid)
         return added
 
+    # Nixie 1.8.1 (BH-175-q4) -----------------------------------------------------------------------------------------------
+    @staticmethod
+    def saved_at(item):
+        """When the server last saved an item (Jellyfin's DateLastSaved): a harness change's time ("saved"), else when it was
+        added ("created")."""
+        return item.get("saved") or item["created"]
+
+    @staticmethod
+    def parse_date(value):
+        """An ISO 8601 time as the SDK sends it ("2026-11-24T08:00:00.0000000+00:00", "...Z"; a "+" read as a space by the
+        query's decoding), as a naive UTC datetime (the fixture's own); None when there is none or it can't be read."""
+        text = (value or "").strip()
+        if not text:
+            return None
+        if len(text) > 6 and text[-6] == " " and text[-3] == ":":
+            text = text[:-6] + "+" + text[-5:]
+        try:
+            dt = datetime.datetime.fromisoformat(text.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+        return dt.astimezone(datetime.timezone.utc).replace(tzinfo=None) if dt.tzinfo is not None else dt
+
+    def add_titles(self, titles):
+        """The harness adds films (POST /__harness/titles {"add": [{"name", "library"}]}), saved now, as a scan would; a
+        library not there is made, a mixed one (no CollectionType: the index skips it) with "collection": null. Their ids."""
+        added = []
+        now = _utcnow()
+        for t in titles:
+            name, view_name = str(t.get("name") or ""), str(t.get("library") or "Movies")
+            if not name:
+                continue
+            vid = _id("view", view_name)
+            if vid not in self.items:
+                self.items[vid] = {"Id": vid, "kind": "view", "Name": view_name, "collection": t.get("collection", "movies"),
+                                   "parent": None, "view": vid, "created": now}
+                self.views.append(vid)
+                self.children[vid] = []
+            mid = _id("movie", view_name, name)
+            if mid in self.items:
+                continue
+            saved, self.rng = self.rng, random.Random(sum(map(ord, name)))
+            try:
+                item = self._common(mid, "movie", name, vid, vid, now, 2026, ["Drama"], "PG-13")
+            finally:
+                self.rng = saved
+            item.update(showcase=None, saved=now)
+            self.items[mid] = item
+            self.children[vid].append(mid)
+            self.children[vid].sort(key=lambda i: self.sort_name(self.items[i]))
+            added.append(mid)
+        return added
+
+    def remove_titles(self, names):
+        """The harness removes films and shows by name (POST /__harness/titles {"remove": ["name"]}): their ids."""
+        wanted = {str(n) for n in names}
+        gone = [i for i, item in self.items.items() if item["kind"] in ("movie", "series") and item["Name"] in wanted]
+        for iid in gone:
+            under = [d["Id"] for d in self.descendants(iid)]
+            for kids in self.children.values():
+                if iid in kids:
+                    kids.remove(iid)
+            for did in under + [iid]:
+                self.items.pop(did, None)
+                self.children.pop(did, None)
+        return gone
+    # end 1.8.1
+
     def _build(self):
+        # repo polish: FAKESERVER_SHOWCASE=<manifest> builds the curated screenshot library (showcase.py) instead of the
+        # generated one; off by default, so every other run's fixture is unchanged
+        import os
+        manifest = showcase_mod.path_from(os.environ.get("FAKESERVER_SHOWCASE"))
+        if manifest:
+            showcase_mod.build(self, showcase_mod.load(manifest), _id, _tag)
+            return
         rng = self.rng
         start = self.now - datetime.timedelta(days=3 * 365)
         span = (self.now - start).total_seconds()
@@ -215,6 +323,15 @@ class Library:
         # UXCAP (the library and collections review's captures): env switches for the library/collections UX capture; off by default, and generated
         # after everything else with their own random sources, so the default fixture is unchanged
         import os
+        # 1.6 topbar: FAKESERVER_VIEWS=<n> lists only the first n of the four default libraries (1 to 4; their items stay, so
+        # the showcase fixture holds), and FAKESERVER_HUB_VIEWS=1 puts three "[HUB] …" hub libraries first in the server's
+        # order, as the owner's server does (the top bar's default favourites must not be them)
+        shown = self.int_of(os.environ.get("FAKESERVER_VIEWS"), 0)
+        if 0 < shown < len(self.views):
+            del self.views[shown:]
+        if os.environ.get("FAKESERVER_HUB_VIEWS"):
+            self._hub_views()
+        # end 1.6 topbar
         if os.environ.get("FAKESERVER_COLLECTIONS"):
             self._collections()
         big = self.int_of(os.environ.get("FAKESERVER_BIG_LIBRARY"), 0)
@@ -233,6 +350,59 @@ class Library:
         # 1.5 search: FAKESERVER_SEARCH=sunny adds the search titles (a show and its near-misses, a person)
         if os.environ.get("FAKESERVER_SEARCH") == "sunny":
             self._search_fixture()
+        # 1.6 collections: TmdbCollection ids, countries, recurring directors, a show left a while ago, and (with
+        # FAKESERVER_COLLECTIONS) the admin's box set with its franchise's Tmdb id (smartdata.py)
+        smartdata.apply(self, _id("view", "Movies"))
+        # Nixie 1.9 (stream text): FAKESERVER_BIG_SHOWS=<n> adds a big shows library after smartdata's picks ("Shows Archive"), summaries and all (the rest as it was)
+        big_shows = self.int_of(os.environ.get("FAKESERVER_BIG_SHOWS"), 0)
+        if big_shows > 0:
+            self._big_shows(big_shows)
+        # Nixie 1.7.5 (the basics gate, g3): FAKESERVER_REAL_SHAPE=1 adds the real-shaped titles (seasons of 13 and 24
+        # episodes, long titles and names, a cast of 48, a person in 40 films, a box set of 40); after everything else,
+        # with random sources of its own, so the rest of the fixture is unchanged
+        if os.environ.get("FAKESERVER_REAL_SHAPE"):
+            self._real_shape()
+
+    # 1.6 collections: smartdata's helpers
+    def _person_named(self, name):
+        pid = _id("person", name)
+        if pid not in self.people:
+            self.people[pid] = {"Id": pid, "Name": name, "Type": "Person", "kind": "person", "created": self.now,
+                                "parent": None, "view": None}
+            self.items[pid] = self.people[pid]
+        return dict(self.people[pid], PrimaryImageTag=_tag(pid, "Primary"))
+
+    @staticmethod
+    def studio_id(name):
+        return _id("studio", name)
+
+    def create_playlist(self, name, ids, public=True):
+        """POST /Playlists: a playlist of these items (the ones that exist), in the Playlists view when there is one; public
+        unless asked otherwise, as Jellyfin makes one whose IsPublic is left out."""
+        with self.lock:
+            pvid = _id("view", "Playlists")
+            view = pvid if pvid in self.items else None
+            plid = new_guid()
+            # as Jellyfin: a show sent to a playlist is every one of its episodes, in order
+            members = []
+            for i in ids:
+                item = self.items.get(i)
+                if not item:
+                    continue
+                if item["kind"] == "series":
+                    members.extend(e["Id"] for e in self.episodes_of(i))
+                elif item["kind"] in ("movie", "episode"):
+                    members.append(i)
+            years = [self.items[m]["year"] for m in members if self.items[m].get("year")] or [self.now.year]
+            self.items[plid] = {"Id": plid, "kind": "boxset", "playlist": True, "Name": name, "parent": view, "view": view,
+                                "created": _utcnow(), "year": min(years), "premiere": self.now, "genres": [], "tags": [],
+                                "rating": None, "people": [], "studios": [], "overview": "", "tagline": "",
+                                "community": None, "critic": None, "public": bool(public)}
+            self.children[plid] = members
+            if view:
+                self.children[view].append(plid)
+            return plid
+    # end 1.6 collections
 
     # 1.5 search: "it's always sunny" as the owner typed it, among films that share its words
     SEARCH_FILMS = ["It's Always Fair Weather", "Always", "Sunny", "It", "It's a Wonderful Life", "Little Miss Sunshine",
@@ -271,6 +441,12 @@ class Library:
                      None, seasons=2, episodes=6, episode_name=lambda e: gang[(e - 1) % len(gang)])
         self._series(shows, "Shows", "Sunny Days", self.now - datetime.timedelta(days=60), 2017, None, seasons=1,
                      episodes=3, episode_name=lambda e: ["Always Sunny", "It's a Sunny Day", "Rain"][e - 1])
+        # 1.6.1 (BH-150-m3): the person is a guest star in two episodes of It's Always Sunny (credited on them only, as
+        # Jellyfin credits a guest): "With Sunny Holm" shows the show once, "in 2 episodes"
+        sunny = _id("series", "Shows", "It's Always Sunny in Philadelphia")
+        for eid in self.children[self.children[sunny][0]][:2]:
+            self.items[eid]["people"].insert(0, {"Name": person["Name"], "Id": person["Id"], "Role": "Guest", "Type": "GuestStar",
+                                                 "PrimaryImageTag": _tag(person["Id"], "Primary")})
         for vid in (movies, shows):
             self.children[vid].sort(key=lambda i: self.sort_name(self.items[i]))
         # 1.5.1 fixes (BH-150-m7): a home video, a music video, an album and its song, which search found none of; in no
@@ -321,6 +497,48 @@ class Library:
                                "tagline": "", "community": None, "critic": None}
             self.children[vid].append(bid)
             self.children[bid] = members
+        # 1.6.1 (bug hunt BH-160-M2): FAKESERVER_COLLIDE=1 adds "Winter Films (4K)" beside "Winter Films": two names that
+        # would read the same tidied ("(4K)" is an end tag), each kept as the server has it; off by default
+        import os
+        if os.environ.get("FAKESERVER_COLLIDE"):
+            name = "Winter Films (4K)"
+            bid = _id("boxset", name)
+            members = sorted(rng.sample(pool, 3), key=lambda i: (self.items[i]["premiere"], self.sort_name(self.items[i])))
+            years = [self.items[m]["year"] for m in members]
+            self.items[bid] = {"Id": bid, "kind": "boxset", "Name": name, "parent": vid, "view": vid, "created": self.now,
+                               "year": min(years), "premiere": min(self.items[m]["premiere"] for m in members),
+                               "genres": [], "tags": [], "rating": self.items[members[0]]["rating"], "people": [],
+                               "studios": [], "overview": "Three films, in 4K.", "tagline": "",
+                               "community": None, "critic": None}
+            self.children[vid].append(bid)
+            self.children[bid] = members
+        # 1.6 colpage: FAKESERVER_LONG_TITLE=1 adds a box set whose name runs two lines (the Collection page's header: the
+        # title's wrap, the marquee board, the stage beside it); off by default, so the default fixture is unchanged
+        import os
+        if os.environ.get("FAKESERVER_LONG_TITLE"):
+            name = "The Extraordinarily Long Franchise of Copper, Glass and Every Sequel After"
+            bid = _id("boxset", name)
+            members = sorted(rng.sample(pool, 4), key=lambda i: (self.items[i]["premiere"], self.sort_name(self.items[i])))
+            years = [self.items[m]["year"] for m in members]
+            self.items[bid] = {"Id": bid, "kind": "boxset", "Name": name, "parent": vid, "view": vid, "created": self.now,
+                               "year": min(years), "premiere": min(self.items[m]["premiere"] for m in members),
+                               "genres": [], "tags": [], "rating": self.items[members[0]]["rating"], "people": [],
+                               "studios": [], "overview": "Four films and a title too long for one line.", "tagline": "",
+                               "community": None, "critic": None}
+            self.children[vid].append(bid)
+            self.children[bid] = members
+            # and a long set (24 films): Back to a deep card, Up through the grid (the review's focus under Cinematic's bar)
+            name = "Anthology of Twenty-Four"
+            bid = _id("boxset", name)
+            members = sorted(rng.sample(pool, min(24, len(pool))), key=lambda i: (self.items[i]["premiere"], self.sort_name(self.items[i])))
+            years = [self.items[m]["year"] for m in members]
+            self.items[bid] = {"Id": bid, "kind": "boxset", "Name": name, "parent": vid, "view": vid, "created": self.now,
+                               "year": min(years), "premiere": min(self.items[m]["premiere"] for m in members),
+                               "genres": [], "tags": [], "rating": self.items[members[0]]["rating"], "people": [],
+                               "studios": [], "overview": "Twenty-four films.", "tagline": "", "community": None, "critic": None}
+            self.children[vid].append(bid)
+            self.children[bid] = members
+        # end 1.6 colpage
         self.children[vid].sort(key=lambda i: self.sort_name(self.items[i]))
         # Nixie 1.4.0 (shared stream): a "Playlists" view with one playlist, its items in the user's own order (neither by name
         # nor by date: the page must keep it); a boxset-like item whose Type is Playlist
@@ -369,6 +587,18 @@ class Library:
     # 1.4.0 topbar: the extra views' names (FAKESERVER_EXTRA_VIEWS), long and short, as real servers name them
     EXTRA_VIEW_NAMES = ["Concerts", "Kids and Family", "Stand-up Specials", "Classics", "Home Videos", "4K Remasters"]
 
+    # 1.6 topbar: the hubs (FAKESERVER_HUB_VIEWS), first in the server's order: two of movies and one of shows
+    HUB_VIEWS = [("[HUB] Trending Movies", "movies"), ("[HUB] Kids Movies", "movies"), ("[HUB] Trending Shows", "tvshows")]
+
+    def _hub_views(self):
+        before = list(self.views)
+        for name, ctype in self.HUB_VIEWS:
+            self._small_library(name, 6)
+            self.items[_id("view", name)]["collection"] = ctype
+        hubs = [v for v in self.views if v not in before]
+        self.views[:] = hubs + before
+    # end 1.6 topbar
+
     def _small_library(self, view_name, n):
         saved = self.rng
         self.rng = random.Random(sum(map(ord, view_name)))
@@ -392,6 +622,41 @@ class Library:
         finally:
             self.rng = saved
 
+    # Nixie 1.9 (stream text)
+    @staticmethod
+    def show_theme(item_id):
+        """A show's theme sentence (SHOW_THEMES) by a hash of its id, or None (about a third): no random draw."""
+        k = int(hashlib.sha1(("theme:" + item_id).encode()).hexdigest(), 16) % (len(SHOW_THEMES) + 6)
+        return SHOW_THEMES[k] if k < len(SHOW_THEMES) else None
+
+    def _big_shows(self, n):
+        """FAKESERVER_BIG_SHOWS=<n>: a big shows library ("Shows Archive") of n shows, a season of one episode each, every
+        summary themed or plain and about 8 % with none (the survey's 4,975 shows; with FAKESERVER_BIG_LIBRARY=25877 the
+        owner's library's shape). Its own random source, after everything else: the rest of the fixture is unchanged."""
+        saved = self.rng
+        self.rng = random.Random(9191)
+        try:
+            rng = self.rng
+            vid = _id("view", "Shows Archive")
+            start = self.now - datetime.timedelta(days=6 * 365)
+            span = (self.now - start).total_seconds()
+            self.items[vid] = {"Id": vid, "kind": "view", "Name": "Shows Archive", "collection": "tvshows", "parent": None,
+                               "view": vid, "created": start}
+            self.views.append(vid)
+            self.children[vid] = []
+            for i in range(n):
+                name = "%s %s %d" % (rng.choice(ADJECTIVES), rng.choice(NOUNS), i + 1)
+                self._names.add(name)
+                self._series(vid, "Shows Archive", name, start + datetime.timedelta(seconds=rng.uniform(0, span)),
+                             rng.randint(1960, 2026), None, seasons=1, episodes=1)
+                sid = _id("series", "Shows Archive", name)
+                if int(hashlib.sha1(("plain:" + sid).encode()).hexdigest(), 16) % 12 == 0:
+                    self.items[sid]["overview"] = ""   # no summary (rule 4: unknown, never "not workplace")
+            self.children[vid].sort(key=lambda i: self.sort_name(self.items[i]))
+        finally:
+            self.rng = saved
+    # end 1.9 (stream text)
+
     # UXCAP (the library and collections review's captures): a big movies library ("Archive") of n titles, for density and scrolling
     def _big_library(self, n):
         saved = self.rng
@@ -405,8 +670,7 @@ class Library:
                                "view": vid, "created": start}
             self.views.append(vid)
             self.children[vid] = []
-            # 1.4.0 integration (the big-library stream: tens of thousands of films): past the generator's few thousand
-            # names,
+            # 1.4.0 integration (the big-library stream: the owner's 25,842 films): past the generator's few thousand names,
             # sequels ("The Silent Harbor 2"), so FAKESERVER_BIG_LIBRARY=25000 works; a smaller library is as it was
             sequels, bases = None, None
             for _ in range(n):
@@ -475,8 +739,169 @@ class Library:
             self._series(vid, "Shows", self.BIG_SERIES_NAME, self.now - datetime.timedelta(days=3000), 2010, "big_series",
                          seasons=seasons, episodes=episodes, episode_name=unique)
             self.children[vid].sort(key=lambda i: self.sort_name(self.items[i]))
+            # Nixie 1.7.4 (the rows stream): the series and its seasons have a long cast of long names, so Cast & crew runs
+            # past the window's edge at 2560 wide and a name must wrap or trim within its photo
+            sid = _id("series", "Shows", self.BIG_SERIES_NAME)
+            cast = self._long_cast()
+            for item_id in [sid] + list(self.children[sid]):
+                self.items[item_id]["people"] = [dict(p) for p in cast]
         finally:
             self.rng = saved
+
+    # Nixie 1.7.4: made-up names of the lengths a real server has ("Thomas McDonell" and "Christopher Larkin" ran together
+    # under their photos in 1.7.x); the first two as long as those (one line each, wider than the photo), the rest longer,
+    # two with no space to break at
+    LONG_CAST = ["Thomas McDowell", "Christopher Lorkin", "Maximiliano Bartholomew-Featherstone",
+                 "Anneliese van der Westhuizen", "Oluwaseun Adebayo-Richardson", "Siobhan Fitzgerald-Donnellan",
+                 "Jean-Baptiste Delacroix-Moreau", "Wilhelmina Hargreaves-Pemberton", "Bartholomew Fairweather",
+                 "Konstantinos Papadopoulos", "Guadalupe Hernandez de la Fuente", "Alexandria Montgomery-Whitfield",
+                 "Rhiannon Llewellyn-Bowen", "Sebastianvanderbiltashworth", "Priyanka Venkataraman",
+                 "Kalanikupuapaikalaninui"]
+    LONG_ROLES = ["Commander Evangeline Ashcroft-Reyes", "Dr. Montgomery", "The Lighthouse Keeper's Apprentice"]
+
+    def _long_cast(self):
+        cast = []
+        for i, name in enumerate(self.LONG_CAST):
+            person = self._person_named(name)
+            kind = "Actor" if i < 13 else ["Director", "Writer", "Producer"][i - 13]
+            cast.append({"Name": name, "Id": person["Id"], "Type": kind, "PrimaryImageTag": person["PrimaryImageTag"],
+                         "Role": self.LONG_ROLES[i % len(self.LONG_ROLES)] if kind == "Actor" else ""})
+        return cast
+
+    # Nixie 1.7.5 (the basics gate, g3; rule 12: "a fixture smaller than real life hides the bug"): FAKESERVER_REAL_SHAPE=1.
+    # Names start with "A " so they sort right after the showcase titles in their library (on its first page) and never
+    # before them: " a very ..." after " a signal ..." and " a tide ..." in Shows, " a voyage ..." after " a quiet ..." in Movies.
+    REAL_SERIES_NAME = "A Very Long-Running Chronicle of the Lighthouse Keeper's Apprentice and the Ferry to Port Ellery"
+    REAL_FILM_NAME = "A Voyage of Altogether Unlikely Length: The Copper Lighthouse (Director's Extended Edition)"
+    # (a box set's sort name keeps its article: "the forty-film ..." sorts among the others, never first)
+    REAL_COLLECTION_NAME = "The Forty-Film Collection, Gathered Over Many Years, with a Name Long Enough to Wrap"
+    #: the person credited in REAL_PERSON_FILMS films of Movies (and in the series and the film): "With <name>"'s 40 and more
+    REAL_PERSON = "Anneliese van der Westhuizen"
+    REAL_PERSON_FILMS = 40
+    #: episodes per season (a real season of 13 and one of 24: the friend's 13 stopped at E7 of 13 in 1.7.x)
+    REAL_SEASONS = (13, 24)
+    REAL_CAST = 48
+    #: the episode in progress (season, episode): the first card of Continue watching, for the way up from an episode
+    REAL_IN_PROGRESS = (2, 6)
+    # episode names as real shows have them: short, long, and long without a place to break
+    REAL_EPISODE_WORDS = ["The Night the Ferry Never Came Back to Port Ellery and Nobody in Town Said a Single Word",
+                          "Pilot", "Lanterns", "What the Lighthouse Keeper's Apprentice Found Beneath the Old Mill",
+                          "Part One", "Saltmarsh", "An Unexpectedly Long Conversation About the Weather",
+                          "Notwithstandingeverythingthathappenedbefore", "The Return", "Kestrel Bay, Again",
+                          "Everything We Said We Would Never Do, We Did, and Then We Did It Again", "Brightwater"]
+
+    def _real_shape(self):
+        saved = self.rng
+        self.rng = random.Random(1750)
+        try:
+            rng = self.rng
+            shows, movies = _id("view", "Shows"), _id("view", "Movies")
+            # the series: Season 1 of 13 episodes, Season 2 of 24, every episode named within the series, the long cast
+            words = list(self.REAL_EPISODE_WORDS)
+            sid = _id("series", "Shows", self.REAL_SERIES_NAME)
+            used = {}
+
+            def episode_name(e):
+                # a name of its own in the series: a word's second use is its "Part 2", as real shows name them
+                season = len(self.children.get(sid, []))
+                if e > self.REAL_SEASONS[season - 1]:
+                    return "(dropped below)"   # past this season's length: removed once the series is made
+                word = words[(e - 1 + season * 5) % len(words)]
+                used[word] = used.get(word, 0) + 1
+                return word if used[word] == 1 else "%s, Part %d" % (word, used[word])
+
+            self._series(shows, "Shows", self.REAL_SERIES_NAME, self.now - datetime.timedelta(days=2500), 2011, "real_series",
+                         seasons=len(self.REAL_SEASONS), episodes=max(self.REAL_SEASONS), episode_name=episode_name)
+            for s, season_id in enumerate(self.children[sid]):
+                for eid in self.children[season_id][self.REAL_SEASONS[s]:]:
+                    del self.items[eid]
+                del self.children[season_id][self.REAL_SEASONS[s]:]
+            self.children[shows].sort(key=lambda i: self.sort_name(self.items[i]))
+            cast = self._long_cast()
+            for item_id in [sid] + list(self.children[sid]):
+                self.items[item_id]["people"] = [dict(p) for p in cast]
+            # watched: all of Season 1, Season 2 to E5, E6 in progress (the newest resume point: Continue watching's first)
+            done_season, done_episode = self.REAL_IN_PROGRESS
+            when = self.now - datetime.timedelta(days=2)
+            for s, season_id in enumerate(self.children[sid], 1):
+                for e, eid in enumerate(self.children[season_id], 1):
+                    if s < done_season or e < done_episode:
+                        self._ud(eid).update(played=True, play_count=1, position=0,
+                                             last_played=when + datetime.timedelta(minutes=s * 100 + e))
+                    elif s == done_season and e == done_episode:
+                        self._ud(eid).update(played=False, position=int(self.runtime * 0.4),
+                                             last_played=self.now - datetime.timedelta(minutes=30))
+            # the film: a long title and a cast of 48 (the long cast and more, double-barrelled), in Movies
+            fid = _id("movie", "Movies", self.REAL_FILM_NAME)
+            film = self._common(fid, "movie", self.REAL_FILM_NAME, movies, movies, self.now - datetime.timedelta(days=400), 2019,
+                                ["Adventure", "Drama", "Mystery"], "PG-13")
+            film["showcase"] = "real_film"
+            film["countries"] = ["United Kingdom"]
+            people = list(cast)
+            while len(people) < self.REAL_CAST:
+                name = "%s %s-%s" % (rng.choice(FIRST), rng.choice(LAST), rng.choice(LAST))
+                if any(p["Name"] == name for p in people):
+                    continue
+                person = self._person_named(name)
+                people.append({"Name": name, "Id": person["Id"], "Type": "Actor", "PrimaryImageTag": person["PrimaryImageTag"],
+                               "Role": "%s %s, %s" % (rng.choice(FIRST), rng.choice(LAST), rng.choice(self.LONG_ROLES))})
+            film["people"] = [dict(p) for p in people]
+            self.items[fid] = film
+            self.children[movies].append(fid)
+            self.children[movies].sort(key=lambda i: self.sort_name(self.items[i]))
+            # the person in 40 films of Movies besides (credited last, so each film's own first names stay as they were)
+            person = self._person_named(self.REAL_PERSON)
+            pool = [i for i in self.children[movies] if self.items[i]["kind"] == "movie" and not self.items[i].get("showcase")
+                    and not any(p.get("Id") == person["Id"] for p in self.items[i]["people"])]
+            for mid in rng.sample(pool, min(self.REAL_PERSON_FILMS, len(pool))):
+                self.items[mid]["people"] = list(self.items[mid]["people"]) + [
+                    {"Name": person["Name"], "Id": person["Id"], "Role": rng.choice(self.LONG_ROLES), "Type": "Actor",
+                     "PrimaryImageTag": person["PrimaryImageTag"]}]
+            # with FAKESERVER_COLLECTIONS: a box set of 40 films with a long name
+            cvid = _id("view", "Collections")
+            if cvid in self.items:
+                bid = _id("boxset", self.REAL_COLLECTION_NAME)
+                films = [i for i in self.children[movies] if self.items[i]["kind"] == "movie"]
+                members = sorted(rng.sample(films, min(40, len(films))),
+                                 key=lambda i: (self.items[i]["premiere"], self.sort_name(self.items[i])))
+                years = [self.items[m]["year"] for m in members]
+                self.items[bid] = {"Id": bid, "kind": "boxset", "Name": self.REAL_COLLECTION_NAME, "parent": cvid, "view": cvid,
+                                   "created": self.now - datetime.timedelta(days=5), "year": min(years),
+                                   "premiere": min(self.items[m]["premiere"] for m in members), "genres": [], "tags": [],
+                                   "rating": self.items[members[0]]["rating"], "people": [], "studios": [],
+                                   "overview": "Forty films, %d-%d." % (min(years), max(years)), "tagline": "",
+                                   "community": None, "critic": None}
+                self.children[cvid].append(bid)
+                self.children[bid] = members
+                self.children[cvid].sort(key=lambda i: self.sort_name(self.items[i]))
+        finally:
+            self.rng = saved
+
+    def real_shape_fixture(self):
+        """The real-shaped titles for GET /__harness/fixture (FAKESERVER_REAL_SHAPE): the series' seasons and episodes, the
+        episode in progress, the film and its cast's size, the person and their films, the box set; None when off."""
+        sid = next((i for i, item in self.items.items() if item.get("showcase") == "real_series"), None)
+        if not sid:
+            return None
+        fid = next(i for i, item in self.items.items() if item.get("showcase") == "real_film")
+        pid = _id("person", self.REAL_PERSON)
+        bid = _id("boxset", self.REAL_COLLECTION_NAME)
+        s, e = self.REAL_IN_PROGRESS
+        current = self.items[self.children[self.children[sid][s - 1]][e - 1]]
+        return {"series": {"id": sid, "name": self.items[sid]["Name"], "library": "Shows",
+                           "seasons": [{"id": season, "name": self.items[season]["Name"], "index": self.items[season]["index"],
+                                        "episodes": [{"id": ep, "name": self.items[ep]["Name"], "index": self.items[ep]["index"]}
+                                                     for ep in self.children[season]]}
+                                       for season in self.children[sid]],
+                           "cast": [{"name": p["Name"], "role": p["Role"] or ("" if p["Type"] == "Actor" else p["Type"])}
+                                    for p in self.items[sid]["people"]]},
+                "in_progress": {"id": current["Id"], "name": current["Name"], "season": s, "index": e},
+                "film": {"id": fid, "name": self.items[fid]["Name"], "library": "Movies", "cast": len(self.items[fid]["people"])},
+                "person": {"id": pid, "name": self.REAL_PERSON,
+                           "films": sum(1 for i in self.items.values() if i["kind"] == "movie"
+                                        and any(p.get("Id") == pid for p in i.get("people") or []))},
+                "collection": {"id": bid, "name": self.items[bid]["Name"], "count": len(self.children[bid])}
+                if bid in self.items else None}
 
     def big_series_fixture(self):
         """The big series for GET /__harness/fixture: its seasons in order, each with its episodes' ids and names; None
@@ -488,7 +913,10 @@ class Library:
                 "seasons": [{"id": s, "name": self.items[s]["Name"], "index": self.items[s]["index"],
                              "episodes": [{"id": e, "name": self.items[e]["Name"], "index": self.items[e]["index"]}
                                           for e in self.children[s]]}
-                            for s in self.children[sid]]}
+                            for s in self.children[sid]],
+                # Nixie 1.7.4: its seasons' cast in order (the long names), with the role the app shows under each
+                "cast": [{"name": p["Name"], "role": p["Role"] or ("" if p["Type"] == "Actor" else p["Type"])}
+                         for p in self.items[sid]["people"]]}
 
     def _series(self, vid, view_name, name, created, year, showcase, seasons=None, episodes=None, episode_name=None):
         rng = self.rng
@@ -498,6 +926,10 @@ class Library:
             genres.insert(0, "Animation")
         series = self._common(sid, "series", name, vid, vid, created, year, genres, rng.choice(TV_RATINGS))
         series["showcase"] = showcase
+        if not showcase:   # Nixie 1.9 (stream text): a theme the word lists can match (the showcase's summary as it was)
+            theme = self.show_theme(sid)
+            if theme:
+                series["overview"] = theme + " " + series["overview"]
         series["status"] = rng.choice(["Continuing", "Ended"])
         self.items[sid] = series
         self.children[vid].append(sid)
@@ -587,22 +1019,30 @@ class Library:
                         if self.items[i]["kind"] == "movie")
         r_word = next((n[:3] for n in movies if len(n) > 3 and n[:3].isalpha() and n[2] in "rR" and n[0] not in "rR"
                        and not n.startswith("The ")), None)
-        return {"movie": {"id": found["movie"]["Id"], "name": found["movie"]["Name"], "library": "Movies", "r_word": r_word},
-                "series": {"id": series["Id"], "name": series["Name"], "library": "Shows"},
+        return {"movie": {"id": found["movie"]["Id"], "name": found["movie"]["Name"],
+                          "library": self.items[found["movie"]["view"]]["Name"], "r_word": r_word},
+                "series": {"id": series["Id"], "name": series["Name"], "library": self.items[series["view"]]["Name"]},
                 "season": {"id": season["Id"], "name": season["Name"]},
                 "episode": {"id": episode["Id"], "name": episode["Name"], "index": 1},
-                "anime": {"id": found["anime"]["Id"], "name": found["anime"]["Name"], "library": "Anime"},
+                # repo polish: optional, as a showcase manifest (FAKESERVER_SHOWCASE) may have neither
+                "anime": {"id": found["anime"]["Id"], "name": found["anime"]["Name"],
+                          "library": self.items[found["anime"]["view"]]["Name"]} if "anime" in found else None,
                 "documentary": {"id": found["documentary"]["Id"], "name": found["documentary"]["Name"],
-                                "library": "Documentaries"},
+                                "library": self.items[found["documentary"]["view"]]["Name"]} if "documentary" in found else None,
                 "views": [self.items[v]["Name"] for v in self.views],
                 # UXCAP: the collections (FAKESERVER_COLLECTIONS) and the big library (FAKESERVER_BIG_LIBRARY), when on
                 "collections": [{"id": b, "name": self.items[b]["Name"], "count": len(self.children[b]),
                                  "first": self.items[self.children[b][0]]["Name"]}
                                 for v in self.views if self.items[v].get("collection") == "boxsets" for b in self.children[v]],
-                "big": [{"name": self.items[v]["Name"], "count": len(self.children[v])} for v in self.views
+                # (Nixie 1.7.5, g3: its first and last titles by name, as a library sorted by name shows them)
+                "big": [{"name": self.items[v]["Name"], "count": len(self.children[v]),
+                         "first": self.items[self.children[v][0]]["Name"] if self.children[v] else None,
+                         "last": self.items[self.children[v][-1]]["Name"] if self.children[v] else None} for v in self.views
                         if self.items[v]["Name"] == "Archive"],
                 # season speed: the big series (FAKESERVER_BIG_SERIES), None when off
-                "big_series": self.big_series_fixture()}
+                "big_series": self.big_series_fixture(),
+                # Nixie 1.7.5 (the basics gate): the real-shaped titles (FAKESERVER_REAL_SHAPE), None when off
+                "real_shape": self.real_shape_fixture()}
 
     def episodes_of(self, series_id, season_id=None):
         out = []
@@ -635,6 +1075,14 @@ class Library:
                 return name[len(article):].lower() if article != "A " else " " + name.lower()
         return name.lower()
 
+    def runtime_of(self, item):
+        """repo polish: an item's runtime as its page shows it: the showcase manifest's "runtime" (a film's, or a series'
+        for its episodes) when it gives one, else the test video's. Playback still streams the test video."""
+        minutes = item.get("runtime_minutes")
+        if minutes is None and item.get("series"):
+            minutes = self.items[item["series"]].get("runtime_minutes")
+        return int(minutes * 60 * TICKS) if minutes else self.runtime
+
     # ---------------------------------------------------------------- user data
     def user_data(self, item):
         iid = item["Id"]
@@ -646,7 +1094,7 @@ class Library:
         if ud["last_played"]:
             out["LastPlayedDate"] = iso(ud["last_played"])
         if ud["position"] and self.runtime:
-            out["PlayedPercentage"] = round(100.0 * ud["position"] / self.runtime, 2)
+            out["PlayedPercentage"] = round(100.0 * ud["position"] / self.runtime_of(item), 2)   # repo polish: runtime_of
         if item["kind"] in ("series", "season", "boxset"):
             eps = ([self.items[c] for c in self.children.get(iid, [])] if item["kind"] == "boxset"   # UXCAP
                    else self.episodes_of(item["series"] if item["kind"] == "season" else iid,
@@ -701,6 +1149,8 @@ class Library:
     # ---------------------------------------------------------------- DTOs
     def image_tags(self, item):
         iid, kind = item["Id"], item["kind"]
+        if "art" in item:   # repo polish (showcase): only the pictures it has files for (a backdrop is BackdropImageTags)
+            return {k: _tag(iid, k) for k in item["art"] if k != "Backdrop"}
         tags = {"Primary": _tag(iid, "Primary")}
         if kind in ("movie", "series"):
             tags.update(Logo=_tag(iid, "Logo"), Thumb=_tag(iid, "Thumb"), Banner=_tag(iid, "Banner"))
@@ -725,13 +1175,13 @@ class Library:
         if kind == "person":
             d.update(ImageTags={"Primary": _tag(iid, "Primary")}, PrimaryImageAspectRatio=2 / 3,
                      ImageBlurHashes={"Primary": {_tag(iid, "Primary"): blurhash(iid + "Primary")}})
-            return d
+            return self._showcase_images(item, d)
         if kind == "view":
             d.update(CollectionType=item["collection"], ImageTags={"Primary": _tag(iid, "Primary")},
                      PrimaryImageAspectRatio=16 / 9, ChildCount=len(self.children.get(iid, [])),
                      ImageBlurHashes={"Primary": {_tag(iid, "Primary"): blurhash(iid + "Primary")}},
                      Path="/media/%s" % item["Name"].lower(), ParentId=None)
-            return d
+            return self._showcase_images(item, d)
         tags = self.image_tags(item)
         d["ImageTags"] = tags
         d["ImageBlurHashes"] = {k: {v: blurhash(iid + k)} for k, v in tags.items()}
@@ -756,18 +1206,18 @@ class Library:
             if d["BackdropImageTags"]:
                 d["ImageBlurHashes"]["Backdrop"] = {d["BackdropImageTags"][0]: blurhash(iid + "Backdrop")}
         if kind in ("video", "musicvideo", "audio", "musicalbum"):   # 1.5.1 fixes (BH-150-m7)
-            d.update(MediaType={"audio": "Audio", "musicalbum": "Unknown"}.get(kind, "Video"), RunTimeTicks=self.runtime,
+            d.update(MediaType={"audio": "Audio", "musicalbum": "Unknown"}.get(kind, "Video"), RunTimeTicks=self.runtime_of(item),
                      PrimaryImageAspectRatio=1.0 if kind in ("audio", "musicalbum") else 16 / 9,
                      IsFolder=kind == "musicalbum")
             if kind == "audio":
                 d.update(AlbumId=item["album"], Album=item["album_name"])
         if kind == "movie":
             d.update(CriticRating=item["critic"], PrimaryImageAspectRatio=2 / 3, MediaType="Video",
-                     VideoType="VideoFile", RunTimeTicks=self.runtime, Container="mkv", HasSubtitles=True,
+                     VideoType="VideoFile", RunTimeTicks=self.runtime_of(item), Container="mkv", HasSubtitles=True,
                      Width=1280, Height=720, IsHD=True)
         elif kind == "series":
             d.update(PrimaryImageAspectRatio=2 / 3, Status=item["status"], AirDays=["Sunday"],
-                     RunTimeTicks=self.runtime, ChildCount=len(self.children.get(iid, [])),
+                     RunTimeTicks=self.runtime_of(item), ChildCount=len(self.children.get(iid, [])),
                      RecursiveItemCount=len(self.episodes_of(iid)), MediaType="Unknown")
             if item["status"] == "Ended":
                 d["EndDate"] = iso(datetime.datetime(min(2026, item["year"] + 4), 6, 1))
@@ -784,22 +1234,48 @@ class Library:
                 season = self.items[item["season"]]
                 d.update(SeasonId=season["Id"], SeasonName=season["Name"], ParentIndexNumber=item["parent_index"],
                          PrimaryImageAspectRatio=16 / 9, MediaType="Video", VideoType="VideoFile",
-                         RunTimeTicks=self.runtime, Container="mkv", HasSubtitles=True, Width=1280, Height=720)
+                         RunTimeTicks=self.runtime_of(item), Container="mkv", HasSubtitles=True, Width=1280, Height=720)
         if detail:
             d["People"] = item["people"]
             d["Studios"] = [{"Name": s, "Id": _id("studio", s)} for s in item["studios"]]
             d["ProviderIds"] = {"Tmdb": str(int(iid[:6], 16)), "Imdb": "tt%07d" % (int(iid[6:12], 16) % 10000000)}
+            smartdata.detail(self, d, item)   # 1.6 collections: TmdbCollection, a box set's Tmdb, ProductionLocations
             d["ExternalUrls"] = []
             d["Taglines"] = [item["tagline"]] if item.get("tagline") else []
             # Nixie 1.3.1: the showcase movie has a YouTube trailer (the app plays it in its theatre window from the fake
             # server's own page, GET /__harness/trailer/<id>: no run ever contacts YouTube)
             d["RemoteTrailers"] = [{"Url": self.trailer_url or "https://www.youtube.com/watch?v=" + TRAILER_ID, "Name": "Trailer"}] \
-                if item.get("showcase") == "movie" else []
+                if item.get("showcase") == "movie" and not self.trailer_none else []
             d["LockedFields"] = []
             d["LockData"] = False
             d["Path"] = self.path(item)
             if kind in ("movie", "episode"):
                 d["Chapters"] = self.chapters(item)
+        return self._showcase_images(item, d)
+
+    def _showcase_images(self, item, d):
+        """repo polish (showcase): an item of the showcase manifest advertises only the pictures it has files for (its own,
+        and its series' for a season or an episode), so the app never asks for a generated one. Others are unchanged."""
+        if "art" not in item:
+            return d
+        art = item["art"]
+        if not art.get("Primary"):
+            d["ImageTags"].pop("Primary", None)
+        if "BackdropImageTags" in d and not art.get("Backdrop"):
+            d["BackdropImageTags"] = []
+        series = self.items.get(item.get("series") or "")
+        if series:
+            sart = series.get("art") or {}
+            for kind, keys in (("Primary", ("SeriesPrimaryImageTag",)), ("Logo", ("ParentLogoItemId", "ParentLogoImageTag")),
+                               ("Thumb", ("ParentThumbItemId", "ParentThumbImageTag")),
+                               ("Backdrop", ("ParentBackdropItemId", "ParentBackdropImageTags"))):
+                if not sart.get(kind):
+                    for key in keys:
+                        d.pop(key, None)
+        d["ImageBlurHashes"] = {k: v for k, v in d.get("ImageBlurHashes", {}).items()
+                                if (k == "Backdrop" and d.get("BackdropImageTags")) or k in d.get("ImageTags", {})}
+        for chapter in d.get("Chapters") or []:
+            chapter.pop("ImageTag", None)
         return d
 
     # 1.5 season: Jellyfin sends only the image types a request asks for (EnableImageTypes; EnableImages=false: none): an
@@ -863,8 +1339,10 @@ class Library:
         return out
 
     # ---------------------------------------------------------------- queries
-    def query(self, q):
-        """GET /Items: q holds lower-cased keys with lists of values."""
+    def query(self, q, silo=None):
+        """GET /Items: q holds lower-cased keys with lists of values. silo (Nixie 1.9.1, the "silo" profile; None: Jellyfin):
+        {"cap": rows per page, "default": rows with no Limit, "delta": honour|ignore|refuse for MinDateLastSaved*,
+        "compound": more than the first SortBy key counts}; jellycompat-api.md 267-284, 409-411. A refused read raises Refused."""
         def one(key, default=None):
             v = q.get(key)
             return v[0] if v else default
@@ -883,6 +1361,9 @@ class Library:
         ids = [norm_id(i) for i in many("ids")]
         term = (one("searchterm") or "").lower()
 
+        if silo:
+            if silo.get("delta") == "refuse" and (one("mindatelastsaved") or one("mindatelastsavedforuser")):
+                raise Refused(400)
         if ids:
             pool = [self.items[i] for i in ids if i in self.items]
         elif parent:
@@ -904,13 +1385,30 @@ class Library:
         if types:
             wanted = {kind_of.get(t) for t in types}
             pool = [i for i in pool if i["kind"] in wanted]
+            # 1.6 collections: as Jellyfin, BoxSet lists box sets and Playlist playlists (the fake keeps both as "boxset")
+            if "boxset" in wanted and not ({"boxset", "playlist"} <= types):
+                pool = [i for i in pool if i["kind"] != "boxset" or bool(i.get("playlist")) == ("playlist" in types)]
         elif term:
             pool = [i for i in pool if i["kind"] in ("movie", "series", "episode", "person", "boxset")]
         else:
             pool = [i for i in pool if i["kind"] != "person"]
+        if silo:   # no playlists on Silo (jellycompat-api.md 1038): none is listed
+            pool = [i for i in pool if not i.get("playlist")]
         if exclude:
             gone = {kind_of.get(t) for t in exclude}
             pool = [i for i in pool if i["kind"] not in gone]
+        # Nixie 1.8.1 (BH-175-q4): only what the server saved since (Jellyfin's MinDateLastSaved: a title added, whatever its
+        # DateCreated, or changed); the fake answered every title, so no harness run took the index's read of a change
+        honour = not silo or silo.get("delta") == "honour"   # the contract is silent: "ignore" is the silo profile's default
+        saved_since = self.parse_date(one("mindatelastsaved")) if honour else None
+        if saved_since is not None:
+            pool = [i for i in pool if self.saved_at(i) >= saved_since]
+        # Nixie 1.9 (the index's load): MinDateLastSavedForUser as 10.11.11 and 12.4.0 answer it (tools\qa-servers\
+        # live-user-data-since.ps1): by the title's own save date, not the user's data (a film marked played a minute ago
+        # isn't among them), so a client can't take it for the user's marks
+        saved_for_user = self.parse_date(one("mindatelastsavedforuser")) if honour else None
+        if saved_for_user is not None:
+            pool = [i for i in pool if self.saved_at(i) >= saved_for_user]
         # 1.5 search: matched as 12.4 matches (search.py), not as one plain substring of the name
         raw_term = one("searchterm") or ""
         # 1.5 search: a person's titles (/Items?personIds=)
@@ -918,6 +1416,8 @@ class Library:
         if person_ids:
             pool = [i for i in pool if any(norm_id(p.get("Id")) in person_ids for p in i.get("people") or [])]
         for key, field in (("genres", "genres"), ("tags", "tags")):
+            if silo and key == "tags":
+                continue   # populated tag facets are outside Silo's subset (jellycompat-api.md 409-411): the filter is ignored
             values = {x for v in q.get(key, []) for x in v.split("|") if x}
             if values:
                 pool = [i for i in pool if values & set(i.get(field) or [])]
@@ -944,17 +1444,35 @@ class Library:
             pool = [i for i in pool if self.sort_name(i).lstrip().startswith(prefix)]
         start = self.int_of(one("startindex"), 0)
         limit = self.int_of(one("limit"), None)
+        sort_keys = many("sortby")
+        if silo:
+            # jellycompat-api.md 267-284: a series or season's children and Ids with a filter/search/sort get a 1,000-row
+            # page when no Limit is sent, every other /Items read 24; an explicit Limit is capped at 1,000
+            cap = silo.get("cap") or 1000
+            if limit is None:
+                parent_kind = (self.items.get(parent) or {}).get("kind") if parent else None
+                if parent_kind in ("series", "season") or (ids and (term or sort_keys)):
+                    limit = cap
+                elif not ids:
+                    limit = silo.get("default") or 24
+            else:
+                limit = min(max(limit, 0), cap)
+            sort_keys = [k for k in sort_keys if k.lower() != "criticrating"]   # not served without the plugin (339-348)
+            if not silo.get("compound"):
+                sort_keys = sort_keys[:1]
         if term:
             # 1.5 search: by score, then sort name (12.4 ignores sortBy when searching); at most three times the limit
             pool = self.search.rank(pool, raw_term, self.sort_name, limit)
         elif not (all(i["kind"] == "view" for i in pool) and not many("sortby")):   # views keep their order
-            pool = self.sort(pool, many("sortby"), (one("sortorder") or "Ascending").split(",")[0])
+            pool = self.sort(pool, sort_keys, (one("sortorder") or "Ascending").split(",")[0])
         total = len(pool)
         page = pool[start:start + limit if limit is not None else None]
         # 1.5 search (review m5): SortName and OriginalTitle only when asked for (fields=), as Jellyfin answers: a client
         # that stops asking for them sees them go
         fields = {f.lower() for f in many("fields")}
-        return {"Items": [self.with_fields(self.dto(i), fields) for i in page], "TotalRecordCount": total, "StartIndex": start}
+        # 1.6 collections: ProviderIds, Studios, People and ProductionLocations only when asked for (smartdata.with_fields)
+        return {"Items": [smartdata.with_fields(self, self.with_fields(self.dto(i), fields), i, fields) for i in page],
+                "TotalRecordCount": total, "StartIndex": start}
 
     @staticmethod
     def with_fields(d, fields):
@@ -980,7 +1498,7 @@ class Library:
             ranked = ranked[:limit]
         return {"SearchHints": [search_mod.hint(self, i) for i in ranked], "TotalRecordCount": len(ranked)}
 
-    def persons(self, q):
+    def persons(self, q, cap=None):
         """GET /Persons: people whose name holds the term (all of them without one)."""
         term = (q.get("searchterm") or [""])[0]
         pool = list(self.people.values())
@@ -989,6 +1507,8 @@ class Library:
             pool = [p for p in pool if c and c in search_mod.clean(p["Name"])]
         pool.sort(key=lambda p: p["Name"].lower())
         limit = self.int_of((q.get("limit") or [None])[0], None)
+        if cap:
+            limit = cap if limit is None else min(limit, cap)
         page = pool[:limit] if limit is not None else pool
         return {"Items": [self.dto(p) for p in page], "TotalRecordCount": len(pool), "StartIndex": 0}
 
@@ -1109,9 +1629,13 @@ class Library:
         kids = [self.items[c] for c in self.children.get(s["Id"], [])] if s else []
         return {"Items": [self.dto(k) for k in kids], "TotalRecordCount": len(kids), "StartIndex": 0}
 
-    def episodes(self, series_id, season_id=None, start=0, limit=None):
+    def episodes(self, series_id, season_id=None, start=0, limit=None, cap=None):
         s = self.get(series_id)
         eps = self.episodes_of(s["Id"], norm_id(season_id) or None) if s else []
+        if cap:   # the silo profile: a 1,000-row page with no Limit, an explicit Limit capped at 1,000, Limit=0 only the count
+            limit = cap if limit is None else min(limit, cap)
+            page = eps[start:start + limit]
+            return {"Items": [self.dto(e) for e in page], "TotalRecordCount": len(eps), "StartIndex": start}
         page = eps[start:start + limit if limit else None]
         return {"Items": [self.dto(e) for e in page], "TotalRecordCount": len(eps), "StartIndex": start}
 
@@ -1120,6 +1644,13 @@ class Library:
         for i in self.items.values():
             kinds[i["kind"]] = kinds.get(i["kind"], 0) + 1
         return kinds
+
+
+class Refused(Exception):
+    """The silo profile refuses a read (the HTTP status in .status)."""
+    def __init__(self, status):
+        super().__init__(status)
+        self.status = status
 
 
 def _utcnow():

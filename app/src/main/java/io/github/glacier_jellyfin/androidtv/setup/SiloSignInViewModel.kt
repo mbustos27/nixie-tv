@@ -8,25 +8,21 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.glacier_jellyfin.androidtv.R
 import io.github.glacier_jellyfin.androidtv.core.data.AccountRepository
 import io.github.glacier_jellyfin.androidtv.core.data.SessionManager
-import io.github.glacier_jellyfin.androidtv.core.jellyfin.Authenticator
-import io.github.glacier_jellyfin.androidtv.core.jellyfin.QuickConnectState
-import io.github.glacier_jellyfin.androidtv.core.jellyfin.ServerFinder
 import io.github.glacier_jellyfin.androidtv.core.jellyfin.ServerInfo
-import io.github.glacier_jellyfin.androidtv.core.jellyfin.SignInResult
-import io.github.glacier_jellyfin.androidtv.core.jellyfin.SignedInUser
 import io.github.glacier_jellyfin.androidtv.core.log.Log
 import io.github.glacier_jellyfin.androidtv.navigation.HomeRoute
 import io.github.glacier_jellyfin.androidtv.navigation.SiloSignInRoute
 import io.github.glacier_jellyfin.androidtv.ui.UiEvent
-import io.github.mbustos27.nixie.tv.jellyfin.HintCheck
-import io.github.mbustos27.nixie.tv.jellyfin.PublicUrl
 import io.github.mbustos27.nixie.tv.jellyfin.ServerBusyException
-import io.github.mbustos27.nixie.tv.jellyfin.SiloApi
-import io.github.mbustos27.nixie.tv.jellyfin.SiloApiFactory
-import io.github.mbustos27.nixie.tv.jellyfin.SiloConnectInfo
-import io.github.mbustos27.nixie.tv.jellyfin.SiloException
-import io.github.mbustos27.nixie.tv.jellyfin.SiloFailure
-import io.github.mbustos27.nixie.tv.jellyfin.SiloProfile
+import io.github.mbustos27.nixie.tv.silo.SiloAuth
+import io.github.mbustos27.nixie.tv.silo.SiloClientFactory
+import io.github.mbustos27.nixie.tv.silo.SiloContract
+import io.github.mbustos27.nixie.tv.silo.SiloError
+import io.github.mbustos27.nixie.tv.silo.SiloFailure
+import io.github.mbustos27.nixie.tv.silo.SiloProfileInfo
+import io.github.mbustos27.nixie.tv.silo.SiloSessions
+import io.github.mbustos27.nixie.tv.silo.SiloTokens
+import io.github.mbustos27.nixie.tv.silo.nixieSiloServerAt
 import io.github.mbustos27.nixie.tv.start.NixieServerBusy
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -46,9 +42,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** What the Silo sign-in screen shows. */
-enum class SiloStage { Code, Password, Profiles, Pin, Address, Confirm, Working }
+enum class SiloStage { Code, Password, Profiles, Pin, Working }
 
-enum class SiloField { Username, Password, Pin, Address }
+enum class SiloField { Username, Password, Pin }
 
 /** A string and its arguments, as the screen shows them. */
 typealias Words = Pair<Int, List<Any>>
@@ -61,37 +57,37 @@ data class SiloUiState(
     val username: String = "",
     val password: String = "",
     val pin: String = "",
-    val jellyfinAddress: String = "",
-    val profiles: List<SiloProfile> = emptyList(),
+    val profiles: List<SiloProfileInfo> = emptyList(),
     val profileName: String = "",
-    /** The Jellyfin address Silo named, when the viewer is asked before it is used. */
-    val proposed: String = "",
     val status: Words? = null,
     val message: Words? = null,
     val field: SiloField? = null,
 )
 
 /**
- * TV 1.0.2 (Silo native, step 2a): the address typed is Silo's own, which Jellyfin apps are not served at. Sign in to Silo
- * (a code first, a password as the other way), pick the profile (and its PIN), ask where its Jellyfin layer is, check that
- * address, and sign in there by Quick Connect approved with the native session (the password only when Silo says it works
- * there). The native session then ends; the saved server is the Jellyfin address, with Silo's kept beside it.
+ * TV 1.0.2 (Silo native, step 2a), finished natively in TV 1.1 (S0): the address typed is Silo's own. Sign in to Silo (a
+ * code first, a password as the other way), pick the profile (and its PIN), and that native session **is** the sign-in:
+ * the contract is checked (`system/info`), the server's own id (`system/identity`) and the account (`account/me`) are
+ * read, and [SiloSessions.signIn] keeps the account's one session, encrypted with the accounts. No request goes to
+ * Silo's Jellyfin layer (no `connect-info`, no `approve-handoff`, no Quick Connect).
  * The password, tokens, codes and PINs are never logged.
  */
 @Suppress("MaxLineLength", "CyclomaticComplexMethod", "LoopWithTooManyJumpStatements", "TooGenericExceptionCaught")
 @HiltViewModel
 class SiloSignInViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
-    private val factory: SiloApiFactory,
-    private val finder: ServerFinder,
-    private val authenticator: Authenticator,
-    private val connector: ServerConnector,
+    factory: SiloClientFactory,
+    private val silo: SiloSessions,
     private val accounts: AccountRepository,
     private val sessions: SessionManager,
 ) : ViewModel() {
 
     private val siloAddress = savedStateHandle.toRoute<SiloSignInRoute>().address
-    private val api: SiloApi = factory.create(siloAddress)
+
+    // one device id for the whole attempt: the login session Silo opens is recorded under it, and kept with the session
+    private val deviceId = factory.freshDeviceId()
+    private val deviceName = factory.deviceName
+    private val api = SiloAuth(factory.create(siloAddress, deviceId))
 
     private val _state = MutableStateFlow(SiloUiState(siloAddress = siloAddress))
     val state: StateFlow<SiloUiState> = _state.asStateFlow()
@@ -100,13 +96,10 @@ class SiloSignInViewModel @Inject constructor(
     val events = _events.receiveAsFlow()
 
     private var job: Job? = null
-    private var token: String? = null
+    private var tokens: SiloTokens? = null
     private var profileId: String? = null
-    private var profileToken: String? = null
-    private var info: SiloConnectInfo? = null
     private var deviceCode: String? = null
     private var viaPassword = false
-    private var pending: ServerInfo? = null
 
     /** The viewer has left the screen: nothing more is done for it, and it never navigates anywhere. */
     @Volatile
@@ -127,21 +120,18 @@ class SiloSignInViewModel @Inject constructor(
 
     override fun onCleared() = leave()
 
-    /** Ends the native session and the pending code, whatever the reason, and forgets the profile and the layer password. */
+    /** Ends the native session and the pending code (unless kept), and forgets the profile and the password. */
     private fun endSession(clearPassword: Boolean = true) {
-        val t = token
+        val t = tokens?.accessToken
         val code = deviceCode
-        token = null
+        tokens = null
         deviceCode = null
         profileId = null
-        profileToken = null
-        info = null
-        pending = null
-        if (clearPassword) _state.update { it.copy(password = "", pin = "", profileName = "", proposed = "") }
+        if (clearPassword) _state.update { it.copy(password = "", pin = "", profileName = "") }
         if (t != null || code != null) {
             cleanup.launch {
                 withContext(NonCancellable) {
-                    code?.let { api.cancelDeviceLogin(it) }
+                    code?.let { api.cancelDevice(it) }
                     t?.let { api.logout(it) }
                 }
             }
@@ -155,7 +145,6 @@ class SiloSignInViewModel @Inject constructor(
             SiloField.Username -> it.copy(username = value)
             SiloField.Password -> it.copy(password = value)
             SiloField.Pin -> it.copy(pin = value)
-            SiloField.Address -> it.copy(jellyfinAddress = value)
         }
     }
 
@@ -173,7 +162,7 @@ class SiloSignInViewModel @Inject constructor(
         viaPassword = false
         run {
             _state.update { it.copy(stage = SiloStage.Working, message = null, status = null) }
-            val start = api.startDevice()
+            val start = api.startDevice(deviceName)
             deviceCode = start.deviceCode
             _state.update {
                 it.copy(stage = SiloStage.Code, userCode = start.userCode, verificationUri = start.verificationUri)
@@ -187,10 +176,10 @@ class SiloSignInViewModel @Inject constructor(
         if (s.username.isBlank() || s.password.isEmpty() || job?.isActive == true) return
         run {
             _state.update { it.copy(stage = SiloStage.Working, message = null, status = null) }
-            token?.let { endSession(clearPassword = false) } // a second sign-in never keeps the first token
+            tokens?.let { endSession(clearPassword = false) } // a second sign-in never keeps the first token
             try {
-                token = api.login(s.username.trim(), s.password)
-            } catch (e: SiloException) {
+                tokens = api.login(s.username.trim(), s.password)
+            } catch (e: SiloError) {
                 if (e.failure == SiloFailure.Refused) {
                     _state.update {
                         it.copy(
@@ -203,13 +192,13 @@ class SiloSignInViewModel @Inject constructor(
                 }
                 throw e
             }
+            _state.update { it.copy(password = "") } // the session is in; the password is no longer needed
             profileId = null
-            profileToken = null
             chooseProfile()
         }
     }
 
-    fun pickProfile(profile: SiloProfile) {
+    fun pickProfile(profile: SiloProfileInfo) {
         _state.update {
             it.copy(
                 profileName = profile.name.takeIf { _ -> !profile.isPrimary }.orEmpty(),
@@ -220,38 +209,23 @@ class SiloSignInViewModel @Inject constructor(
             profileId = profile.id
             _state.update { it.copy(stage = SiloStage.Pin, pin = "") }
         } else {
-            run { useProfile(profile.id, null) }
+            run { finish(profile, null) }
         }
     }
 
     fun submitPin() {
         val id = profileId ?: return
         val pin = _state.value.pin
+        val token = tokens?.accessToken ?: return
         if (pin.isEmpty() || job?.isActive == true) return
+        val profile = _state.value.profiles.firstOrNull { it.id == id } ?: return
         run {
-            val granted = api.verifyPin(token!!, id, pin)
+            val granted = api.verifyPin(token, id, pin)
             if (granted == null) {
                 _state.update { it.copy(pin = "", message = R.string.nixie_silo_wrong_pin to emptyList()) }
             } else {
-                useProfile(id, granted)
-            }
-        }
-    }
-
-    fun useJellyfinAddress() {
-        val typed = _state.value.jellyfinAddress.trim()
-        if (job?.isActive == true) return
-        if (!typed.startsWith("http://", true) && !typed.startsWith("https://", true)) {
-            _state.update { it.copy(message = R.string.nixie_silo_address_incomplete to emptyList()) }
-            return
-        }
-        run {
-            val found = checkJellyfin(typed)
-            if (found == null) {
-                val host = typed.substringAfter("://").substringBefore('/')
-                _state.update { it.copy(message = R.string.nixie_silo_address_bad to listOf(host)) }
-            } else {
-                signInThere(found)
+                _state.update { it.copy(pin = "") }
+                finish(profile, granted)
             }
         }
     }
@@ -273,9 +247,10 @@ class SiloSignInViewModel @Inject constructor(
             if (System.nanoTime() >= deadline) break
             val poll = try {
                 api.pollDevice(code)
-            } catch (e: SiloException) {
+            } catch (e: SiloError) {
                 if (e.failure != SiloFailure.Busy) throw e
-                pause = (e.retryAfterSeconds ?: interval).coerceIn(interval.coerceIn(1, MAX_WAIT), MAX_WAIT)
+                val asked = e.retryAfterMs?.let { (it / MS).toInt() } ?: interval
+                pause = asked.coerceIn(interval.coerceIn(1, MAX_WAIT), MAX_WAIT)
                 continue
             }
             pause = poll.pollAfter.coerceIn(1, MAX_WAIT)
@@ -284,12 +259,15 @@ class SiloSignInViewModel @Inject constructor(
 
                 "expired" -> return fail(R.string.nixie_silo_expired)
 
-                else -> if (poll.accessToken != null) {
+                else -> poll.tokens?.let { pair ->
                     deviceCode = null
-                    token = poll.accessToken
-                    profileId = poll.profileId?.takeIf { it.isNotEmpty() }
-                    profileToken = poll.profileToken?.takeIf { it.isNotEmpty() }
-                    return if (profileId != null) handoff() else chooseProfile()
+                    tokens = pair
+                    val chosen = poll.profileId
+                    if (chosen == null) return chooseProfile()
+                    // approved for one profile (its PIN, if any, already given on the other device)
+                    val profiles = api.profiles(pair.accessToken)
+                    val profile = profiles.firstOrNull { it.id == chosen } ?: SiloProfileInfo(chosen, "", false, false)
+                    return finish(profile, poll.profileToken)
                 }
             }
         }
@@ -303,12 +281,17 @@ class SiloSignInViewModel @Inject constructor(
                 status = R.string.nixie_silo_status_profiles to emptyList(),
             )
         }
-        val profiles = api.profiles(token!!)
+        val profiles = api.profiles(tokens!!.accessToken)
         val only = profiles.singleOrNull()
         when {
             only != null && !only.hasPin -> {
-                _state.update { it.copy(profileName = only.name.takeIf { _ -> !only.isPrimary }.orEmpty()) }
-                useProfile(only.id, null)
+                _state.update {
+                    it.copy(
+                        profiles = profiles,
+                        profileName = only.name.takeIf { _ -> !only.isPrimary }.orEmpty(),
+                    )
+                }
+                finish(only, null)
             }
 
             profiles.isEmpty() -> fail(R.string.nixie_silo_refused)
@@ -317,126 +300,43 @@ class SiloSignInViewModel @Inject constructor(
         }
     }
 
-    private suspend fun useProfile(id: String, granted: String?) {
-        profileId = id
-        profileToken = granted
-        handoff()
-    }
-
-    /** Asks where the Jellyfin layer is, and checks that address. */
-    private suspend fun handoff() {
+    /**
+     * The native session becomes the sign-in: the contract checked, the server's own id and the account read, and the
+     * account's one session kept with the profile ([SiloSessions.signIn]); then the profile opens.
+     */
+    private suspend fun finish(profile: SiloProfileInfo, profileToken: String?) {
+        val pair = tokens ?: return
         _state.update {
             it.copy(
                 stage = SiloStage.Working,
                 message = null,
-                status = R.string.nixie_silo_status_asking to emptyList(),
+                status = R.string.nixie_silo_status_signing to emptyList(),
             )
         }
-        val connect = api.connectInfo(token!!)
-        info = connect
-        if (!connect.enabled) return fail(R.string.nixie_silo_layer_off)
-        when (val trust = PublicUrl.judge(siloAddress, connect.publicUrl)) {
-            is HintCheck.Same -> checkJellyfin(trust.url)?.let { return signInThere(it) }
-
-            // Another address: only a look at who answers (no credentials), then the viewer is asked before it is used.
-            is HintCheck.Ask -> checkJellyfin(trust.url)?.let { found ->
-                pending = found
-                return _state.update {
-                    it.copy(
-                        stage = SiloStage.Confirm,
-                        status = null,
-                        proposed = trust.url,
-                        message = R.string.nixie_silo_confirm to listOf(trust.url),
-                    )
-                }
+        val info = api.systemInfo() // Nixie (TV 1.1, E): its build is the saved server's version
+        refusal(SiloContract.check(info))?.let { return fail(it) }
+        // Nixie (TV 1.1, E): a saved server at this Silo address (TV 1.0.2's, moved over) keeps its id and what it keyed
+        val serverId = accounts.current().nixieSiloServerAt(siloAddress) ?: api.serverId()
+        val account = api.account(pair.accessToken)
+        if (left) return
+        // Saved only now, as one step the viewer leaving cannot cut in two; from here the session is the account's
+        val opened = withContext(NonCancellable) {
+            // the review's Minor 4: the pair is the account's from here, so Back while it is saved never logs it out;
+            // a save that fails ends it on Silo here instead
+            tokens = null
+            val user = try {
+                val known = accounts.current().servers.firstOrNull { it.id == serverId }
+                val server = ServerInfo(serverId, known?.name ?: hostOf(siloAddress), siloAddress, info.serverVersion)
+                silo.signIn(server, pair, account, deviceId, profile, profileToken)
+            } catch (e: Exception) {
+                cleanup.launch { api.logout(pair.accessToken) }
+                throw e
             }
-
-            HintCheck.Rejected -> Unit
+            sessions.open(user.serverId, user.userId)
         }
-        _state.update {
-            it.copy(stage = SiloStage.Address, status = null, message = R.string.nixie_silo_no_address to emptyList())
-        }
-    }
-
-    /** The viewer accepted the address Silo named. */
-    fun acceptProposed() {
-        val found = pending ?: return
-        if (job?.isActive == true) return
-        run { signInThere(found) }
-    }
-
-    /** The viewer wants to type the Jellyfin address instead. */
-    fun typeAnother() {
-        pending = null
-        _state.update {
-            it.copy(
-                stage = SiloStage.Address,
-                proposed = "",
-                message = R.string.nixie_silo_no_address to emptyList(),
-            )
-        }
-    }
-
-    /** One look at an address: the Jellyfin server answering there (the address is only a hint), or null. */
-    private suspend fun checkJellyfin(address: String): ServerInfo? {
-        val host = address.substringAfter("://").substringBefore('/')
-        _state.update {
-            it.copy(
-                stage = SiloStage.Working,
-                status = R.string.nixie_silo_status_checking to listOf(host),
-            )
-        }
-        return finder.identify(address.trimEnd('/'))
-    }
-
-    /** Quick Connect on the Jellyfin address, approved with the native session; the password only when Silo says it works there. */
-    private suspend fun signInThere(server: ServerInfo) {
-        _state.update { it.copy(stage = SiloStage.Working, status = R.string.nixie_silo_status_signing to emptyList()) }
-        var user: SignedInUser? = null
-        try {
-            authenticator.quickConnect(server).collect { qc ->
-                when (qc) {
-                    is QuickConnectState.WaitingForApproval -> api.approveHandoff(
-                        token!!,
-                        profileId!!,
-                        profileToken,
-                        qc.code,
-                    )
-
-                    is QuickConnectState.Authorized -> user = qc.user
-
-                    else -> Unit
-                }
-            }
-        } catch (e: SiloException) {
-            Log.w(TAG, "The handoff was refused (${e.failure} ${e.status})")
-        }
-        if (user == null && info?.passwordLoginAvailable == true && _state.value.password.isNotEmpty()) {
-            val s = _state.value
-            val name = s.username.trim() + s.profileName.takeIf { it.isNotEmpty() }?.let { "#$it" }.orEmpty()
-            user = (authenticator.signIn(server, name, s.password) as? SignInResult.Success)?.user
-        }
-        val signedIn = user
-        when {
-            signedIn == null -> fail(R.string.nixie_silo_handoff_failed)
-
-            left -> authenticator.signOut(server.address, signedIn.accessToken, signedIn.deviceId)
-
-            // gone: end what was made
-            else -> finish(server, signedIn)
-        }
-    }
-
-    private suspend fun finish(server: ServerInfo, user: SignedInUser) {
-        // Saved only now, after the Jellyfin sign-in worked, and as one step the viewer leaving cannot cut in two.
-        withContext(NonCancellable) {
-            connector.adopt(server)
-            accounts.rememberServer(server)
-            accounts.rememberSilo(server.id, siloAddress)
-            accounts.rememberSignIn(user)
-            sessions.open(user.serverId, user.userId.toString())
-        }
-        endSession()
+        _state.update { it.copy(password = "", pin = "", status = null) }
+        // kept, but it didn't open: never Home without a session (the review's Minor 6: its own words)
+        if (!opened) return fail(R.string.nixie_silo_not_opened)
         if (left) return
         _events.send(UiEvent.Toast(R.string.quick_connect_signed_in))
         _events.send(UiEvent.Navigate(HomeRoute, clearBackStack = true))
@@ -444,7 +344,14 @@ class SiloSignInViewModel @Inject constructor(
 
     // ---- words for what went wrong
 
-    /** Any failure ends Silo's session and the code, forgets the profile and the layer password, and says it. */
+    /** The words of a contract that stops the sign-in; null for one Nixie speaks. */
+    private fun refusal(verdict: SiloContract.Verdict): Int? = when (verdict) {
+        SiloContract.Verdict.UpdateNixie -> R.string.nixie_silo_update_nixie
+        SiloContract.Verdict.ServerTooOld -> R.string.nixie_silo_server_too_old
+        SiloContract.Verdict.Usable -> null
+    }
+
+    /** Any failure ends Silo's session and the code, forgets the profile and the password, and says it. */
     private fun fail(words: Words) {
         endSession()
         _state.update {
@@ -459,15 +366,24 @@ class SiloSignInViewModel @Inject constructor(
 
     private fun fail(message: Int) = fail(message to emptyList())
 
-    private fun failWith(e: SiloException) = fail(
+    private fun failWith(e: SiloError) = fail(
         when (e.failure) {
             SiloFailure.Unreachable -> R.string.nixie_silo_unreachable to emptyList()
 
+            SiloFailure.UpgradeRequired -> R.string.nixie_silo_update_nixie to emptyList()
+
+            // the review's Minor 6: what Silo refused, what made no sense, and what failed on this TV, each in its words
+            SiloFailure.Malformed -> R.string.nixie_silo_odd_answer to emptyList()
+
             SiloFailure.Busy -> NixieServerBusy.message(
-                ServerBusyException(e.status, e.retryAfterSeconds?.coerceAtMost(MAX_TOLD)),
+                ServerBusyException(e.status, e.retryAfterMs?.let { (it / MS).toInt() }?.coerceAtMost(MAX_TOLD)),
             )
 
-            else -> R.string.nixie_silo_refused to emptyList()
+            else -> if (e.code == LOCAL_FAILURE) {
+                R.string.nixie_silo_failed_here to emptyList()
+            } else {
+                R.string.nixie_silo_refused to emptyList()
+            }
         },
     )
 
@@ -478,19 +394,22 @@ class SiloSignInViewModel @Inject constructor(
                 block()
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: SiloException) {
-                Log.w(TAG, "Silo answered ${e.status} (${e.failure})")
+            } catch (e: SiloError) {
+                Log.w(TAG, "Silo answered ${e.status} (${e.failure}${e.code?.let { ", $it" }.orEmpty()})")
                 if (!left) failWith(e)
             } catch (e: Exception) {
-                // Anything else (a reply of another shape, a failure on the Jellyfin side): plain words, never a crash.
-                Log.w(TAG, "The Silo sign-in failed (${e.javaClass.simpleName})")
-                if (!left) fail(R.string.nixie_silo_refused)
+                // Anything else failed on this TV (saving, opening): plain words of its own, never a crash.
+                Log.w(TAG, "The Silo sign-in failed on this TV (${e.javaClass.simpleName})")
+                if (!left) fail(R.string.nixie_silo_failed_here)
             }
         }
     }
 
     private companion object {
         const val TAG = "SiloSignIn"
+
+        /** SiloClient's code for a request OkHttp wouldn't make: a failure on this TV, not Silo's refusal. */
+        const val LOCAL_FAILURE = "request_not_made"
         const val MS = 1_000L
         const val NS = 1_000_000_000L
         const val MS_NS = 1_000_000L
@@ -499,5 +418,10 @@ class SiloSignInViewModel @Inject constructor(
 
         /** What is left over when the viewer goes: cleanup that must outlive the view model. */
         val cleanup = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+        fun hostOf(address: String): String {
+            val host = address.substringAfter("://").substringBefore('/').substringBefore(':')
+            return host.ifEmpty { address }
+        }
     }
 }

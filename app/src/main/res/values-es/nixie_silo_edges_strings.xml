@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Nixie contributors -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="nixie_silo_pin_ask">Escribe el PIN de este perfil.</string>
+    <string name="nixie_silo_pin_continue">Continuar</string>
+    <string name="nixie_silo_pin_failed">Silo no pudo comprobar el PIN. Inténtalo de nuevo; si sigue pasando, el registro tiene los detalles.</string>
+    <string name="nixie_silo_pin_locked_while">Demasiados PIN incorrectos. Este perfil está bloqueado unos minutos; inténtalo después o elige otro perfil.</string>
+    <plurals name="nixie_silo_pin_locked">
+        <item quantity="one">Demasiados PIN incorrectos. Este perfil está bloqueado durante %1$d minuto, más o menos; inténtalo después o elige otro perfil.</item>
+        <item quantity="many">Demasiados PIN incorrectos. Este perfil está bloqueado durante unos %1$d minutos; inténtalo después o elige otro perfil.</item>
+        <item quantity="other">Demasiados PIN incorrectos. Este perfil está bloqueado durante unos %1$d minutos; inténtalo después o elige otro perfil.</item>
+    </plurals>
+    <string name="nixie_silo_update_signed_in">Este servidor Silo necesita una versión más nueva de Nixie. Actualiza Nixie para seguir viendo.</string>
+</resources>

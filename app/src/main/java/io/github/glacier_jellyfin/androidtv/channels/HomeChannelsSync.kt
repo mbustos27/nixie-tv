@@ -27,6 +27,7 @@ import io.github.glacier_jellyfin.androidtv.core.data.settings.SettingsRepositor
 import io.github.glacier_jellyfin.androidtv.core.log.Log
 import io.github.mbustos27.nixie.tv.channels.NixieWatchNext
 import io.github.mbustos27.nixie.tv.data.StartLine
+import io.github.mbustos27.nixie.tv.data.watchnext.WatchNextOwner
 import io.github.mbustos27.nixie.tv.data.watchnext.WatchNextProfiles
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -97,11 +98,8 @@ class HomeChannelsSync @Inject constructor(
         // Signed out, or the age limit of the profile changed.
         scope.launch {
             accounts.state
-                .map { state ->
-                    state.users.filter { it.accessToken != null }.maxByOrNull { it.lastUsedAt }?.let {
-                        Triple(it.serverId, it.userId, it.protection)
-                    }
-                }
+                // Nixie (TV 1.1, B): signed in as AccountState says (a Silo profile by its account's session)
+                .map { state -> WatchNextOwner.refreshKey(state) }
                 .distinctUntilChanged()
                 .drop(1)
                 .collect { refresh(context) }
@@ -158,6 +156,8 @@ class HomeChannelsWorker(context: Context, params: WorkerParameters) : Coroutine
         fun nixieWatchNext(): NixieWatchNext // Nixie (tv-watchnext)
 
         fun nixieStartLine(): StartLine // Nixie (tv-home-start)
+
+        fun nixieMoveOver(): io.github.mbustos27.nixie.tv.silo.SiloMoveOver // Nixie (TV 1.1, E)
     }
 
     override suspend fun doWork(): Result {
@@ -167,6 +167,8 @@ class HomeChannelsWorker(context: Context, params: WorkerParameters) : Coroutine
         val startLine = EntryPointAccessors.fromApplication<Dependencies>(applicationContext).nixieStartLine()
         val young = StartLine.BACKGROUND_CAP_MS - startLine.sinceStart()
         if (young > 0) startLine.awaitAnyHomeSettled(young)
+        // Nixie (TV 1.1, E): TV 1.0.2's handoff servers moved over first: never a load through Silo's Jellyfin layer
+        EntryPointAccessors.fromApplication<Dependencies>(applicationContext).nixieMoveOver().run()
         val began = startLine.now()
         val content = try {
             EntryPointAccessors.fromApplication<Dependencies>(applicationContext).homeScreen().load()

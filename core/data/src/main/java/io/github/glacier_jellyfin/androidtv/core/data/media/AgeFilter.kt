@@ -33,7 +33,13 @@ data class AgeLimits(val maxOfficialRating: String?, val hasOfficialRating: Bool
  * visible and ask for the PIN when opened.
  */
 @Singleton
-class AgeFilter @Inject constructor(private val sessions: SessionManager, private val parental: ParentalControl) {
+class AgeFilter @Inject constructor(
+    private val sessions: SessionManager,
+    private val parental: ParentalControl,
+    // Nixie (TV 1.1, E): on Silo the titles' ratings (an episode's from its series), with no Jellyfin request.
+    private val nixieSilo: io.github.mbustos27.nixie.tv.silo.SiloAgeFilter =
+        io.github.mbustos27.nixie.tv.silo.SiloAgeFilter(),
+) {
     private val mutex = Mutex()
     private var cacheKey: Any? = null
     private val blockedCache = HashMap<UUID, Boolean>()
@@ -50,6 +56,7 @@ class AgeFilter @Inject constructor(private val sessions: SessionManager, privat
      */
     suspend fun screen(items: List<MediaItem>): List<MediaItem> {
         if (!parental.lock.value.protection.restricts || items.none { it.kind in Checked }) return items
+        sessions.session.value?.silo?.let { nixieSilo.note(it, items) } // Nixie (TV 1.1, E): their ratings, for blocked
         val blocked = blocked(items.filter { it.kind in Checked }.map { it.id })
         return if (hides) items.filterNot { it.id in blocked } else items.markLocked(blocked)
     }
@@ -57,6 +64,7 @@ class AgeFilter @Inject constructor(private val sessions: SessionManager, privat
     /** Marks the titles that open with the PIN; for pages the server already filtered while [hides]. */
     suspend fun mark(items: List<MediaItem>): List<MediaItem> {
         if (hides || !parental.lock.value.protection.restricts || items.none { it.kind in Checked }) return items
+        sessions.session.value?.silo?.let { nixieSilo.note(it, items) } // Nixie (TV 1.1, E): their ratings, for blocked
         return items.markLocked(blocked(items.filter { it.kind in Checked }.map { it.id }))
     }
 
@@ -95,6 +103,7 @@ class AgeFilter @Inject constructor(private val sessions: SessionManager, privat
         val session = sessions.session.value ?: return@withContext emptySet()
         val protection = parental.lock.value.protection
         if (!protection.restricts) return@withContext emptySet()
+        session.silo?.let { return@withContext nixieSilo.blocked(it, ids, protection) } // Nixie (TV 1.1, E)
         mutex.withLock {
             val key = Triple(session.server.id, session.user.userId, protection)
             if (key != cacheKey) {
@@ -136,6 +145,7 @@ class AgeFilter @Inject constructor(private val sessions: SessionManager, privat
      */
     private suspend fun effectiveAge(session: Session, protection: Protection): Int? {
         val age = protection.maxAge.age ?: return null
+        if (session.silo != null) return age // Nixie (TV 1.1, E): Silo enforces its profile's own limits itself
         if (policyUser != session.user.userId) {
             policyMaxAge = policyMaxAge(session.api)
             policyUser = session.user.userId

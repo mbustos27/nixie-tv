@@ -4,6 +4,7 @@ package io.github.mbustos27.nixie.tv.data
 
 import io.github.glacier_jellyfin.androidtv.core.data.SessionManager
 import io.github.glacier_jellyfin.androidtv.core.jellyfin.runSuspendCatching
+import io.github.mbustos27.nixie.tv.silo.SiloHome
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -26,7 +27,19 @@ interface EpisodeStates {
     suspend fun episodes(parentId: UUID): Map<UUID, ResumeSnapshot>
 
     suspend fun restore(itemId: UUID, to: ResumeSnapshot)
+
+    /** TV 1.1 (B): every episode of [back] put back; [restore] a few at a time, unless the server has a batch. */
+    suspend fun restoreAll(back: Map<UUID, ResumeSnapshot>) {
+        coroutineScope {
+            back.entries.chunked(RESTORES_AT_ONCE).forEach { chunk ->
+                chunk.map { (id, to) -> async { restore(id, to) } }.awaitAll()
+            }
+        }
+    }
 }
+
+/** Episodes put back at once by [EpisodeStates.restoreAll]. */
+private const val RESTORES_AT_ONCE = 6
 
 /** How an Undo after marking watched went. */
 sealed interface WatchedUndoResult {
@@ -79,11 +92,7 @@ class WatchedUndo(
         return runSuspendCatching {
             val now = server.episodes(parentId)
             val back = restores(before, now)
-            coroutineScope {
-                back.entries.chunked(PARALLEL).forEach { chunk ->
-                    chunk.map { (id, to) -> async { server.restore(id, to) } }.awaitAll()
-                }
-            }
+            server.restoreAll(back) // TV 1.1 (B): a few at a time, or Silo's batch
             val skipped = before.count { (id, was) -> now[id]?.let { it != was && id !in back } == true }
             if (skipped == 0) WatchedUndoResult.Restored else WatchedUndoResult.Partly(skipped)
         }.getOrElse { WatchedUndoResult.Failed }
@@ -91,7 +100,6 @@ class WatchedUndo(
 
     companion object {
         const val UNDO_MS = 10_000L
-        private const val PARALLEL = 6
 
         /**
          * The episodes to put back, with what to put back: those the marking changed and that are
@@ -106,12 +114,16 @@ class WatchedUndo(
     }
 }
 
-/** Nixie: the signed-in profile's episodes and their user data, for [WatchedUndo]. */
+/**
+ * Nixie: the signed-in profile's episodes and their user data, for [WatchedUndo]. TV 1.1 (B): on Silo, its own API
+ * (SiloHome): the season lists, then the unmarks and one `sync/progress` per 100 resume points.
+ */
 @Singleton
 class WatchedServer @Inject constructor(private val sessions: SessionManager) : EpisodeStates {
 
     override suspend fun episodes(parentId: UUID): Map<UUID, ResumeSnapshot> = withContext(Dispatchers.IO) {
         val session = checkNotNull(sessions.session.value) { "No profile is signed in" }
+        session.silo?.let { return@withContext SiloHome.episodes(it, parentId) } // TV 1.1 (B)
         session.api.libraryApi.getItems(
             userId = UUID.fromString(session.user.userId),
             parentId = parentId,
@@ -122,9 +134,15 @@ class WatchedServer @Inject constructor(private val sessions: SessionManager) : 
         ).content.items.mapNotNull { item -> item.userData?.let { item.id to it.toSnapshot() } }.toMap()
     }
 
+    override suspend fun restoreAll(back: Map<UUID, ResumeSnapshot>) {
+        val silo = checkNotNull(sessions.session.value) { "No profile is signed in" }.silo
+        if (silo != null) withContext(Dispatchers.IO) { SiloHome.restore(silo, back) } else super.restoreAll(back)
+    }
+
     override suspend fun restore(itemId: UUID, to: ResumeSnapshot) {
         withContext(Dispatchers.IO) {
             val session = checkNotNull(sessions.session.value) { "No profile is signed in" }
+            session.silo?.let { return@withContext SiloHome.restore(it, mapOf(itemId to to)) } // TV 1.1 (B)
             session.api.userDataApi.updateItemUserData(
                 itemId = itemId,
                 data = UpdateUserItemDataDto(

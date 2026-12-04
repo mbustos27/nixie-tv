@@ -24,6 +24,57 @@ versions, Glacier's release notes up to that version are kept as the base.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-04
+
+### Install
+- On the TV: type `is.gd/nixietv` into Downloader or a similar downloader app, or enter the code `6673217` in
+  Downloader. Either way you get the newest release. Nixie 1.0.3 also offers this update by itself when you come back
+  to it, unless its update check is off in Settings › System
+- Or download `Nixie-TV-1.1.0.apk` below and install it over 1.0.3 with a file manager on the box, or from a computer
+  with `adb install -r Nixie-TV-1.1.0.apk`. `Nixie-TV-1.1.0.apk.sha256` is its checksum (SECURITY.md shows how to
+  compare). Your sign-ins and settings stay
+
+### New
+- Silo, fully native: on a Silo server Nixie now uses only Silo's own API, never its Jellyfin address. Sign-in (a code
+  or a name and password), "Who's watching" with each profile's own PIN, Home's rows, the libraries and their A-Z rail,
+  collections and box sets, a title's page, seasons and episodes, people, search, favourites, watched marks, playback
+  with seeking, audio and subtitles, resume points, the next episode, live updates and the TV's home screen rows all
+  come from Silo itself
+- A Silo profile stays signed in when the app or the TV restarts, and switching between an account's profiles needs no
+  new sign-in
+- A Silo profile with a PIN asks for it again every time Nixie starts, also when it opens from the TV's home screen.
+  Until the PIN is given, the home screen shows none of that profile's titles. While Nixie keeps running, going back
+  to it needs no PIN
+- Large Silo libraries open at once and scroll page by page; a letter on the A-Z rail jumps straight there
+- An age limit set on this TV for a Silo profile hides the titles above it everywhere: lists, Home, search and the
+  TV's home screen rows. Episodes count with their show's rating
+- Servers you signed in to through Nixie 1.0.2's Silo sign-in move over by themselves: each profile signs in to Silo
+  once more, and everything saved on the TV stays
+
+### Improved
+- "Who's watching", the server list and Settings name a Silo server's build ("Silo 0a631fb9"), never a Jellyfin
+  version
+- When a Silo server needs a newer Nixie, Nixie says so in plain words
+
+### Known issues
+- On Silo there is no theme music, no Seerr requests, no music, live TV or home videos, and no log upload: Silo has
+  none of them
+- During playback on Silo, Nixie can move to a lower quality when the stream stalls, but not back up during the same
+  play
+- Silo profile pictures aren't shown yet; the profile's initial is
+
+### Checked before release
+- Every test passes (app, data, player, updater, design system and the Jellyfin client, with the Jellyfin tests
+  unchanged), and the code checks are clean
+- On the Android TV emulator against a local test Silo: sign-in by code and by password, "Who's watching" with a PIN
+  profile, Home, a library and its A-Z rail, a film, a show's seasons and episodes, search, playing a film (seek,
+  subtitles, stop, resume) and an episode into the next two, a restart (the PIN profile asked its PIN again, a profile
+  without one opened straight away), and the home screen's Continue watching row.
+  The server's own log counted no request to its Jellyfin address
+- On a test server with 25,000 films: paging, the A-Z rail and a 12+ age limit (15,046 titles shown, list, count and
+  letters agreeing)
+- The Jellyfin path: the basics checks on the emulator, unchanged from 1.0.3
+
 ## [1.0.3] - 2026-12-01
 
 ### Install

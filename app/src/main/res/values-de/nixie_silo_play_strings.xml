@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Nixie contributors -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- TV 1.1 (D): why Silo won't play a title, for the player's failure card (SiloPlayNotes). -->
+<resources>
+    <string name="nixie_silo_play_stream_limit">Dieses Konto spielt bereits so viele Videos ab, wie der Server erlaubt. Beende die Wiedergabe auf einem anderen Gerät und spiele dies dann erneut ab.</string>
+    <string name="nixie_silo_play_transcode_limit">Der Server wandelt bereits so viele Videos um, wie dieses Konto gleichzeitig umwandeln lassen darf. Beende die Wiedergabe auf einem anderen Gerät und spiele dies dann erneut ab.</string>
+    <string name="nixie_silo_play_not_ready">Der Server konnte dieses Video gerade nicht vorbereiten. Versuche es in ein paar Minuten noch einmal.</string>
+    <string name="nixie_silo_play_not_read_yet">Der Server hat diese Datei noch nicht fertig eingelesen. Versuche es später noch einmal.</string>
+    <string name="nixie_silo_play_unreadable">Der Server kann diese Datei nicht lesen: Sie fehlt vielleicht oder ist beschädigt.</string>
+    <string name="nixie_silo_play_session_ended">Diese Wiedergabe wurde auf dem Server beendet. Spiele sie erneut ab, um dort weiterzumachen, wo du aufgehört hast.</string>
+    <string name="nixie_silo_play_admin_ended">Der Server hat diese Wiedergabe beendet.</string>
+    <string name="nixie_silo_play_subtitles">Diese Untertitel können mit diesem Video nicht angezeigt werden. Schalte die Untertitel aus oder wähle andere und spiele es dann erneut ab.</string>
+    <string name="nixie_silo_play_audio">Diese Tonspur kann hier nicht abgespielt werden. Wähle eine andere Tonspur und spiele es dann erneut ab.</string>
+    <string name="nixie_silo_play_bitrate_limit">Dieses Video liegt über der Qualität, die der Server für diese Verbindung erlaubt, und der Server kann sie nicht senken.</string>
+    <string name="nixie_silo_play_title_not_allowed">Dieses Konto darf dieses Video nicht abspielen.</string>
+    <string name="nixie_silo_play_not_allowed">Dieses Konto darf auf dem Server keine Videos abspielen.</string>
+    <string name="nixie_silo_play_unavailable">Der Server kann gerade keine Videos abspielen.</string>
+    <string name="nixie_silo_play_header_authenticated">Der Server hat dieses Video in einer Form gesendet, die Nixie nicht öffnen kann. Versuche es später noch einmal.</string>
+    <string name="nixie_silo_play_no_file">Der Server hat dafür keine Datei zum Abspielen.</string>
+    <string name="nixie_silo_play_other">Dieses Video kann auf diesem Fernseher nicht abgespielt werden, und der Server kann es nicht passend umwandeln.</string>
+</resources>

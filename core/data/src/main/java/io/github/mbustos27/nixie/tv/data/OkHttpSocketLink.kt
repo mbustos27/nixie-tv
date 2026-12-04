@@ -77,14 +77,20 @@ object SocketMessages {
  * address. A handshake answered 401 or 403 fails with [SocketRefused].
  */
 @Singleton
-class OkHttpSocketLink @Inject constructor() : SocketLink {
+class OkHttpSocketLink @Inject constructor(
+    // TV 1.1 (E): a Silo session's live updates come from Silo's own events socket.
+    private val silo: io.github.mbustos27.nixie.tv.silo.SiloEventsLink,
+) : SocketLink {
 
     private val client = OkHttpClient.Builder()
         .readTimeout(0, TimeUnit.MILLISECONDS)
         .pingInterval(PING_SECONDS, TimeUnit.SECONDS)
         .build()
 
-    override fun open(session: Session): Flow<SocketEvent> = callbackFlow {
+    override fun open(session: Session): Flow<SocketEvent> =
+        if (session.silo != null) silo.open(session) else jellyfin(session) // TV 1.1 (E)
+
+    private fun jellyfin(session: Session): Flow<SocketEvent> = callbackFlow {
         val baseUrl = checkNotNull(session.api.baseUrl) { "The session has no server address" }
         val request = Request.Builder()
             .url(SocketMessages.socketUrl(baseUrl))

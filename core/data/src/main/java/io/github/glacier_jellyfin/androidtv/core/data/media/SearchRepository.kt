@@ -2,6 +2,7 @@ package io.github.glacier_jellyfin.androidtv.core.data.media
 
 import io.github.glacier_jellyfin.androidtv.core.data.Session
 import io.github.glacier_jellyfin.androidtv.core.data.SessionManager
+import io.github.mbustos27.nixie.tv.silo.SiloSearch
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -29,6 +30,7 @@ class SearchRepository @Inject constructor(private val sessions: SessionManager,
         val term = query.trim()
         if (term.isEmpty()) return@withContext emptyList()
         val session = requireSession()
+        session.silo?.let { return@withContext ageFilter.screen(SiloSearch.search(it, term)) } // Nixie (TV 1.1, C)
         val mapper = MediaMapper(session.api)
         coroutineScope {
             val titles = async { items(session) { copy(searchTerm = term) } }
@@ -65,6 +67,7 @@ class SearchRepository @Inject constructor(private val sessions: SessionManager,
     suspend fun byIds(ids: List<UUID>): List<MediaItem> = withContext(Dispatchers.IO) {
         if (ids.isEmpty()) return@withContext emptyList()
         val session = requireSession()
+        session.silo?.let { return@withContext ageFilter.screen(SiloSearch.byIds(it, ids)) } // Nixie (TV 1.1, C)
         val mapper = MediaMapper(session.api)
         val found = session.api.libraryApi.getItems(
             userId = session.userId,
@@ -78,6 +81,7 @@ class SearchRepository @Inject constructor(private val sessions: SessionManager,
     /** Shown before anything is typed ("Suggestions"). */
     suspend fun suggestions(): List<MediaItem> = withContext(Dispatchers.IO) {
         val session = requireSession()
+        session.silo?.let { return@withContext ageFilter.screen(SiloSearch.suggestions(it)) } // Nixie (TV 1.1, C)
         val mapper = MediaMapper(session.api)
         session.api.suggestionApi.getSuggestions(
             userId = session.userId,

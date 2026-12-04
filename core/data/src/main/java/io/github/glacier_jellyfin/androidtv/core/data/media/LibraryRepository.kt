@@ -8,6 +8,7 @@ import io.github.mbustos27.nixie.tv.data.library.NixieLibraryPaging
 import io.github.mbustos27.nixie.tv.data.library.PageTiming
 import io.github.mbustos27.nixie.tv.data.library.ServerSort
 import io.github.mbustos27.nixie.tv.jellyfin.NixieRequestClock
+import io.github.mbustos27.nixie.tv.silo.SiloBrowse
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
@@ -229,6 +230,8 @@ class LibraryRepository @Inject constructor(
     private val store: NameIndexStore,
 ) {
 
+    private val onSilo = SiloBrowse(ageFilter) // Nixie (TV 1.1, A): browsing on Silo's own API
+
     private val _progress = MutableStateFlow<LoadProgress?>(null)
 
     /** The whole list the grid waits for, while it takes more than one request; null otherwise. */
@@ -252,6 +255,7 @@ class LibraryRepository @Inject constructor(
         fromLetter: Char? = null, // Nixie (TV-S13)
     ): LibraryPage = withContext(Dispatchers.IO) {
         val session = requireSession()
+        session.silo?.let { return@withContext onSilo.page(it, query, start, limit, fromLetter) } // Nixie (TV 1.1, A)
         // Nixie (TV-S13): an A–Z jump's page, from its letter.
         fromLetter?.let { letter ->
             val bounds = NixieLibraryPaging.letterStart(letter, query.orderDescending)
@@ -280,6 +284,7 @@ class LibraryRepository @Inject constructor(
 
     /** The share of [query]'s titles that name an artist, from the same index the grid pages through. */
     suspend fun artistShare(query: LibraryQuery): Float = withContext(Dispatchers.IO) {
+        requireSession().silo?.let { return@withContext 1f } // Nixie (TV 1.1, A): Silo has no music videos
         val entries = listing(requireSession(), query).source
         if (entries.isEmpty()) 1f else entries.count { it.artist != null } / entries.size.toFloat()
     }
@@ -287,6 +292,7 @@ class LibraryRepository @Inject constructor(
     /** Nixie (TV-S1): fetched in the [background] (big pages, uncounted) when nobody waits for it, else as a wait. */
     suspend fun availableLetters(query: LibraryQuery, background: Boolean = false): Set<Char> =
         withContext(Dispatchers.IO) {
+            requireSession().silo?.let { return@withContext onSilo.availableLetters(it, query) } // Nixie (TV 1.1, A)
             val list = listing(requireSession(), query, waited = !background).list
             (0 until list.size).mapNotNullTo(mutableSetOf()) { list.letterAt(it) }
         }
@@ -297,6 +303,7 @@ class LibraryRepository @Inject constructor(
      */
     suspend fun knownLetters(query: LibraryQuery): Set<Char>? = withContext(Dispatchers.IO) {
         val session = requireSession()
+        session.silo?.let { return@withContext onSilo.knownLetters(it, query) } // Nixie (TV 1.1, A)
         val key = indexKey(session, query)
         if (!query.listedWhole && cachedIndex(key) == null && store.savedAt(key) == null) return@withContext null
         val list = listing(session, query).list
@@ -308,6 +315,7 @@ class LibraryRepository @Inject constructor(
      * rail offers every letter while its index is not known), the first title after it, else the last one.
      */
     suspend fun indexOfLetter(query: LibraryQuery, letter: Char): Int = withContext(Dispatchers.IO) {
+        requireSession().silo?.let { return@withContext onSilo.indexOfLetter(it, query, letter) } // Nixie (TV 1.1, A)
         val list = listing(requireSession(), query).list
         (0 until list.size).firstOrNull { list.letterAt(it) == letter }
             ?: NixieLibraryPaging.nearestLetter(letter, query.orderDescending, list.size) { list.letterAt(it) }
@@ -315,11 +323,13 @@ class LibraryRepository @Inject constructor(
 
     /** Position of the title [id] in the current order; null when the list does not hold it. */
     suspend fun indexOf(query: LibraryQuery, id: UUID): Int? = withContext(Dispatchers.IO) {
+        requireSession().silo?.let { return@withContext null } // Nixie (TV 1.1, A): no index on Silo
         listing(requireSession(), query).list.entries.indexOfFirst { it.id == id }.takeIf { it >= 0 }
     }
 
     /** Every title of [query] in the grid's order, for playing them one after another. */
     suspend fun ids(query: LibraryQuery): List<UUID> = withContext(Dispatchers.IO) {
+        requireSession().silo?.let { return@withContext onSilo.ids(it, query) } // Nixie (TV 1.1, A)
         listing(requireSession(), query).list.entries.map { it.id }
     }
 
@@ -329,6 +339,7 @@ class LibraryRepository @Inject constructor(
         index: Int,
         columns: Int,
     ): Int = withContext(Dispatchers.IO) {
+        requireSession().silo?.let { return@withContext onSilo.rowStart(index, columns) } // Nixie (TV 1.1, A)
         listing(requireSession(), query).list.rowStart(index, columns)
     }
 
@@ -342,6 +353,7 @@ class LibraryRepository @Inject constructor(
      */
     suspend fun firstPage(query: LibraryQuery, limit: Int): LibraryPage = withContext(Dispatchers.IO) {
         val session = requireSession()
+        session.silo?.let { return@withContext onSilo.firstPage(it, query, limit) } // Nixie (TV 1.1, A)
         if (NixieLibraryPaging.pagesOnServer(query) && !indexReady(session, query)) {
             // Uncounted: the count of a big library is its own request, after the first row (DESIGN-RULES 3).
             serverPage(session, query, 0, limit, known = null)
@@ -352,6 +364,7 @@ class LibraryRepository @Inject constructor(
 
     /** Whether [query]'s index is in memory (and a fresh look would not fetch it again): its order is the app's. */
     suspend fun indexReady(query: LibraryQuery): Boolean = withContext(Dispatchers.IO) {
+        requireSession().silo?.let { return@withContext false } // Nixie (TV 1.1, A): Silo's lists page in its order
         indexReady(requireSession(), query)
     }
 
@@ -435,6 +448,7 @@ class LibraryRepository @Inject constructor(
         total: Int? = null,
     ): Int = withContext(Dispatchers.IO) {
         val session = requireSession()
+        session.silo?.let { return@withContext onSilo.serverPosition(it, query, letter) } // Nixie (TV 1.1, A)
 
         suspend fun titlesBefore(name: String?) = fetch(
             session,

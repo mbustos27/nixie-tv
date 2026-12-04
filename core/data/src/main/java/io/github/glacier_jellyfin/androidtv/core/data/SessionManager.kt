@@ -4,6 +4,7 @@ import io.github.glacier_jellyfin.androidtv.core.jellyfin.Authenticator
 import io.github.glacier_jellyfin.androidtv.core.log.Log
 import io.github.mbustos27.nixie.tv.jellyfin.deviceFor
 import io.github.mbustos27.nixie.tv.jellyfin.installDeviceId
+import io.github.mbustos27.nixie.tv.silo.SiloSessions
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
@@ -24,6 +25,8 @@ data class Session(
     val api: ApiClient,
     // Nixie: the install's device id; the profile's own is `api.deviceInfo.id` (DeviceIds).
     val installDeviceId: String = api.deviceInfo.id,
+    // Nixie (TV 1.1, S0): Silo's own API as this profile; null on Jellyfin. With it, [api] is a SiloTripwire.
+    val silo: io.github.mbustos27.nixie.tv.silo.SiloSession? = null,
 ) {
     /** Jellyfin's `Authorization` header for requests the SDK client does not make (the player, raw HTTP). */
     fun authorization(): String = AuthorizationHeaderBuilder.buildHeader(
@@ -40,6 +43,8 @@ class SessionManager @Inject constructor(
     private val jellyfin: Jellyfin,
     private val accounts: AccountRepository,
     private val authenticator: Authenticator,
+    // Nixie (TV 1.1, S0): the native Silo sessions (one per account); the default serves tests without a graph.
+    private val nixieSilo: SiloSessions = SiloSessions.standalone(accounts),
 ) {
     private val _session = MutableStateFlow<Session?>(null)
     val session: StateFlow<Session?> = _session.asStateFlow()
@@ -49,6 +54,7 @@ class SessionManager @Inject constructor(
         val state = accounts.current()
         val server = state.servers.firstOrNull { it.id == serverId } ?: return false
         val user = state.users.firstOrNull { it.serverId == serverId && it.userId == userId } ?: return false
+        if (user.nixieSilo != null) return nixieOpen(nixieSilo.session(server, user, jellyfin)) // Nixie (TV 1.1, S0)
         val token = user.accessToken ?: return false
         // Nixie: requests go out as the profile's own device id; a sign-in from before keeps the install's.
         if (user.deviceId == null) accounts.pinDeviceId(serverId, userId, jellyfin.installDeviceId)
@@ -65,6 +71,13 @@ class SessionManager @Inject constructor(
     }
 
     private val nixieScope = CoroutineScope(SupervisorJob() + Dispatchers.IO) // Nixie (tv-home-start)
+
+    // Nixie (TV 1.1, S0): a Silo profile opened on its account's session; false when the account has none (signed out).
+    private fun nixieOpen(session: Session?): Boolean {
+        _session.value = session ?: return false
+        nixieScope.launch { accounts.markUsed(session.server.id, session.user.userId) }
+        return true
+    }
 
     /** Back to profile selection; the profile stays signed in. */
     fun leave() {
@@ -112,6 +125,7 @@ class SessionManager @Inject constructor(
 
     private suspend fun endOnServer(): Session? {
         val current = _session.value ?: return null
+        if (current.silo != null) nixieSilo.signOut(current.server.id, current.user.userId) // Nixie (TV 1.1, S0)
         val token = current.user.accessToken
         if (token != null) {
             // Nixie: with the device id the token belongs to.

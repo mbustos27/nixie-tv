@@ -1,5 +1,9 @@
 """Nixie for TV 1.0.2 (Silo, native step 2a): the silo profile's native face, from briefs/silo (auth-api.md, device-login.md).
 Ported from the desktop fake (fluentfin-mpv sg191-native, silonative.py). From the contract, not measured: the live QA Silo is the check.
+Nixie for TV 1.1 (S0): renamed from silonative.py, because the pinned desktop fake (desktop/, 1.11.0) has a silonative module of its
+own and both would be the module "silonative" on sys.path; its state lives in its own names on the server (tv_silo, tv_native_*),
+apart from the desktop's silo, native_tokens, native_devices and native_fails. Only the TV's silo and silo-10.12 profiles use it; the
+silo-native profile is the desktop's own (desktop/silonative.py).
 
 Silo's own routes (/api/v2/...) are served on the same listener as the Jellyfin layer, so /System/Info/Public also answers here
 (the live QA server keeps them apart: 8290 and 8296). Options (silofake): native_layer on | off | badurl | nourl,
@@ -18,13 +22,13 @@ def is_native(low):
 
 
 def ensure_state(outer):
-    if not hasattr(outer, "native_tokens"):
-        outer.native_tokens, outer.native_devices, outer.native_fails = {}, {}, Counter()
+    if not hasattr(outer, "tv_native_tokens"):
+        outer.tv_native_tokens, outer.tv_native_devices, outer.tv_native_fails = {}, {}, Counter()
 
 
 def _profiles(outer):
     items = [{"id": "prof-main", "name": "Main", "has_pin": False, "is_primary": True}]
-    if outer.silo.get("native_profiles") == "pin":
+    if outer.tv_silo.get("native_profiles") == "pin":
         items.append({"id": "prof-locked", "name": "locked", "has_pin": True, "is_primary": False})
     return items
 
@@ -36,7 +40,7 @@ def _account(outer, uid):
 
 def _pair(outer, uid):
     token = secrets.token_hex(24)
-    outer.native_tokens[token] = uid
+    outer.tv_native_tokens[token] = uid
     return {"access_token": token, "refresh_token": secrets.token_hex(24), "expires_in": 900, "user": _account(outer, uid)}
 
 
@@ -49,7 +53,7 @@ def handle(outer, h, method, path):
     """Answer a request to Silo's own address. Returns after answering."""
     p = path.rstrip("/") or "/"
     low = p.lower()
-    s = outer.silo
+    s = outer.tv_silo
     ensure_state(outer)
     h.route = "native"
     route = low[len("/api/v2"):]
@@ -59,22 +63,22 @@ def handle(outer, h, method, path):
         body = h._body()
         name = str(body.get("username") or "").lower()
         uid = next((u for u, v in outer.users.items() if v["name"].lower() == name), None)
-        if s.get("lock_after") and outer.native_fails[name] >= s["lock_after"]:
+        if s.get("lock_after") and outer.tv_native_fails[name] >= s["lock_after"]:
             return h._send(429, b'{"code":"rate_limited"}', "application/json", {"Retry-After": "900"})
         if uid is None or not secrets.compare_digest(outer.users[uid]["password"], str(body.get("password") or "")):
-            outer.native_fails[name] += 1
+            outer.tv_native_fails[name] += 1
             return h._json(401, {"code": "login_failed"})
         return h._json(200, _pair(outer, uid))
     if route == "/auth/device/start" and method == "POST":
         code = "".join(secrets.choice("0123456789") for _ in range(8))
         dev = secrets.token_hex(16)
-        outer.native_devices[dev] = {"code": code, "state": "pending", "uid": None}
+        outer.tv_native_devices[dev] = {"code": code, "state": "pending", "uid": None}
         return h._json(201, {"device_code": dev, "user_code": code[:4] + "-" + code[4:], "match_code": "a b",
                              "verification_uri": outer.url + "/activate",
                              "verification_uri_complete": "", "expires_at": "", "expires_in": 900, "interval": 1,
                              "device_name": "", "device_platform": "", "client_purpose": "device_login", "temporary": False})
     if route == "/auth/device/poll" and method == "POST":
-        entry = outer.native_devices.get(str(h._body().get("device_code") or ""))
+        entry = outer.tv_native_devices.get(str(h._body().get("device_code") or ""))
         if not entry:
             return h._json(404, {"code": "not_found"})
         if entry["state"] == "approved":
@@ -84,22 +88,22 @@ def handle(outer, h, method, path):
         return h._json(200, {"status": entry["state"], "poll_after": 1, "opened": False, "profile_id": "", "profile_token": "",
                              "temporary": False})
     if route == "/auth/device/approve" and method == "POST":
-        uid = outer.native_tokens.get(_bearer(h))
+        uid = outer.tv_native_tokens.get(_bearer(h))
         if uid is None:
             return h._json(401, None)
         code = re.sub(r"\D", "", str(h._body().get("code") or ""))
-        entry = next((e for e in outer.native_devices.values() if e["code"] == code and e["state"] == "pending"), None)
+        entry = next((e for e in outer.tv_native_devices.values() if e["code"] == code and e["state"] == "pending"), None)
         if not entry:
             return h._json(404, {"code": "not_found"})
         entry["state"], entry["uid"] = "approved", uid
         return h._json(200, {"status": "approved"})
     if route == "/auth/device/deny" and method == "POST":
         code = re.sub(r"\D", "", str(h._body().get("code") or ""))
-        entry = next((e for e in outer.native_devices.values() if e["code"] == code), None)
+        entry = next((e for e in outer.tv_native_devices.values() if e["code"] == code), None)
         if entry:
             entry["state"] = "denied"
         return h._json(200, {"status": "denied"})
-    uid = outer.native_tokens.get(_bearer(h))
+    uid = outer.tv_native_tokens.get(_bearer(h))
     if uid is None:
         return h._json(401, {"code": "authentication_required"})
     if route == "/profiles" and method == "GET":
@@ -126,6 +130,6 @@ def handle(outer, h, method, path):
                 entry["user"] = uid
         return h._json(200, {"status": "approved"}) if entry else h._json(404, {"code": "not_found"})
     if route == "/auth/logout" and method == "POST":
-        outer.native_tokens.pop(_bearer(h), None)
+        outer.tv_native_tokens.pop(_bearer(h), None)
         return h._send(204)
     return h._json(404, {"code": "not_found"})

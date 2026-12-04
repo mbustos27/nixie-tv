@@ -45,6 +45,8 @@ class NixieWatchNext internal constructor(
     private val provider: () -> Boolean,
     private val refresh: () -> Unit,
     dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    /** TV 1.1 (B): the rows written again in so many ms (SiloLauncherArt: before Silo's signed pictures expire). */
+    private val refreshIn: (Long) -> Unit = {},
 ) {
     @Inject
     constructor(
@@ -56,6 +58,7 @@ class NixieWatchNext internal constructor(
         clock = System::currentTimeMillis,
         provider = { HomeChannels(context).available },
         refresh = { HomeChannelsSync.refresh(context) },
+        refreshIn = { SiloLauncherArt.schedule(context, it) },
     )
 
     /** Every write to the home screen's rows takes it, the background work's too: one writes at a time. */
@@ -127,6 +130,8 @@ class NixieWatchNext internal constructor(
         hidden.values.removeAll { it <= now }
         val shown = if (show) content.continueWatching.filterNot { it.item.id.toString() in hidden } else emptyList()
         write(content.copy(continueWatching = shown))
+        // TV 1.1 (B): Silo's pictures expire; the rows are written again before the first does
+        SiloLauncherArt.refreshInMs(content, now)?.let { safely("Scheduling the pictures' refresh") { refreshIn(it) } }
     }
 
     // ---- Following the app (HomeChannelsSync) ----

@@ -16,6 +16,7 @@ import io.github.glacier_jellyfin.androidtv.core.data.media.MediaItem
 data class LivePatch(val content: HomeContent, val reload: Boolean)
 
 fun HomeContent.withUserData(change: UserDataChange): LivePatch {
+    if (change.reload) return LivePatch(this, reload = true) // TV 1.1 (E): Silo's quiet reload
     val id = change.itemId
     fun List<MediaItem>.patched() = map { if (it.id == id) it.withUserData(change) else it }
     val inContinue = continueWatching.any { it.id == id }
@@ -50,7 +51,7 @@ private fun needsReload(
 
 /** The cards of the hero, patched like the rows (they stay put: the hero is made on reloads). */
 fun List<MediaItem>.withUserData(change: UserDataChange): List<MediaItem> =
-    map { if (it.id == change.itemId) it.withUserData(change) else it }
+    if (change.reload) this else map { if (it.id == change.itemId) it.withUserData(change) else it }
 
 private fun MediaItem.withUserData(change: UserDataChange): MediaItem {
     val positionMs = change.positionTicks / TICKS_PER_MS

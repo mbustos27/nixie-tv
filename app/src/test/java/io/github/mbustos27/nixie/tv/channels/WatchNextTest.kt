@@ -107,6 +107,31 @@ class WatchNextTest {
         rows().singleOrNull { internalId(it) == WatchNextIds.of(key(owner), item.toString()) }
 
     @Test
+    fun publish_siloSignedPictures_theRowsAreWrittenAgainBeforeTheFirstExpires() {
+        // TV 1.1 (B): the launcher keeps the addresses it was given, and Silo's expire (SiloLauncherArt)
+        val scheduled = mutableListOf<Long>()
+        val nixie = NixieWatchNext(
+            context,
+            profiles,
+            clock = { now + scheduler.currentTime },
+            provider = { true },
+            refresh = { refreshes++ },
+            dispatcher = StandardTestDispatcher(scheduler),
+            refreshIn = { scheduled += it },
+        )
+        publish(nixie, content(alice))
+        assertTrue("a Jellyfin server's pictures schedule nothing", scheduled.isEmpty())
+
+        val hours = 6 * 3_600_000L
+        val signed = "http://127.0.0.1:8290/api/v2/artwork/a/w500.png?exp=${(now + hours) / 1000}&sig=s"
+        val content = content(alice).let { c ->
+            c.copy(recentlyAdded = c.recentlyAdded.map { it.copy(item = it.item.copy(posterUrl = signed)) })
+        }
+        publish(nixie, content)
+        assertEquals(listOf(hours - SiloLauncherArt.MARGIN_MS), scheduled)
+    }
+
+    @Test
     fun insert_oneRowPerTitle_withTheTitlesFacts_andAnIntentThatResumes() {
         publish(watchNext(), content(alice))
 

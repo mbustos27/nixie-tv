@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Nixie contributors -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- TV 1.1 (D): why Silo won't play a title, for the player's failure card (SiloPlayNotes). -->
+<resources>
+    <string name="nixie_silo_play_stream_limit">This account is already playing as many videos as the server allows. Stop playing on another device, then play this again.</string>
+    <string name="nixie_silo_play_transcode_limit">The server is already converting as many videos as this account may have converted at once. Stop playing on another device, then play this again.</string>
+    <string name="nixie_silo_play_not_ready">The server couldn\'t get this video ready right now. Try again in a few minutes.</string>
+    <string name="nixie_silo_play_not_read_yet">The server hasn\'t finished reading this file yet. Try again later.</string>
+    <string name="nixie_silo_play_unreadable">The server can\'t read this file: it may be missing or damaged.</string>
+    <string name="nixie_silo_play_session_ended">This play ended on the server. Play it again to carry on from where you left off.</string>
+    <string name="nixie_silo_play_admin_ended">The server ended this play.</string>
+    <string name="nixie_silo_play_subtitles">These subtitles can\'t be shown with this video. Turn subtitles off or choose others, then play it again.</string>
+    <string name="nixie_silo_play_audio">This audio track can\'t play here. Choose another audio track, then play it again.</string>
+    <string name="nixie_silo_play_bitrate_limit">This video is above the quality the server allows on this connection, and the server can\'t lower it.</string>
+    <string name="nixie_silo_play_title_not_allowed">This account can\'t play this video.</string>
+    <string name="nixie_silo_play_not_allowed">This account can\'t play videos on the server.</string>
+    <string name="nixie_silo_play_unavailable">The server can\'t play videos right now.</string>
+    <string name="nixie_silo_play_header_authenticated">The server sent this video in a form Nixie can\'t open. Try playing it again later.</string>
+    <string name="nixie_silo_play_no_file">The server has no file to play for this.</string>
+    <string name="nixie_silo_play_other">This video can\'t play on this TV, and the server can\'t convert it into one that can.</string>
+</resources>

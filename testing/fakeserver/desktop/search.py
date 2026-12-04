@@ -9,7 +9,7 @@
 - /Search/Hints: the same matching under one limit, people in unless includePeople=false; an empty term is a 400.
 - /Persons?searchTerm=: people whose cleaned name holds the cleaned term.
 - mode "loose" (FAKESERVER_SEARCH_MODE=loose, or POST /__harness/search {"mode": "loose"}): any word of the term, as a
-  search plugin (an external provider) may answer: a real server with one gave "it's always sunny" hundreds of films.
+  search plugin (an external provider) may answer: the owner's 12.4 server gave "it's always sunny" 295 films.
 Stdlib only.
 """
 

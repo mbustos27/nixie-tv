@@ -31,8 +31,8 @@ import io.github.glacier_jellyfin.androidtv.ui.UiEvent
 
 /**
  * TV 1.0.2 (Silo native, step 2a): signing in to a Silo server by its own address. A code first (shown as Quick Connect
- * shows its code, with the page to open), a password as the other way, then the profile (and its PIN) and, if Silo gave no
- * address that answers, the Jellyfin address to type. See [SiloSignInViewModel].
+ * shows its code, with the page to open), a password as the other way, then the profile (and its PIN). TV 1.1 (S0): that
+ * native sign-in is the session; nothing goes to Silo's Jellyfin layer. See [SiloSignInViewModel].
  */
 @Composable
 fun SiloSignInScreen(onNavigate: (UiEvent.Navigate) -> Unit, viewModel: SiloSignInViewModel = hiltViewModel()) {
@@ -95,33 +95,6 @@ fun SiloSignInScreen(onNavigate: (UiEvent.Navigate) -> Unit, viewModel: SiloSign
                     SetupButton(stringResource(R.string.signin_title), onClick = viewModel::submitPin, primary = true)
                 }
 
-                SiloStage.Address -> Column(verticalArrangement = Arrangement.spacedBy(26.dp)) {
-                    InputField(
-                        label = stringResource(R.string.nixie_silo_address),
-                        icon = GlacierIcons.Server,
-                        value = state.jellyfinAddress,
-                        placeholder = "http://",
-                        editing = keyboardOpen && state.field == SiloField.Address,
-                        onClick = { typing(SiloField.Address) },
-                        focusRequester = first,
-                    )
-                    SetupButton(
-                        stringResource(R.string.nixie_silo_address_use),
-                        onClick = viewModel::useJellyfinAddress,
-                        primary = true,
-                    )
-                }
-
-                SiloStage.Confirm -> Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    SetupButton(
-                        stringResource(R.string.nixie_silo_address_use),
-                        onClick = viewModel::acceptProposed,
-                        primary = true,
-                        modifier = Modifier.focusRequester(first),
-                    )
-                    SetupButton(stringResource(R.string.nixie_silo_confirm_other), onClick = viewModel::typeAnother)
-                }
-
                 SiloStage.Working -> Unit
             }
         }
@@ -135,7 +108,6 @@ fun SiloSignInScreen(onNavigate: (UiEvent.Navigate) -> Unit, viewModel: SiloSign
                     SiloField.Username -> state.username
                     SiloField.Password -> state.password
                     SiloField.Pin -> state.pin
-                    SiloField.Address -> state.jellyfinAddress
                 },
                 onTextChange = { viewModel.setText(field, it) },
                 open = keyboardOpen,
@@ -148,7 +120,6 @@ fun SiloSignInScreen(onNavigate: (UiEvent.Navigate) -> Unit, viewModel: SiloSign
                             viewModel.edit(null)
                             if (done && field == SiloField.Password) viewModel.signInWithPassword()
                             if (done && field == SiloField.Pin) viewModel.submitPin()
-                            if (done && field == SiloField.Address) viewModel.useJellyfinAddress()
                         }
                     }
                 },

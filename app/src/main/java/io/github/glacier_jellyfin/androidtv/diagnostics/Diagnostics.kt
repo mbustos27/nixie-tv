@@ -16,6 +16,7 @@ import io.github.glacier_jellyfin.androidtv.core.jellyfin.playback.MediaCapabili
 import io.github.glacier_jellyfin.androidtv.core.log.Log
 import io.github.glacier_jellyfin.androidtv.core.player.FfmpegAudio
 import io.github.glacier_jellyfin.androidtv.ui.TvPlatform
+import io.github.mbustos27.nixie.tv.silo.SiloDiagnostics
 import java.net.Inet4Address
 import java.time.LocalDateTime
 import java.time.ZonedDateTime
@@ -46,6 +47,7 @@ class Diagnostics @Inject constructor(
      */
     suspend fun sendToServer(): String = withContext(Dispatchers.IO) {
         val session = checkNotNull(sessions.session.value) { "No one is signed in" }
+        check(session.silo == null) { "A Silo server takes no app logs" } // Nixie (TV 1.1, E)
         val fileName = session.api.systemApi.logFile(report(MAX_UPLOAD_BYTES)).content.fileName
         Log.crashReported()
         fileName
@@ -71,7 +73,9 @@ class Diagnostics @Inject constructor(
     /** The summary and as much of the log as fits into [maxBytes]. */
     private suspend fun report(maxBytes: Int): String {
         val session = sessions.session.value
-        val version = session?.let {
+        // Nixie (TV 1.1, E): a Silo server's own system/info and system/identity
+        val nixieSilo = session?.silo?.let { silo -> SiloDiagnostics.line(silo, session.server) }
+        val version = session?.takeIf { it.silo == null }?.let {
             try {
                 it.api.systemApi.getPublicSystemInfo().content.version
             } catch (e: CancellationException) {
@@ -83,7 +87,7 @@ class Diagnostics @Inject constructor(
         }
         // Nixie (tv-1.0-privacy): the device summary goes through the anonymiser too, with the same numbers as the log.
         val anonymizer = Anonymizer.of(accounts.current())
-        val header = anonymizer.apply(header(version))
+        val header = anonymizer.apply(header(version, nixieSilo))
         val budget = maxBytes - header.encodeToByteArray().size - 1
         // Placeholders can be longer than what they replace, so cut again afterwards.
         val log = anonymizer.apply(Log.read(budget))
@@ -108,7 +112,7 @@ class Diagnostics @Inject constructor(
             ?.hostAddress
     }
 
-    private fun header(serverVersion: String?): String = buildString {
+    private fun header(serverVersion: String?, nixieSilo: String? = null): String = buildString {
         appendLine("Nixie for TV ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}, ${BuildConfig.BUILD_TYPE})")
         appendLine("Created: ${ZonedDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)}")
         val platform = TvPlatform.of(context).name
@@ -127,7 +131,7 @@ class Diagnostics @Inject constructor(
         appendLine("Device profile built from:")
         DeviceReport.capabilities(capabilities.capabilities, capabilities.iec61937()).forEach(::appendLine)
         appendLine("FFmpeg: ${FfmpegAudio.version() ?: "not included"}")
-        appendLine("Server: Jellyfin ${serverVersion ?: "unknown"}")
+        appendLine(nixieSilo ?: "Server: Jellyfin ${serverVersion ?: "unknown"}") // Nixie (TV 1.1, E)
         appendLine("Detailed logging: ${if (Log.verbose) "on" else "off"}")
         // Nixie (tv-1.0-fixes): every other network address and host name too (NetworkScrub).
         appendLine("Anonymised: server addresses and names, user names, other addresses and host names, access tokens")

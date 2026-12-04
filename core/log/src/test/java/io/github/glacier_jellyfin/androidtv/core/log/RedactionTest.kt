@@ -30,6 +30,21 @@ class RedactionTest {
         assertEquals("secret=<hidden>", Redaction.apply("secret=0a1b2c"))
     }
 
+    // Nixie (TV 1.1, F): Silo's stream reference
+    @Test
+    fun `hides Silo's st in a stream or sidecar URL, and leaves a bare st alone`() {
+        assertEquals(
+            "http://silo.test/api/v2/stream/s1?st=<hidden>",
+            Redaction.apply("http://silo.test/api/v2/stream/s1?st=eyJ2IjoxfQ.c2ln-_x"),
+        )
+        assertEquals(
+            "GET /api/v2/stream/s1/subtitles/0?file_id=4&st=<hidden> 401",
+            Redaction.apply("GET /api/v2/stream/s1/subtitles/0?file_id=4&st=eyJ2IjoxfQ.c2ln 401"),
+        )
+        val bare = "1st: first try; st=at the start of a line is no URL"
+        assertEquals(bare, Redaction.apply(bare))
+    }
+
     @Test
     fun `leaves other text alone`() {
         val text = "Playback failed: HTTP 500 for item 1f2e3d, tokens left 3"

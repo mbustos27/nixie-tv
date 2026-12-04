@@ -202,6 +202,8 @@ fun ItemDetails.forVersion(id: String?): ItemDetails {
         ),
         tracks = version.tracks,
         trickplay = version.trickplay,
+        // Nixie (TV 1.1, C): on Silo the file played is the version's (Jellyfin's fileId is null with versions)
+        fileId = fileId?.let { version.id },
     )
 }
 

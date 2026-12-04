@@ -46,9 +46,16 @@ object ContinueWatchingRules {
         item: BaseItemDto,
         now: LocalDateTime,
         days: Int,
+    ): Boolean = isStale(item.rowFacts(), now, days)
+
+    /** TV 1.1 (S0): [isStale] of a title's [RowFacts] (Jellyfin's or Silo's). */
+    fun isStale(
+        item: RowFacts,
+        now: LocalDateTime,
+        days: Int,
     ): Boolean {
         if (days <= 0) return false
-        val last = item.userData?.lastPlayedDate ?: return false
+        val last = item.lastPlayed ?: return false
         return last.isBefore(now.minusDays(days.toLong()))
     }
 
@@ -58,10 +65,12 @@ object ContinueWatchingRules {
      * the watched mark while it plays again) has a resume point and stays; without it any item
      * marked watched goes.
      */
-    fun isWatchedNotInProgress(item: BaseItemDto, rewatching: Boolean): Boolean {
-        val data = item.userData ?: return false
-        return data.played && (!rewatching || data.playbackPositionTicks <= 0)
-    }
+    fun isWatchedNotInProgress(item: BaseItemDto, rewatching: Boolean): Boolean =
+        isWatchedNotInProgress(item.rowFacts(), rewatching)
+
+    /** TV 1.1 (S0): [isWatchedNotInProgress] of a title's [RowFacts] (Jellyfin's or Silo's). */
+    fun isWatchedNotInProgress(item: RowFacts, rewatching: Boolean): Boolean =
+        item.played && (!rewatching || item.positionTicks <= 0)
 
     /**
      * The two rows from the server's answers: Continue Watching is [resume] less stale and
@@ -73,21 +82,65 @@ object ContinueWatchingRules {
         nextUp: List<BaseItemDto>,
         settings: NixieHomeSettings,
         now: LocalDateTime,
-    ): HomeRows {
+    ): HomeRows = rowsOf(
+        resume,
+        nextUp,
+        settings,
+        now,
+    ) { it.rowFacts() }.let { HomeRows(it.continueWatching, it.upNext) }
+
+    /** TV 1.1 (S0): [rows] of any title type, through the [RowFacts] [facts] reads of it (Silo's: SiloUserData). */
+    fun <T> rowsOf(
+        resume: List<T>,
+        nextUp: List<T>,
+        settings: NixieHomeSettings,
+        now: LocalDateTime,
+        facts: (T) -> RowFacts,
+    ): RowsOf<T> {
         val started = resume
-            .filterNot { isStale(it, now, settings.hideStaleDays) || isWatchedNotInProgress(it, settings.rewatching) }
-            .distinctBy { it.seriesId ?: it.id }
-        val ids = started.mapTo(HashSet()) { it.id }
-        val shows = started.mapNotNullTo(HashSet<UUID>()) { it.seriesId }
+            .filterNot {
+                val f = facts(it)
+                isStale(f, now, settings.hideStaleDays) || isWatchedNotInProgress(f, settings.rewatching)
+            }
+            .distinctBy { facts(it).let { f -> f.seriesId ?: f.id } }
+        val ids = started.mapTo(HashSet()) { facts(it).id }
+        val shows = started.mapNotNullTo(HashSet<UUID>()) { facts(it).seriesId }
         val upNext = nextUp
-            .filter { it.id !in ids && (it.seriesId == null || it.seriesId !in shows) }
-            .distinctBy { it.seriesId ?: it.id }
-        return HomeRows(started, upNext)
+            .filter { facts(it).let { f -> f.id !in ids && (f.seriesId == null || f.seriesId !in shows) } }
+            .distinctBy { facts(it).let { f -> f.seriesId ?: f.id } }
+        return RowsOf(started, upNext)
     }
 }
 
 /** Continue Watching and Up next, as [ContinueWatchingRules.rows] makes them. */
 data class HomeRows(val continueWatching: List<BaseItemDto>, val upNext: List<BaseItemDto>)
+
+/** TV 1.1 (S0): the same rows of any title type ([ContinueWatchingRules.rowsOf]). */
+data class RowsOf<T>(val continueWatching: List<T>, val upNext: List<T>)
+
+/**
+ * TV 1.1 (S0): what the rows read of a title, so a Silo card (SiloUserData.rowFacts) goes through the same rules as
+ * Jellyfin's BaseItemDto ([rowFacts]).
+ */
+data class RowFacts(
+    val id: UUID,
+    /** The show of an episode; null for a film. */
+    val seriesId: UUID?,
+    /** When it was last played, in the device's time zone; null when never. */
+    val lastPlayed: LocalDateTime?,
+    val played: Boolean,
+    /** The resume point, in Jellyfin's ticks (100 ns). */
+    val positionTicks: Long,
+)
+
+/** TV 1.1 (S0): Jellyfin's title as the rows read it; no user data reads as never played. */
+fun BaseItemDto.rowFacts(): RowFacts = RowFacts(
+    id = id,
+    seriesId = seriesId,
+    lastPlayed = userData?.lastPlayedDate,
+    played = userData?.played == true,
+    positionTicks = userData?.playbackPositionTicks ?: 0,
+)
 
 /** Now, as the SDK reads the server's dates: in the device's time zone. */
 fun localNow(): LocalDateTime = LocalDateTime.now()

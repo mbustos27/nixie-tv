@@ -3,6 +3,7 @@ package io.github.glacier_jellyfin.androidtv.core.data.media
 import io.github.glacier_jellyfin.androidtv.core.data.Session
 import io.github.glacier_jellyfin.androidtv.core.data.SessionManager
 import io.github.glacier_jellyfin.androidtv.core.jellyfin.runSuspendCatching
+import io.github.mbustos27.nixie.tv.silo.SiloBrowse
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -30,6 +31,7 @@ data class Favorites(
 class FavoritesRepository @Inject constructor(private val sessions: SessionManager, private val ageFilter: AgeFilter) {
     suspend fun load(): Favorites = withContext(Dispatchers.IO) {
         val session = checkNotNull(sessions.session.value) { "No profile is signed in" }
+        session.silo?.let { return@withContext SiloBrowse.favorites(it, ageFilter) } // Nixie (TV 1.1, A)
         val mapper = MediaMapper(session.api)
         coroutineScope {
             val songs = async { runSuspendCatching { songs(session, mapper) }.getOrDefault(emptyList()) }

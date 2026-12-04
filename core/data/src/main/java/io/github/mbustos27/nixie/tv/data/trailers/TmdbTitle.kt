@@ -28,5 +28,20 @@ data class TmdbTitle(val kind: Kind, val id: Int) {
             val id = raw?.trim()?.toIntOrNull()?.takeIf { it > 0 } ?: return null
             return TmdbTitle(kind, id)
         }
+
+        /**
+         * TV 1.1 (C): a Silo title's, by its own `tmdb_id` only; null for a season, an episode or a title with none. The
+         * content id is never read for it: the fake server's `movie-tmdb-N` ids carry made-up numbers (the review's
+         * Minor 6), so nothing but a title's real `tmdb_id` ever goes to TMDB.
+         */
+        fun ofSilo(type: String, tmdbId: String?): TmdbTitle? {
+            val kind = when (type.lowercase()) {
+                "movie" -> Kind.Movie
+                "series" -> Kind.Tv
+                else -> return null
+            }
+            val id = tmdbId?.trim()?.toIntOrNull()?.takeIf { it > 0 } ?: return null
+            return TmdbTitle(kind, id)
+        }
     }
 }

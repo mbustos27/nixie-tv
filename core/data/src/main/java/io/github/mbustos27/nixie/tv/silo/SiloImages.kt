@@ -1,0 +1,45 @@
+// SPDX-FileCopyrightText: 2026 Nixie contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.github.mbustos27.nixie.tv.silo
+
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+
+/**
+ * TV 1.1 (S0): Silo's pictures. Silo hands out presigned, short-lived URLs (`poster_url`, `still_url`, ...): Nixie never
+ * builds a picture path on Silo and never adds a token. An expired URL answers 404, and the next answer signs the same
+ * picture again with a new `exp` and `sig`.
+ */
+object SiloImages {
+    /** The query parameters that sign a URL rather than name the picture; left out of the cache key. */
+    val SIGNATURE = setOf("exp", "sig", "st", "token", "expires", "signature")
+
+    /** [url] as Silo gave it (absolute, or root-relative to [siloUrl]), absolute; null for none or not http(s). */
+    fun resolve(siloUrl: String, url: String?): String? {
+        val text = url?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        text.toHttpUrlOrNull()?.let { return it.toString() }
+        val base = (siloUrl.trimEnd('/') + "/").toHttpUrlOrNull() ?: return null
+        return base.resolve(text)?.toString()
+    }
+
+    /**
+     * The picture's cache key: the URL without its signature ([SIGNATURE]), the rest of its query kept in order, so
+     * every signature of one picture finds one entry in Coil's memory and disk caches, and each size (another path or
+     * `w=`) is its own. Null when [url] carries no signature (a Jellyfin picture keeps Coil's own key, unchanged).
+     */
+    fun cacheKey(url: String): String? {
+        val parsed = url.toHttpUrlOrNull() ?: return null
+        val names = parsed.queryParameterNames
+        if (names.none { it.lowercase() in SIGNATURE }) return null
+        return stable(parsed).toString()
+    }
+
+    private fun stable(url: HttpUrl): HttpUrl {
+        val builder = url.newBuilder().query(null)
+        for (i in 0 until url.querySize) {
+            val name = url.queryParameterName(i)
+            if (name.lowercase() !in SIGNATURE) builder.addQueryParameter(name, url.queryParameterValue(i))
+        }
+        return builder.fragment(null).build()
+    }
+}

@@ -75,9 +75,12 @@ import io.github.mbustos27.nixie.tv.data.skips.SkipChain
 import io.github.mbustos27.nixie.tv.data.skips.SkipSources
 import io.github.mbustos27.nixie.tv.jellyfin.ServerBusyException
 import io.github.mbustos27.nixie.tv.play.PlayerReturn
+import io.github.mbustos27.nixie.tv.play.SiloPlayNotes
 import io.github.mbustos27.nixie.tv.play.Standby
 import io.github.mbustos27.nixie.tv.play.StandbyOpen
 import io.github.mbustos27.nixie.tv.play.StartTiming
+import io.github.mbustos27.nixie.tv.silo.SiloPlayAsk
+import io.github.mbustos27.nixie.tv.silo.SiloPlayRefused
 import io.github.mbustos27.nixie.tv.start.NixieServerBusy
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -498,6 +501,7 @@ class PlayerViewModel @Inject constructor(
             if (tracksPending) tracksPending = !applyTracks()
         }
 
+        @Suppress("ReturnCount") // Nixie (TV 1.1, D): a failed Silo stream's way out (nixieSiloRecovers)
         override fun onPlayerError(error: PlaybackException) {
             // A stream queued for a hand over that fails does not end the playing one: it goes on to its end, and an error of
             // its own shows again. Anything else of a hand over is given up, and the error is handled as before.
@@ -557,6 +561,7 @@ class PlayerViewModel @Inject constructor(
                 Log.w(TAG, "The link failed the stream, trying a smaller one or the original again", error)
                 return
             }
+            if (nixieSiloRecovers(error)) return // Nixie (TV 1.1, D): a Silo stream's link, once per session
             Log.w(TAG, "Playback failed", error)
             source?.let { playback.reportStopped(it, currentPositionMs(), failed = true) }
             fail(error.failureCode(), onDevice = error.isDeviceFailure())
@@ -679,7 +684,10 @@ class PlayerViewModel @Inject constructor(
                     viewModelScope.launch { _events.send(UiEvent.Toast(R.string.nixie_smaller_refused)) }
                 }
                 recordTracks(opened.audioIndex, opened.subtitleIndex)
-                val request = streamRequest(opened, start).copy(snapStart = snapStart)
+                // Nixie (TV 1.1, D): a Silo stream may start mid-title (the player starts in its time); Silo's asks
+                time.startAt(playback.nixieSilo.offsetMs(opened))
+                nixieSiloListen(opened)
+                val request = streamRequest(opened, start - time.offsetMs).copy(snapStart = snapStart)
                 val playback = GlacierPlayer.create(context, request)
                 PlayerReturn.app.prepared() // Nixie (TV-S12): counted on a way back
                 val player = playback.player
@@ -729,10 +737,57 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
-    /** Nixie (TV 1.0.2, Silo): what the server said, in words, for the failure card; null for any other failure. */
+    /**
+     * Nixie (TV 1.1, D): what Silo's playback asks of the player for the play that shows: open it again where it stands
+     * (Silo ended its session, or its link runs out: the reopen carries the session over, a replan or a new start), paused
+     * when it was; or the stream's fresh headers.
+     */
+    // Nixie (TV 1.1, D): the listener of Silo's asks, from the first Silo play on (a Jellyfin title never starts one)
+    private var nixieSiloAsks: Job? = null
+
+    private fun nixieSiloReanchors(target: Long): Boolean {
+        if (!playback.nixieSilo.reanchors(source, target)) return false
+        reopen(audio = _state.value.audioIndex, subtitle = _state.value.subtitleIndex, at = target)
+        return true
+    }
+
+    private fun nixieSiloListen(opened: PlaybackSource) {
+        if (nixieSiloAsks != null || !playback.nixieSilo.plays(opened)) return
+        nixieSiloAsks = viewModelScope.launch { playback.nixieSilo.asks.collect(::nixieSiloAsk) }
+    }
+
+    private fun nixieSiloAsk(ask: SiloPlayAsk) {
+        if (closing || source?.playSessionId != ask.sessionId) return
+        when (ask) {
+            is SiloPlayAsk.Headers -> _state.value.playback?.nixieRefreshHeaders(ask.headers)
+
+            is SiloPlayAsk.Reopen -> {
+                Log.i(TAG, "Silo's play asks to open the title again where it stands (${ask.why})")
+                nixieStartPaused = _state.value.player?.playWhenReady == false
+                reopen(audio = _state.value.audioIndex, subtitle = _state.value.subtitleIndex)
+            }
+        }
+    }
+
+    /**
+     * Nixie (TV 1.1, D): a Silo stream that answers an HTTP error (its link ran out, Silo ended the session) is opened
+     * again where it was, once per session: a failure replan, or a new start when Silo ended it. Never the error's
+     * address in the log (it carries the stream's signed reference).
+     */
+    private fun nixieSiloRecovers(error: PlaybackException): Boolean {
+        if (error.errorCode != PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS) return false
+        if (!playback.nixieSilo.recovers(source)) return false
+        Log.w(TAG, "The Silo stream answered ${error.failureCode()}: opening it again where it was")
+        _state.update { it.copy(loading = true) }
+        reopen(audio = _state.value.audioIndex, subtitle = _state.value.subtitleIndex)
+        return true
+    }
+
+    /** Nixie (TV 1.0.2, Silo; TV 1.1, D): what the server said, in words, for the failure card; null for any other. */
     private fun serverNote(e: Exception): Pair<Int, List<Any>>? = when {
         e is ServerBusyException -> NixieServerBusy.message(e)
         e is PlaybackUnavailableException -> R.string.nixie_server_over_limit to emptyList()
+        e is SiloPlayRefused -> SiloPlayNotes.note(e)
         else -> null
     }
 
@@ -1577,7 +1632,8 @@ class PlayerViewModel @Inject constructor(
         val streamBitrate = current.streamBitrate ?: return false
         if (nothingToLower(current, streamBitrate)) return false
         val player = _state.value.player
-        val canHand = player != null && started && _state.value.playback?.canHandOver == true
+        val canHand = player != null && started && _state.value.playback?.canHandOver == true &&
+            !playback.nixieSilo.plays(current) // Nixie (TV 1.1, D): Silo replans to a lower rung, no hand over
         val plan = if (canHand) {
             HandoverPlanner.lower(
                 trigger,
@@ -1625,7 +1681,8 @@ class PlayerViewModel @Inject constructor(
         at: Long? = null,
     ) {
         val position = at ?: currentPositionMs()
-        source?.let { playback.reportStopped(it, position) }
+        // Nixie (TV 1.1, D): a Silo session is carried over to the next open (a replan), not stopped
+        source?.let { if (!playback.nixieSilo.carryOver(it, position)) playback.reportStopped(it, position) }
         source = null
         open(startMs = position, audio = audio, subtitle = subtitle ?: NO_SUBTITLE)
     }
@@ -1734,6 +1791,7 @@ class PlayerViewModel @Inject constructor(
     fun seekTo(positionMs: Long) {
         val player = _state.value.player ?: return
         val target = positionMs.coerceIn(0, titleDuration().takeIf { it > 0 } ?: Long.MAX_VALUE)
+        if (nixieSiloReanchors(target)) return // Nixie (TV 1.1, D): outside a Silo plan's window: a replan
         when (val to = time.seek(target, queued?.atMs)) {
             // Before where the playing stream begins (after a hand over): it has nothing of that.
             is SeekTarget.Reopen -> {

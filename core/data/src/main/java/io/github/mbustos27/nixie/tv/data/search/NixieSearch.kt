@@ -8,6 +8,7 @@ import io.github.glacier_jellyfin.androidtv.core.data.media.AgeFilter
 import io.github.glacier_jellyfin.androidtv.core.data.media.MediaItem
 import io.github.glacier_jellyfin.androidtv.core.data.media.MediaMapper
 import io.github.glacier_jellyfin.androidtv.core.log.Log
+import io.github.mbustos27.nixie.tv.silo.SiloSearch
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -33,6 +34,23 @@ import org.jellyfin.sdk.model.api.SortOrder
 
 /** One step of a search: everything found so far, ranked; [complete] once every request has answered. */
 class SearchUpdate(val ranked: RankedResults, val complete: Boolean)
+
+/**
+ * The server requests of one search (TV 1.1, C: Jellyfin's, or Silo's own in `SiloSearch`): one kind's matches, the
+ * people whose name matches, the genres, and titles with one of some people or genres.
+ */
+internal interface SearchAsks {
+    /** Whether this server is asked for [kind] at all (TV 1.1, C: Silo has no music); one not asked has no matches. */
+    fun asks(kind: BaseItemKind): Boolean = true
+
+    suspend fun kind(kind: BaseItemKind, limit: Int): List<MediaItem>
+
+    suspend fun people(): List<MediaItem>
+
+    suspend fun genres(): List<UUID>
+
+    suspend fun titlesWith(people: List<UUID> = emptyList(), genres: List<UUID> = emptyList()): List<MediaItem>
+}
 
 /**
  * Nixie's search: the server's matches for shows, movies, episodes, collections, albums and people, with titles by a
@@ -62,7 +80,10 @@ class NixieSearch @Inject constructor(private val sessions: SessionManager, priv
             return@channelFlow
         }
         val session = checkNotNull(sessions.session.value) { "No profile is signed in" }
-        val ask = Requests(session, term)
+        // Nixie (TV 1.1, C): Silo's own search; switched off on the server, no matches (not a failure)
+        val ask = session.silo?.let { silo ->
+            SiloSearch.asks(silo, term) ?: return@channelFlow send(SearchUpdate(RankedResults(term, emptyList()), true))
+        } ?: Requests(session, term)
         val found = Found(term)
         val lock = Mutex()
 
@@ -78,8 +99,13 @@ class NixieSearch @Inject constructor(private val sessions: SessionManager, priv
             }
         }
         val failures = mutableListOf<Throwable>()
+        // TV 1.1 (C, the review's Major 2): a kind the server isn't asked for has no matches, and isn't an answer that
+        // keeps a failed search from failing
+        val asked = KINDS.count { (kind, _) -> ask.asks(kind) }
+        KINDS.forEachIndexed { index, (kind, _) -> if (!ask.asks(kind)) found.own[index] = emptyList() }
         coroutineScope {
             KINDS.forEachIndexed { index, (kind, limit) ->
+                if (!ask.asks(kind)) return@forEachIndexed
                 launch {
                     val answer = attempt { ask.kind(kind, limit) }
                     val items = answer.getOrNull().orEmpty()
@@ -98,7 +124,7 @@ class NixieSearch @Inject constructor(private val sessions: SessionManager, priv
                 }
             }
         }
-        if (failures.size == KINDS.size + 1) throw failures.first()
+        if (failures.size == asked + 1) throw failures.first()
         // The weak matches: titles with one of the first people found, then with a matching genre.
         coroutineScope {
             val byPerson = async {
@@ -150,12 +176,12 @@ class NixieSearch @Inject constructor(private val sessions: SessionManager, priv
     }
 
     /** The server requests of one search. */
-    private class Requests(private val session: Session, private val term: String) {
+    private class Requests(private val session: Session, private val term: String) : SearchAsks {
         private val userId = UUID.fromString(session.user.userId)
         private val mapper = MediaMapper(session.api)
 
         /** One kind's matches: the sort name for the ranking, one image for the card, no total to count. */
-        suspend fun kind(kind: BaseItemKind, limit: Int): List<MediaItem> = session.api.libraryApi.getItems(
+        override suspend fun kind(kind: BaseItemKind, limit: Int): List<MediaItem> = session.api.libraryApi.getItems(
             userId = userId,
             recursive = true,
             searchTerm = term,
@@ -168,7 +194,7 @@ class NixieSearch @Inject constructor(private val sessions: SessionManager, priv
             limit = limit,
         ).content.items.map(mapper::item)
 
-        suspend fun people(): List<MediaItem> = session.api.personApi.getPersons(
+        override suspend fun people(): List<MediaItem> = session.api.personApi.getPersons(
             searchTerm = term,
             userId = userId,
             limit = PEOPLE_LIMIT,
@@ -176,7 +202,7 @@ class NixieSearch @Inject constructor(private val sessions: SessionManager, priv
             enableImageTypes = CARD_IMAGES,
         ).content.items.map(mapper::item)
 
-        suspend fun genres(): List<UUID> = session.api.genreApi.getGenres(
+        override suspend fun genres(): List<UUID> = session.api.genreApi.getGenres(
             searchTerm = term,
             userId = userId,
             limit = MATCH_LIMIT,
@@ -185,7 +211,7 @@ class NixieSearch @Inject constructor(private val sessions: SessionManager, priv
         ).content.items.map { it.id }
 
         /** Films, shows and albums with one of [people] or [genres], newest first. */
-        suspend fun titlesWith(people: List<UUID> = emptyList(), genres: List<UUID> = emptyList()): List<MediaItem> {
+        override suspend fun titlesWith(people: List<UUID>, genres: List<UUID>): List<MediaItem> {
             if (people.isEmpty() && genres.isEmpty()) return emptyList()
             return session.api.libraryApi.getItems(
                 userId = userId,

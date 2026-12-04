@@ -39,6 +39,9 @@ class ServerRemoval @Inject constructor(
     private val authenticator: Authenticator,
     private val sessions: SessionManager,
     private val settings: SettingsSync,
+    // TV 1.1 (E): a Silo server's native sessions end with it.
+    private val silo: io.github.mbustos27.nixie.tv.silo.SiloSessions =
+        io.github.mbustos27.nixie.tv.silo.SiloSessions.standalone(accounts),
 ) {
     /** Outlives any screen; tests put their own. */
     internal var scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -67,6 +70,13 @@ class ServerRemoval @Inject constructor(
             if (sessions.session.value?.server?.id == serverId) sessions.leave()
             accounts.removeServer(serverId)
             users.forEach { settings.forget(serverId, it.userId) }
+            if (server.siloUrl != null) {
+                // TV 1.1 (E): its native sessions are ended on Silo; nothing goes to its Jellyfin layer (TV 1.0.2's
+                // layer tokens, if any, are never sent again)
+                Log.i(TAG, "Silo server removed from this device, with its profiles; its native sign-ins are ended")
+                scope.launch { silo.forgetUnused() }
+                return true
+            }
             Log.i(TAG, "Server removed from this device, with its profiles; signing them out on the server")
             signOut(server.address, users.filter { it.accessToken != null })
             return true

@@ -26,6 +26,13 @@
     <string name="nixie_server_over_limit">Der Server spielt das bei der Grenze dieses Kontos nicht ab.</string>
     <!-- TV 1.0.2 (Silo native, step 2a): signing in to a Silo server by its own address. -->
     <string name="nixie_silo_title">Bei Silo anmelden</string>
+    <string name="nixie_silo_profiles_server_line">%1$s · Silo %2$s · Nixie %3$s</string>
+    <string name="nixie_silo_settings_server_kind">Silo</string>
+    <string name="nixie_silo_settings_remove_sub">Löscht Anmeldung, PIN, Jugendschutz und Einstellungen hier. Das Silo-Konto bleibt bestehen</string>
+    <string name="nixie_silo_settings_about_sub">Medienserver-Client für Android TV · GPL-3.0-or-later. Nixie for TV basiert auf Glacier (github.com/Glacier-Jellyfin/glacier-androidtv) von dessen Autoren, unter der GPL-3.0.</string>
+    <string name="nixie_silo_settings_remove_body">Anmeldung, PIN, Jugendschutz und Einstellungen von %1$s werden auf diesem Gerät gelöscht. Das Silo-Konto bleibt bestehen.</string>
+    <string name="nixie_silo_settings_remove_body_copy">Anmeldung, PIN, Jugendschutz und Einstellungen von %1$s werden auf diesem Gerät gelöscht. Das Silo-Konto bleibt bestehen. Bleiben die Einstellungen auf dem Server, werden sie bei der nächsten Anmeldung wieder angeboten.</string>
+    <string name="nixie_silo_report_server">Silo-Server</string>
     <string name="nixie_silo_intro">Das ist ein Silo-Server. Melde dich mit einem Code oder mit Name und Passwort an.</string>
     <string name="nixie_silo_code_open">Öffne diese Seite auf einem Handy oder Computer, melde dich an und gib den Code ein:</string>
     <string name="nixie_silo_code_waiting">Warte auf die Eingabe des Codes …</string>
@@ -36,23 +43,17 @@
     <string name="nixie_silo_pin_hint">PIN des Profils</string>
     <string name="nixie_silo_profiles">Wer schaut?</string>
     <string name="nixie_silo_profile_pin">%1$s (PIN)</string>
-    <string name="nixie_silo_address">Jellyfin-Adresse</string>
-    <string name="nixie_silo_address_use">Diese Adresse verwenden</string>
-    <string name="nixie_silo_status_asking">Frage Silo nach seiner Jellyfin-Adresse …</string>
-    <string name="nixie_silo_status_checking">Prüfe %1$s …</string>
-    <string name="nixie_silo_status_signing">Anmeldung über Silos Jellyfin-Adresse …</string>
+    <string name="nixie_silo_status_signing">Anmeldung …</string>
     <string name="nixie_silo_status_profiles">Suche die Profile …</string>
-    <string name="nixie_silo_layer_off">Bei diesem Silo-Server ist die Jellyfin-Schicht ausgeschaltet, Nixie kann sich dort nicht anmelden. Nur der Besitzer des Servers kann sie einschalten.</string>
-    <string name="nixie_silo_no_address">Silo hat keine Adresse genannt, die als Jellyfin-Server antwortet. Wenn du die Jellyfin-Adresse des Servers kennst, gib sie hier ein.</string>
-    <string name="nixie_silo_address_bad">%1$s hat nicht als Jellyfin-Server geantwortet. Prüfe Adresse und Port und versuche es erneut.</string>
-    <string name="nixie_silo_address_incomplete">Beginne die Adresse mit http:// oder https://, zum Beispiel https://jellyfin.example.com</string>
     <string name="nixie_silo_wrong_password">Falscher Benutzername oder falsches Passwort. Prüfe beides (das Passwort unterscheidet Groß- und Kleinschreibung) oder verwende einen Code.</string>
     <string name="nixie_silo_wrong_pin">Diese PIN stimmt nicht. Prüfe sie und versuche es erneut.</string>
     <string name="nixie_silo_expired">Der Code ist abgelaufen. Hole dir mit "Neuer Code" einen neuen.</string>
     <string name="nixie_silo_denied">Die Anmeldung wurde auf dem anderen Gerät abgelehnt. Hole dir einen neuen Code.</string>
     <string name="nixie_silo_unreachable">Dieser Silo-Server ist nicht erreichbar. Prüfe die Verbindung und versuche es erneut.</string>
     <string name="nixie_silo_refused">Silo hat die Anmeldung abgelehnt. Versuche es erneut; hält es an, steht Näheres im Protokoll.</string>
-    <string name="nixie_silo_handoff_failed">Nixie konnte sich nicht über die Jellyfin-Schicht dieses Silo-Servers anmelden. Versuche es erneut; hält es an, steht Näheres im Protokoll.</string>
-    <string name="nixie_silo_confirm">Silo nennt %1$s als seine Jellyfin-Adresse. Fahre nur fort, wenn du sie kennst.</string>
-    <string name="nixie_silo_confirm_other">Andere Adresse eingeben</string>
+    <string name="nixie_silo_update_nixie">Dieser Silo-Server braucht eine neuere Version von Nixie. Aktualisiere Nixie und melde dich dann erneut an.</string>
+    <string name="nixie_silo_server_too_old">Dieser Silo-Server ist älter, als diese Version von Nixie nutzen kann. Sein Betreiber sollte das vielleicht wissen.</string>
+    <string name="nixie_silo_not_opened">Bei Silo angemeldet, aber Nixie konnte das Profil auf diesem Fernseher nicht öffnen. Versuche es erneut; hält es an, steht Näheres im Protokoll.</string>
+    <string name="nixie_silo_odd_answer">Silos Antwort war keine, die Nixie versteht. Versuche es erneut; hält es an, steht Näheres im Protokoll.</string>
+    <string name="nixie_silo_failed_here">Nixie konnte die Anmeldung auf diesem Fernseher nicht abschließen. Versuche es erneut; hält es an, steht Näheres im Protokoll.</string>
 </resources>

@@ -12,6 +12,10 @@ import io.github.mbustos27.nixie.tv.data.HomeParts
 import io.github.mbustos27.nixie.tv.data.HomeViews
 import io.github.mbustos27.nixie.tv.data.TidyNames
 import io.github.mbustos27.nixie.tv.data.localNow
+import io.github.mbustos27.nixie.tv.silo.SiloBrowse
+import io.github.mbustos27.nixie.tv.silo.SiloHome
+import io.github.mbustos27.nixie.tv.silo.SiloRowTitles
+import io.github.mbustos27.nixie.tv.silo.UpNextRules
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -89,6 +93,8 @@ class HomeRepository @Inject constructor(
      */
     override suspend fun views(): HomeViews = withContext(Dispatchers.IO) {
         val session = requireSession()
+        // Nixie (TV 1.1, B): Silo's own API
+        session.silo?.let { return@withContext SiloHome.views(it, _libraries, _kinds, _liveTv) }
         val mapper = MediaMapper(session.api)
         val known = _libraries.value.associate { it.id to it.itemCount }
         val libraries = libraries(session, mapper).map { it.copy(itemCount = known[it.id]) }
@@ -118,20 +124,31 @@ class HomeRepository @Inject constructor(
 
     override suspend fun nextUp(): List<BaseItemDto> = withContext(Dispatchers.IO) { nextUp(requireSession()) }
 
+    // Nixie (TV 1.1, B): a Silo session's rows, from Silo's own API (HomeStart)
+    override val nixieOnSilo get() = sessions.session.value?.silo != null
+
+    override fun nixieSiloRows() = sessions.session.value?.silo?.let {
+        SiloRowTitles(it, ageFilter::screen, UpNextRules(settingsRepository.settings.value.nixieHome.rewatching))
+    }
+
     // Nixie (tv-home-two-rows): latest, recentAlbums, favoriteSongs, favorites, liveChannels and counts are no longer
     // parts of Home, which shows Continue watching and Up next only.
     suspend fun latest(library: Library): List<MediaItem> = withContext(Dispatchers.IO) {
         val session = requireSession()
+        // Nixie (TV 1.1, B): Silo's own API
+        session.silo?.let { return@withContext ageFilter.screen(SiloHome.latest(it, library)) }
         ageFilter.screen(latest(session, session.userId, library).map(MediaMapper(session.api)::item))
     }
 
     suspend fun recentAlbums(): List<MediaItem> = withContext(Dispatchers.IO) {
         val session = requireSession()
+        session.silo?.let { return@withContext emptyList() } // Nixie (TV 1.1, B): no music on Silo
         recentAlbums(session, MediaMapper(session.api))
     }
 
     suspend fun favoriteSongs(): List<MusicTrack> = withContext(Dispatchers.IO) {
         val session = requireSession()
+        session.silo?.let { return@withContext emptyList() } // Nixie (TV 1.1, B): no music on Silo
         favoriteSongs(session, MediaMapper(session.api))
     }
 
@@ -173,6 +190,8 @@ class HomeRepository @Inject constructor(
     /** Favorite movies and shows for their home row, newest first; the row follows a favorite set or removed elsewhere. */
     suspend fun favorites(): List<MediaItem> = withContext(Dispatchers.IO) {
         val session = requireSession()
+        // Nixie (TV 1.1, B): Silo's own API
+        session.silo?.let { return@withContext ageFilter.screen(SiloHome.favorites(it)) }
         favorites(session, MediaMapper(session.api))
     }
 
@@ -220,6 +239,8 @@ class HomeRepository @Inject constructor(
         if (sources.isEmpty()) return@withContext emptyList()
         val count = settings.spotlightCount.count
         val session = requireSession()
+        // Nixie (TV 1.1, B): Silo's own API
+        session.silo?.let { return@withContext SiloHome.spotlight(it, settings, continueWatching, ageFilter::screen) }
         val mapper = MediaMapper(session.api)
         suspend fun fromServer(
             sort: ItemSortBy,
@@ -258,6 +279,7 @@ class HomeRepository @Inject constructor(
     }
 
     suspend fun setFavorite(itemId: UUID, favorite: Boolean) {
+        requireSession().silo?.let { return SiloHome.setFavorite(it, itemId, favorite) } // Nixie (TV 1.1, B)
         val api = requireSession().api.userDataApi
         withContext(Dispatchers.IO) {
             if (favorite) api.markFavoriteItem(itemId) else api.unmarkFavoriteItem(itemId)
@@ -280,6 +302,7 @@ class HomeRepository @Inject constructor(
         libraryId: UUID,
         kind: LibraryKind,
     ): Int? = runSuspendCatching {
+        session.silo?.let { return@runSuspendCatching SiloBrowse.count(it, libraryId, kind) } // Nixie (TV 1.1, A)
         session.api.libraryApi.getItems(
             userId = session.userId,
             parentId = libraryId,

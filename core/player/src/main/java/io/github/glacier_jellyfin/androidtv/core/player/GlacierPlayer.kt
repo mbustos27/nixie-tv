@@ -145,7 +145,16 @@ class GlacierPlayback(
     private val startsAsFile: Boolean = false,
     /** Makes the audio sink decode compressed sound to PCM (true) or leave passing it on to Media3 (false). */
     private val decodeSwitch: (Boolean) -> Unit = {},
+    /** Nixie (TV 1.1, D): sets the stream's request headers anew, for every request from now on. */
+    private val nixieHeaders: (Map<String, String>) -> Unit = {},
 ) {
+
+    /**
+     * Nixie (TV 1.1, D): the stream's credentials made fresh while it plays (a Silo plan's `header_refresh: "session"`).
+     * The connections already open read on; every request after this one (the next range, the next segment) carries
+     * [headers] instead of the ones the stream opened with.
+     */
+    fun nixieRefreshHeaders(headers: Map<String, String>) = nixieHeaders(headers)
 
     /**
      * Whether the file's sound of this title is decoded on this device, null while that is not known. Kept by the app across
@@ -1007,6 +1016,8 @@ object GlacierPlayer {
             titleAudio = titleAudio,
             startsAsFile = startsAsFile,
             decodeSwitch = decodeSwitch,
+            // Nixie (TV 1.1, D): the factory's headers are shared by every data source it made
+            nixieHeaders = { dataSource.setDefaultRequestProperties(it) },
         )
         playback.maxBufferMs = bufferMs
         if (predicted != null) playback.setFileDecoded(predicted, announce = titleAudio?.decoded == null)

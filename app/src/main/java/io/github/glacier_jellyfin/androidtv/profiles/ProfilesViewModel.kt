@@ -12,7 +12,6 @@ import io.github.glacier_jellyfin.androidtv.core.data.StartChoice
 import io.github.glacier_jellyfin.androidtv.core.data.StartMode
 import io.github.glacier_jellyfin.androidtv.core.data.StoredServer
 import io.github.glacier_jellyfin.androidtv.core.data.profileChoice
-import io.github.glacier_jellyfin.androidtv.core.data.profilesFor
 import io.github.glacier_jellyfin.androidtv.core.data.settings.AccentColor
 import io.github.glacier_jellyfin.androidtv.core.data.settings.AppearanceSettings
 import io.github.glacier_jellyfin.androidtv.core.data.settings.SettingsRepository
@@ -29,6 +28,13 @@ import io.github.glacier_jellyfin.androidtv.navigation.SignInRoute
 import io.github.glacier_jellyfin.androidtv.setup.ServerConnector
 import io.github.glacier_jellyfin.androidtv.setup.ServerReachability
 import io.github.glacier_jellyfin.androidtv.ui.UiEvent
+import io.github.mbustos27.nixie.tv.silo.SiloListed
+import io.github.mbustos27.nixie.tv.silo.SiloOpened
+import io.github.mbustos27.nixie.tv.silo.SiloPinAsk
+import io.github.mbustos27.nixie.tv.silo.SiloPinCheck
+import io.github.mbustos27.nixie.tv.silo.SiloWhoIsWatching
+import io.github.mbustos27.nixie.tv.silo.nixieIsSilo
+import io.github.mbustos27.nixie.tv.silo.nixieProfilesFor
 import io.github.mbustos27.nixie.tv.start.StartFromSaved
 import io.github.mbustos27.nixie.tv.start.StartMemory
 import java.util.UUID
@@ -61,6 +67,8 @@ data class ProfilesState(
     val starting: Boolean = false,
     /** The profile to focus first; otherwise the first one. */
     val focusUserId: String? = null,
+    // Nixie (TV 1.1, E): a Silo PIN profile's PIN, checked by Silo.
+    val nixieSiloPin: io.github.mbustos27.nixie.tv.silo.SiloPinAsk? = null,
 )
 
 @HiltViewModel
@@ -76,6 +84,8 @@ class ProfilesViewModel @Inject constructor(
     // Nixie (tv-home-start): an app start opens the start profile from what is saved; the server is asked after.
     private val nixieStart: StartFromSaved,
     private val nixieMemory: StartMemory,
+    // Nixie (TV 1.1, E): "Who's watching" on a Silo server: its accounts' profiles, Silo's PINs; never a Jellyfin request.
+    private val nixieSilo: SiloWhoIsWatching,
 ) : ViewModel() {
 
     private val route = savedStateHandle.toRoute<ProfilesRoute>()
@@ -88,6 +98,7 @@ class ProfilesViewModel @Inject constructor(
     val events = _events.receiveAsFlow()
 
     private val publicUsers = MutableStateFlow<List<PublicUser>?>(null)
+    private val nixieListed = MutableStateFlow<List<SiloListed>?>(null) // Nixie (TV 1.1, E): Silo's profiles
 
     init {
         viewModelScope.launch {
@@ -102,7 +113,7 @@ class ProfilesViewModel @Inject constructor(
                 return@launch
             }
             // Another server answering here was set up again: its profiles continue under its new id.
-            val answering = finder.identify(server.address)
+            val answering = if (server.nixieIsSilo) null else finder.identify(server.address) // Nixie (TV 1.1, E)
             if (answering != null && answering.id != serverId) {
                 val moved = connector.adopt(answering)
                 val next = ProfilesRoute(
@@ -122,6 +133,7 @@ class ProfilesViewModel @Inject constructor(
             ) {
                 return@launch
             }
+            if (server.nixieIsSilo) return@launch nixieSiloStart(server) // Nixie (TV 1.1, E): Silo lists the profiles
             val users = runSuspendCatching { authenticator.publicUsers(server.address) }
             if (users.isFailure) {
                 leaveUnreachable()
@@ -137,8 +149,13 @@ class ProfilesViewModel @Inject constructor(
             _state.update { it.copy(loading = false) }
         }
         viewModelScope.launch {
-            combine(accounts.state, publicUsers, settings.accents(serverId)) { state, public, accents ->
-                state.profilesFor(serverId, public) to accents
+            combine(
+                accounts.state,
+                publicUsers,
+                settings.accents(serverId),
+                nixieListed,
+            ) { state, public, accents, silo ->
+                state.nixieProfilesFor(serverId, public, silo) to accents // Nixie (TV 1.1, E)
             }.collect { (profiles, accents) ->
                 val address = _state.value.server?.address
                 _state.update { state ->
@@ -156,7 +173,7 @@ class ProfilesViewModel @Inject constructor(
     /** Opens the start profile, or focuses it when it needs its PIN (see [startChoice]). Returns true when this screen is left (see [open]). */
     private suspend fun start(publicUsers: List<PublicUser>?): Boolean {
         val state = accounts.current()
-        val profiles = state.profilesFor(serverId, publicUsers)
+        val profiles = state.nixieProfilesFor(serverId, publicUsers, nixieListed.value) // Nixie (TV 1.1, E)
         val choice = route.userId?.let { profileChoice(it, profiles) } ?: state.startChoice(serverId, profiles)
         // Nixie (tv-home-start): what "the single profile" decided with the server's list, for the next start.
         if (route.userId == null && publicUsers != null && state.startProfile.mode == StartMode.Single) {
@@ -176,9 +193,11 @@ class ProfilesViewModel @Inject constructor(
 
     fun select(profile: Profile) {
         if (!profile.isSignedIn) {
-            navigate(SignInRoute(serverId, profile.name))
+            navigate(SiloWhoIsWatching.signInRoute(_state.value.server, serverId, profile.name)) // Nixie (TV 1.1, E)
             return
         }
+        // Nixie (TV 1.1, E): a Silo PIN profile's PIN is Silo's to check
+        if (profile.nixieSiloPin) return _state.update { it.copy(nixieSiloPin = SiloPinAsk(profile)) }
         if (profile.pinLocked) {
             _state.update { it.copy(pinFor = profile, pin = "", pinWrong = false) }
             return
@@ -186,7 +205,7 @@ class ProfilesViewModel @Inject constructor(
         viewModelScope.launch { open(profile) }
     }
 
-    fun otherUser() = navigate(SignInRoute(serverId))
+    fun otherUser() = navigate(SiloWhoIsWatching.signInRoute(_state.value.server, serverId)) // Nixie (TV 1.1, E)
 
     fun changeServer() = navigate(ServerListRoute)
 
@@ -216,6 +235,7 @@ class ProfilesViewModel @Inject constructor(
     /** Returns true when this screen is left: the profile opened (and Home is on its way), or the server did not answer. */
     private suspend fun open(profile: Profile): Boolean {
         val server = _state.value.server ?: return false
+        if (server.nixieIsSilo) return nixieSiloOpen(profile, proof = null) // Nixie (TV 1.1, E): no token to check
         val stored = accounts.current().users.firstOrNull {
             it.serverId == serverId && it.userId == profile.userId
         }
@@ -243,6 +263,58 @@ class ProfilesViewModel @Inject constructor(
     private suspend fun leaveUnreachable() {
         reachability.report(serverId, reachable = false)
         _events.send(UiEvent.Navigate(ServerListRoute, clearBackStack = true))
+    }
+
+    // ---- Nixie (TV 1.1, E): "Who's watching" on a Silo server (SiloWhoIsWatching)
+
+    /** The accounts' profiles from Silo (no request without a session); nobody to pick opens Silo's sign-in. */
+    private suspend fun nixieSiloStart(server: StoredServer) {
+        val listed = nixieSilo.listed(serverId)
+        if (listed == null) return leaveUnreachable()
+        nixieListed.value = listed
+        if (accounts.current().nixieProfilesFor(serverId, null, listed).isEmpty()) {
+            _events.send(UiEvent.Navigate(SiloWhoIsWatching.signInRoute(server, serverId), replace = true))
+            return
+        }
+        if (_state.value.starting) start(null)
+        _state.update { it.copy(loading = false) }
+    }
+
+    private suspend fun nixieSiloOpen(profile: Profile, proof: String?): Boolean {
+        val opened = nixieSilo.open(serverId, profile, nixieListed.value, proof)
+        if (opened == SiloOpened.SignIn) {
+            navigate(SiloWhoIsWatching.signInRoute(_state.value.server, serverId, profile.name))
+            return false
+        }
+        _events.send(UiEvent.Navigate(HomeRoute, clearBackStack = true))
+        return true
+    }
+
+    fun nixieSiloPinTyping(typing: Boolean) = _state.update { s ->
+        s.copy(nixieSiloPin = s.nixieSiloPin?.copy(typing = typing))
+    }
+
+    fun nixieSiloPinText(pin: String) = _state.update { s -> s.copy(nixieSiloPin = s.nixieSiloPin?.copy(pin = pin)) }
+
+    fun nixieSiloPinDismiss() = _state.update { it.copy(nixieSiloPin = null) }
+
+    /** Continue: the PIN goes to Silo once (never again by itself: five wrong ones lock the profile). */
+    fun nixieSiloPinContinue() {
+        val ask = _state.value.nixieSiloPin ?: return
+        if (ask.busy || ask.pin.isEmpty()) return
+        _state.update { it.copy(nixieSiloPin = ask.copy(busy = true, words = null)) }
+        viewModelScope.launch {
+            val check = nixieSilo.checkPin(serverId, ask.profile, nixieListed.value, ask.pin)
+            val words = SiloWhoIsWatching.wordsOf(check)
+            _state.update { s -> s.copy(nixieSiloPin = s.nixieSiloPin?.copy(pin = "", busy = false, words = words)) }
+            if (words != null) return@launch
+            nixieSiloPinDismiss()
+            if (check is SiloPinCheck.Granted) {
+                nixieSiloOpen(ask.profile, check.proof)
+            } else {
+                navigate(SiloWhoIsWatching.signInRoute(_state.value.server, serverId, ask.profile.name))
+            }
+        }
     }
 
     private fun navigate(route: Any) {

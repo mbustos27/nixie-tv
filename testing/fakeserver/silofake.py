@@ -19,7 +19,8 @@ Options (profile "silo_options", then --silo-opt key=json, then POST /__harness/
   profiles ["kids"]      profiles the signed-in account has, for name#profile (the bare name is the main profile)
   qc_deny false          GET /QuickConnect/Connect answers 404 (a denied or expired request)
   missing []             path prefixes (lower case) that answer 404 and are recorded, to prove an "unknown" route
-The native routes (silonative.py): /api/v2/system/info, auth/login, auth/device/*, profiles, compat/connect-info.
+The native routes (tv_silonative.py): /api/v2/system/info, auth/login, auth/device/*, profiles, compat/connect-info.
+The options live in the server's tv_silo (TV 1.1: the pinned desktop fake's own silo and silo-native profiles use the name silo).
 Refused for good (404, recorded in silo.json "refused"): /Playlists*, /Devices, /Auth/Keys, /ClientLog/Document,
 /JellyfinEnhanced/*. /UserViews carries no Playlists, Music or Live TV view. Unhandled routes of the desktop fake are
 in the summary's "unhandled" and copied to silo.json.
@@ -29,7 +30,7 @@ import hashlib
 import json
 import re
 
-import silonative
+import tv_silonative
 
 DEFAULTS = {
     "page_cap": 1000, "default_page": 24, "foreign_source": "fallback", "playback": "ok", "cap_kbps": 0,
@@ -108,7 +109,7 @@ def refuse(handler, outer, low, why):
 def route(handler, outer, method, path, low):
     """Silo's answers laid before the desktop fake's. True when the request is answered here; False after at most
     rewriting handler.q (the page rules), so the desktop fake answers it."""
-    state = outer.silo
+    state = outer.tv_silo
     if low.startswith("/__harness/"):
         if low == "/__harness/silo":
             handler.route = "harness"
@@ -120,8 +121,8 @@ def route(handler, outer, method, path, low):
                         outer.quick.clear()
             return handler._json(200, {k: v for k, v in state.items() if not k.startswith("_")})
         return False
-    if silonative.is_native(low):
-        return silonative.handle(outer, handler, method, path)
+    if tv_silonative.is_native(low):
+        return tv_silonative.handle(outer, handler, method, path)
     kind = route_kind(low, method)
     rule = throttle_for(state, kind)
     if rule is not None:
