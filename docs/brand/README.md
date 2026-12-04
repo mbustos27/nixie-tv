@@ -27,9 +27,10 @@ the Windows app's own shapes and colours, with no stock art. The files named bel
 - **The glass card** uses the panel colours in [`Glass.xaml`][glass]: the plum tint `#34181D` (noon: `#FFF3F1`), a
   lit top edge, and the text colours `#F8EFF0` / `#D3BFC1` (noon: `#2D0F16` / `#633A41`).
 - **The text** is real text in Segoe UI Variable, with system fonts after it on other systems. The banners say "A
-  Jellyfin app for Android TV / and Google TV, built for the remote"; the social preview "A Jellyfin app for Android
-  TV / and Google TV", which still reads when a chat app shows the card about 400 px wide. Check a new version at that
-  size before uploading it.
+  Jellyfin and Silo app for Android TV / and Google TV, built for the remote"; the social preview "A Jellyfin and Silo
+  app / for Android TV and Google TV", which still reads when a chat app shows the card about 400 px wide. Check a new
+  version at that size before uploading it. Silo is named in plain text only, never with its logo, and the words hold
+  before and after native Silo (1.1), so the art needs no change for it.
 
 The social preview differs from the Windows one where the badge needs room: NIXIE is at scale 1.6 instead of 1.96,
 with the badge scaled to match; the card is 776 × 396 instead of 782 × 352, for two lines of text; and the saguaro
