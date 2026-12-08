@@ -23,26 +23,31 @@ import io.github.glacier_jellyfin.androidtv.core.data.playback.MediaSegment
 import io.github.glacier_jellyfin.androidtv.core.data.playback.SegmentKind
 import io.github.glacier_jellyfin.androidtv.core.designsystem.GlacierIcons
 import io.github.glacier_jellyfin.androidtv.player.ControlButton
+import java.util.UUID
 
 /**
  * TV 1.1.1 (the owner, 2026-12-06: "skip intro button needs an x to get rid of it"): the Skip pill the viewer closed,
- * with its X or Back over it, stays closed while its segment plays, and nothing is skipped. Leaving the segment
- * (it ends, a seek out of it, the next title) forgets it, so the pill comes back for the next intro.
+ * with its X or Back over it, stays closed for the rest of its segment, and nothing is skipped.
+ *
+ * TV 1.2 (desktop 1.12.3's rule, MpvControlsViewModel's hidden skips): kept by title, kind and start, so a seek back
+ * into the same segment keeps it closed, while the next segment (the credits, another intro) shows its own pill.
+ * Another title forgets them all ([clear]): back on this one later, its pills show again.
  */
 class SkipClosed {
-    private var closed: Pair<SegmentKind, Long>? = null
+    private val closed = HashSet<Triple<UUID, SegmentKind, Long>>()
 
-    fun close(segment: MediaSegment) {
-        closed = segment.kind to segment.startMs
+    fun close(title: UUID, segment: MediaSegment) {
+        closed += key(title, segment)
     }
 
-    /** Each tick, with the segment playing now (or none): true while it is the closed one. */
-    fun hides(segment: MediaSegment?): Boolean {
-        // By kind and start: a lookup that refines the segment's end or source keeps it closed.
-        val key = segment?.let { it.kind to it.startMs }
-        if (key != closed) closed = null
-        return key != null && key == closed
-    }
+    /** Each tick, with the title and the segment playing now (or none): true while it is a closed one. */
+    fun hides(title: UUID, segment: MediaSegment?): Boolean = segment != null && key(title, segment) in closed
+
+    /** Another title plays: what the viewer closed was the last one's. */
+    fun clear() = closed.clear()
+
+    // By kind and start: a lookup that refines the segment's end or source keeps it closed.
+    private fun key(title: UUID, segment: MediaSegment) = Triple(title, segment.kind, segment.startMs)
 }
 
 /** The Skip pill's X and the pill's focus: Right on the pill reaches the X, Left on the X comes back. */

@@ -42,6 +42,10 @@ versions, Glacier's release notes up to that version are kept as the base.
   both rows until you watch it again, and Undo puts it back. If a watch service is connected to Silo, Silo may tell it
   you dropped the show; the menu says so before you pick it.
 
+### Improved
+- A Skip button hidden with its X (or Back) stays hidden when you go back into that part of the title; the next part
+  shows its own button, and another title shows them all again
+
 ### Fixed
 - On Silo, Continue watching and Up next list everything again, on Home and in the TV's own Continue watching row:
   since 1.1, together they stopped at the number of titles Silo's own Continue watching row is set to show, so the
