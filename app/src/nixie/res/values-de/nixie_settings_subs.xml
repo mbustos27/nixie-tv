@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Nixie contributors -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Nixie (TV 1.1.1): Settings rows whose line did not say what the setting changes get a full one,
+     as on desktop. Same names as Glacier strings, so the flavor overrides them without a code change. -->
+<resources>
+    <string name="settings_spot_count_sub">Wie viele Titel sich im Spotlight oben auf der Startseite abwechseln. Punkte unten rechts zeigen die Position</string>
+    <string name="settings_spot_unwatched_sub">Das Spotlight lässt Titel aus, die du schon gesehen hast</string>
+    <string name="settings_spot_type_sub">Aus welchen Bibliotheken das Spotlight oben auf der Startseite seine Titel nimmt</string>
+    <string name="settings_sub_lang_sub">Untertitel in dieser Sprache werden beim Start automatisch gewählt, wenn der Titel sie hat</string>
+    <string name="settings_start_user_sub">Das Profil, das sich beim Start von Nixie von selbst öffnet. Gilt für dieses Gerät, für alle Profile</string>
+</resources>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Nixie contributors -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Nixie (TV 1.1.1): Settings rows whose line did not say what the setting changes get a full one,
+     as on desktop. Same names as Glacier strings, so the flavor overrides them without a code change. -->
+<resources>
+    <string name="settings_spot_count_sub">Cuántos títulos se turnan en los destacados de arriba del inicio. Los puntos de abajo a la derecha muestran la posición</string>
+    <string name="settings_spot_unwatched_sub">Los destacados dejan fuera los títulos que ya has visto</string>
+    <string name="settings_spot_type_sub">De qué bibliotecas toman sus títulos los destacados de arriba del inicio</string>
+    <string name="settings_sub_lang_sub">Los subtítulos en este idioma se eligen solos al empezar cuando el título los tiene</string>
+    <string name="settings_start_user_sub">El perfil que se abre solo al iniciar Nixie. Se aplica a este dispositivo, para todos los perfiles</string>
+</resources>
