@@ -99,6 +99,9 @@ import io.github.mbustos27.nixie.tv.NixieThemes
 import io.github.mbustos27.nixie.tv.data.StartLine
 import io.github.mbustos27.nixie.tv.diagnostics.NixieCrashLogQuestion
 import io.github.mbustos27.nixie.tv.play.PlayerReturn
+import io.github.mbustos27.nixie.tv.search.NixieSearchIntent
+import io.github.mbustos27.nixie.tv.search.NixieSearchLaunch
+import io.github.mbustos27.nixie.tv.search.SearchLaunches
 import io.github.mbustos27.nixie.tv.start.StartCheck
 import io.github.mbustos27.nixie.tv.start.StartFromSaved
 import java.util.UUID
@@ -326,6 +329,8 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) HomeLaunch.from(intent)?.let(launches::set)
         // Nixie: debug builds switch themes with --es nixie.theme <id>.
         if (savedInstanceState == null) NixieThemes.fromIntent(this, intent)
+        // Nixie (TV 1.2, F6): the TV's search intent opens Nixie's search once a profile is open.
+        if (savedInstanceState == null) NixieSearchIntent.queryOf(intent)?.let(SearchLaunches.app::ask)
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 startViewModel.uiLanguage.filterNotNull().collect { language ->
@@ -447,6 +452,7 @@ class MainActivity : ComponentActivity() {
                                     startDestination = it,
                                     folderMemory = startViewModel::folderMemory,
                                 )
+                                NixieSearchLaunch(navController) // Nixie (TV 1.2, F6): a search from outside the app
                                 LaunchedEffect(navController) {
                                     startViewModel.relaunch.collect { route ->
                                         // A title played straight away (debug builds) gets Home beneath it, so Back has a screen to return to.
@@ -490,11 +496,15 @@ class MainActivity : ComponentActivity() {
         HomeLaunch.from(intent)?.let(startViewModel::open)
         // Nixie: debug builds switch themes with --es nixie.theme <id>.
         NixieThemes.fromIntent(this, intent)
+        NixieSearchIntent.queryOf(intent)?.let(SearchLaunches.app::ask) // Nixie (TV 1.2, F6)
         // adb shell am start -n <package>/...MainActivity -a io.github.glacier_jellyfin.androidtv.PLAY_TITLE --es item <id> --el startms <ms>
         if (BuildConfig.DEBUG && intent.action == PLAY_ACTION) {
             intent.getStringExtra("item")?.let { startViewModel.play(it, intent.getLongExtra("startms", 0)) }
         }
     }
+
+    // Nixie (TV 1.2, F6): the remote's search key opens Nixie's search (a TV calls the assistant when this says false).
+    override fun onSearchRequested(): Boolean = SearchLaunches.app.keyPressed()
 
     /**
      * A Back callback for the saver: [onBack] ends it and nothing else sees that Back. It is added fresh each time, since the
