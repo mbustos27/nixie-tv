@@ -6,6 +6,19 @@
 - `social-preview.png`: that preview rendered, for GitHub's Settings › General › Social preview (it takes PNG, JPG
   or GIF, not SVG).
 
+## The launcher icon and banner (from 1.1.1)
+
+The app's icon and banner are the owner's logo of 2026-12-06, an orange neon N in a glass nixie tube, shared with
+Nixie for Windows. Its master and the script that makes every size are in the Windows repository
+([`tools/icons`](https://github.com/mbustos27/nixie/tree/main/tools/icons)); `make_icons.py --tv-res
+<this repository>\app\src\nixie\res` writes:
+
+- `mipmap-*dpi/ic_launcher_foreground.png`: the tube alone on transparent, inside the adaptive icon's 66 dp safe
+  circle. It is raster because the glass and its glow are painted, not drawn.
+- `drawable/ic_launcher_background.xml`: the dark plate as a vector, the master's navy and its orange glow.
+- `drawable-xhdpi/nixie_banner.png`: the 320 × 180 banner, the tube and NIXIE in the N's neon (a TV banner carries
+  the app's name). `drawable/banner.xml` wraps it, so it overrides the main source set's banner at every density.
+
 ## Where they come from
 
 They are [Nixie for Windows' brand files](https://github.com/mbustos27/nixie/tree/main/docs/brand), by the same
