@@ -128,7 +128,9 @@ import io.github.mbustos27.nixie.tv.library.NixieKeepRowsInPlace
 import io.github.mbustos27.nixie.tv.library.NixieOrderButton
 import io.github.mbustos27.nixie.tv.library.NixieOwnScope
 import io.github.mbustos27.nixie.tv.library.NixiePrefetchArt
+import io.github.mbustos27.nixie.tv.library.nixieBackToBar
 import io.github.mbustos27.nixie.tv.library.nixieBackToPage
+import io.github.mbustos27.nixie.tv.library.nixieFocusFirst
 import io.github.mbustos27.nixie.tv.library.nixieHoldDown
 import io.github.mbustos27.nixie.tv.library.nixieListEnd
 import io.github.mbustos27.nixie.tv.library.nixieRowEnd
@@ -262,14 +264,22 @@ fun LibraryScreen(
             // The toolbar is a grid item and not composed while the grid is scrolled down.
             gridState.scrollToItem(0)
             withFrameNanos { }
-            runCatching { activeChip.requestFocus() }.onFailure { runCatching { sortButtonFocus.requestFocus() } }
+            // Nixie (TV 1.1.1, F4): the first Back from the titles goes up to the top bar, on this page's entry (Google's
+            // top navigation); Back there goes home (TopNav). In a music video subfolder it still goes to the tabs,
+            // whose Back goes up a folder.
+            if (nixieBackToBar(state.inFolders, state.folderPath.size)) {
+                nixieFocusFirst(navFocus, activeChip, sortButtonFocus)
+            } else {
+                runCatching { activeChip.requestFocus() }.onFailure { runCatching { sortButtonFocus.requestFocus() } }
+            }
         }
     }
     // In a music video folder, Back on the toolbar goes up a folder before it goes to the bar.
     // The folder it came from gets the focus up in the parent, as in Photos & Videos.
     var enteredFolder by remember { mutableStateOf(false) }
     var leftFolderId by remember { mutableStateOf<String?>(null) }
-    BackFromTop(inToolbar, viewModel.inNavBar, navFocus, viewModel::onNav) {
+    // Nixie (TV 1.1.1, F4): Back on the tabs goes up to the bar (backHome off), and Back there goes home.
+    BackFromTop(inToolbar, backHome = false, navFocus, viewModel::onNav) {
         val left = state.folderPath.lastOrNull()?.id?.toString()
         (state.inFolders && viewModel.folderUp()).also {
             if (it) {

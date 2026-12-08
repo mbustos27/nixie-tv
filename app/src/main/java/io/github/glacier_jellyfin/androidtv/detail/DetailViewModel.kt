@@ -366,6 +366,44 @@ class DetailViewModel @Inject constructor(
                 focusEpisode = episodes.indexOfFirst { it.id == details.item.id }.coerceAtLeast(0),
             )
         }
+        nixieEpisodeSeasons(seriesId) // Nixie (TV 1.1.1, F3)
+    }
+
+    // ---- Nixie (TV 1.1.1, F3): the episode page's way up (design rule 8): Go to show and the season chips
+
+    /** The show whose seasons the episode page lists, once per show (an episode switched in place keeps them). */
+    private var nixieSeasonsOf: UUID? = null
+
+    /** The show's seasons for the episode page's chips, behind the page (never waited for); none on a failure. */
+    private fun nixieEpisodeSeasons(seriesId: UUID) {
+        if (nixieSeasonsOf == seriesId && _state.value.seasons.isNotEmpty()) return
+        nixieSeasonsOf = seriesId
+        viewModelScope.launch {
+            runSuspendCatching { repository.seasons(seriesId) }
+                .onSuccess { seasons ->
+                    _state.update { if (it.details?.seriesId == seriesId) it.copy(seasons = seasons) else it }
+                }
+                .onFailure { Log.w(TAG, "Loading the show's seasons for the episode page failed", it) }
+        }
+    }
+
+    /** A season chip on the episode page: its episodes in the row below; the page's episode stays. */
+    fun nixieShowSeason(season: Season) {
+        val seriesId = _state.value.details?.seriesId ?: return
+        viewModelScope.launch { selectSeason(season, seriesId, focusId = _state.value.item?.id) }
+    }
+
+    /** The episode page's "Go to show": the show's page, on the episode's season. */
+    fun nixieGoToShow() {
+        val details = _state.value.details ?: return
+        val seriesId = details.seriesId ?: return
+        navigate(
+            DetailRoute(
+                seriesId.toString(),
+                themeArea = seriesId.toString(),
+                seasonId = (_state.value.season?.id ?: details.seasonId)?.toString(),
+            ),
+        )
     }
 
     private suspend fun loadCollection(details: ItemDetails) {

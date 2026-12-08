@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Nixie contributors -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="nixie_card_details">Detalles</string>
+    <string name="nixie_cw_menu_remove">Quitar de Seguir viendo</string>
+    <string name="nixie_cw_menu_body">Quitar lo saca de Seguir viendo, y su punto de reanudación también, en todos los dispositivos.</string>
+    <string name="nixie_go_to_show">Ir a la serie</string>
+</resources>

@@ -160,7 +160,8 @@ fun FolderScreen(onNavigate: (UiEvent.Navigate) -> Unit, viewModel: FolderViewMo
     var onPage by remember { mutableStateOf(false) }
     // The gallery's preview and rows have the focus and fill the screen.
     var stageInFront by remember { mutableStateOf(false) }
-    BackFromTop(onPage && viewModel.inNavBar, backHome = true, navFocus, viewModel::onNav)
+    // Nixie (TV 1.1.1, F4): Back on the toolbar goes up to the bar (backHome off), and Back there goes home.
+    BackFromTop(onPage && viewModel.inNavBar, backHome = false, navFocus, viewModel::onNav)
     var inToolbar by remember { mutableStateOf(false) }
     val gridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
@@ -199,7 +200,13 @@ fun FolderScreen(onNavigate: (UiEvent.Navigate) -> Unit, viewModel: FolderViewMo
             // Scrolled away, the toolbar is not composed and cannot take the focus yet.
             if (!gallery) gridState.scrollToItem(0)
             withFrameNanos { }
-            runCatching { activeView.requestFocus() }
+            // Nixie (TV 1.1.1, F4): at the top folder, the first Back from the content goes up to the bar; in a folder,
+            // to its toolbar as before (Back there goes up a folder).
+            if (viewModel.inNavBar) {
+                runCatching { navFocus.requestFocus() }.onFailure { runCatching { activeView.requestFocus() } }
+            } else {
+                runCatching { activeView.requestFocus() }
+            }
         }
     }
     LaunchedEffect(content != null) {

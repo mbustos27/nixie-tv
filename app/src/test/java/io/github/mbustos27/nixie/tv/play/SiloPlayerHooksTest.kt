@@ -266,6 +266,22 @@ class SiloPlayerHooksTest {
     }
 
     @Test
+    fun `a paused Silo stream that fails (Silo ended the long pause) opens again paused, never playing by itself`() {
+        player()
+        every { exo.playWhenReady } returns false
+        every { silo.recovers(source) } returns true
+        every { silo.carryOver(source, any()) } returns true
+        io.mockk.clearMocks(exo, answers = false, childMocks = false, exclusionRules = false)
+        listener.captured.onPlayerError(
+            PlaybackException("410", null, PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS),
+        )
+        settle()
+        assertEquals(2, opens.size)
+        verify { exo.playWhenReady = false }
+        verify(exactly = 0) { exo.playWhenReady = true }
+    }
+
+    @Test
     fun `a refusal is said in plain words`() {
         val model = player(open = { throw SiloPlayRefused(SiloRefusal.StreamLimit, "stream_limit_reached") })
         assertEquals(R.string.nixie_silo_play_stream_limit, model.state.value.failureNote?.first)

@@ -43,6 +43,7 @@ import io.github.mbustos27.nixie.tv.data.UserDataChange
 import io.github.mbustos27.nixie.tv.data.localNow
 import io.github.mbustos27.nixie.tv.data.withUserData
 import io.github.mbustos27.nixie.tv.home.NixieHomeTimes
+import io.github.mbustos27.nixie.tv.home.NixieRow
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
@@ -110,8 +111,11 @@ class HomeViewModel @Inject constructor(
     })
     private var nixieAnswer: Pair<List<MediaItem>, Long> = emptyList<MediaItem>() to 0L
 
-    /** Nixie: the card whose "Remove from Continue watching" sheet is open. */
+    /** Nixie: the card whose menu (Details, and Remove from Continue watching) is open. */
     val nixieRemoveAsk = MutableStateFlow<MediaItem?>(null)
+
+    /** Nixie (TV 1.1.1, F1): the row of the card whose menu is open; Up next's menu has no Remove. */
+    val nixieMenuRow = MutableStateFlow(NixieRow.ContinueWatching)
 
     // Nixie (tv-home-start): declared before init, which starts the first load.
     private var nixieLoaded = false
@@ -197,7 +201,9 @@ class HomeViewModel @Inject constructor(
     fun openDetails(item: MediaItem) = navigate(routeFor(item))
 
     /** Design: episodes open their episode page, movies start playing. */
-    fun openContinueWatching(item: MediaItem) = if (item.kind == ItemKind.Episode) openDetails(item) else play(item)
+    // Nixie (TV 1.1.1, F1): every Continue watching and Up next card plays on OK, episodes too (through the PIN gate);
+    // the page is in the card's menu (nixieMenuDetails). The TV's home screen rows open as before (nixiePlayLaunch).
+    fun openContinueWatching(item: MediaItem) = play(item)
 
     fun onNav(target: NavTarget) {
         val event = sessions.navEvent(target, current = NavTarget.Home) ?: return
@@ -393,7 +399,21 @@ class HomeViewModel @Inject constructor(
 
     /** Holding OK on a Continue watching card opens its Remove sheet; null closes it. */
     fun nixieAskRemove(item: MediaItem?) {
+        if (item != null) nixieMenuRow.value = NixieRow.ContinueWatching
         nixieRemoveAsk.value = item
+    }
+
+    /** Nixie (TV 1.1.1, F1): holding OK (or the menu key) on an Up next card opens its menu: Details, no Remove. */
+    fun nixieAskUpNextMenu(item: MediaItem) {
+        nixieMenuRow.value = NixieRow.UpNext
+        nixieRemoveAsk.value = item
+    }
+
+    /** Nixie (TV 1.1.1, F1): the menu's Details: the card's page, as OK opened it before 1.1.1. */
+    fun nixieMenuDetails() {
+        val item = nixieRemoveAsk.value ?: return
+        nixieRemoveAsk.value = null
+        openDetails(item)
     }
 
     fun nixieConfirmRemove() {

@@ -119,6 +119,8 @@ fun NixieHomePage(
     rowsFocus: NixieRowsFocus = remember { NixieRowsFocus() },
     onContinueFocus: (Boolean) -> Unit = {},
     cardModifier: (String) -> Modifier = { Modifier },
+    // TV 1.1.1 (F1): holding OK (or the menu key) on an Up next card opens its menu (Details)
+    onUpNextMenu: (MediaItem) -> Unit = {},
 ) {
     // The focused card's id, kept across a return from another page so the hero comes back on it.
     var focusedId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -199,7 +201,7 @@ fun NixieHomePage(
                                 onClick = { onOpen(item) },
                                 modifier = focusModifier(item, key),
                                 locked = item.showsLock(),
-                                // Holding OK offers Remove, with an Undo.
+                                // Holding OK offers its page, and Remove with an Undo (TV 1.1.1: OK plays).
                                 onLongClick = { onAskRemove(item) },
                             )
                         }
@@ -224,6 +226,8 @@ fun NixieHomePage(
                                 onClick = { onOpen(item) },
                                 modifier = focusModifier(item, nixieRowKey(NixieRow.UpNext, item.id)),
                                 locked = item.showsLock(),
+                                // TV 1.1.1 (F1): OK plays; holding OK offers its page.
+                                onLongClick = { onUpNextMenu(item) },
                             )
                         }
                     }

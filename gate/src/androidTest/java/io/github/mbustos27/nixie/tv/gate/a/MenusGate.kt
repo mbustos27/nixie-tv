@@ -240,7 +240,8 @@ class MenusGate {
     }
 
     private companion object {
-        const val CW_SHEET = "Remove from Continue watching?"
+        // TV 1.1.1 (F1): the card's menu (Cancel, Details, Remove), its line about Remove
+        const val CW_SHEET = "Remove takes it out of Continue watching"
         const val CONTINUE_ROW = "Continue watching"
         const val CANCEL = "Cancel"
         const val REMOVE = "Remove"

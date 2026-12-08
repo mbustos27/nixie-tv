@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -134,8 +135,9 @@ fun NixieUndoCard(
 }
 
 /**
- * The Remove sheet for [item] (none while null). Once it closes, Remove or Cancel, the focus goes back
- * to the card's place ([returnTo]), where the Undo card now stands after a removal.
+ * The card's menu for [item] (none while null): its page ([onDetails], TV 1.1.1: OK on the card plays it) and, for a
+ * Continue watching card ([removable]), Remove. Once it closes with Remove or Cancel, the focus goes back to the card's
+ * place ([returnTo]), where the Undo card now stands after a removal. Without [onDetails] it is the Remove sheet alone.
  */
 @Composable
 fun NixieRemoveSheetHost(
@@ -143,6 +145,8 @@ fun NixieRemoveSheetHost(
     onRemove: () -> Unit,
     onCancel: () -> Unit,
     returnTo: (MediaItem) -> FocusRequester?,
+    onDetails: (() -> Unit)? = null,
+    removable: (MediaItem) -> Boolean = { true },
 ) {
     var back by remember { mutableStateOf<MediaItem?>(null) }
     item?.let {
@@ -156,6 +160,8 @@ fun NixieRemoveSheetHost(
                 back = it
                 onCancel()
             },
+            onDetails = onDetails,
+            removable = removable(it),
         )
     }
     LaunchedEffect(back) {
@@ -166,25 +172,49 @@ fun NixieRemoveSheetHost(
     }
 }
 
-/** Holding OK on a Continue watching card: take it out of the row. Cancel has the focus. */
+/** The test tag of the card's menu (TV 1.1.1). */
+const val NIXIE_CARD_MENU_TAG = "nixie-card-menu"
+
+/**
+ * Holding OK on a Continue watching card: take it out of the row. Cancel has the focus. TV 1.1.1 (F1): with
+ * [onDetails] it is the card's menu, titled with the card's [title]: Details (its page), and Remove when [removable]
+ * (Up next's cards have none).
+ */
 @Composable
 fun NixieRemoveSheet(
     title: String,
     onRemove: () -> Unit,
     onCancel: () -> Unit,
+    onDetails: (() -> Unit)? = null,
+    removable: Boolean = true,
 ) {
     ModalSheet(onDismiss = onCancel) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(
-                stringResource(R.string.nixie_cw_remove_title),
-                style = GlacierText.display(28),
-                color = GlacierColors.Ice,
-            )
-            Text(
-                stringResource(R.string.nixie_cw_remove_body, title),
-                style = GlacierText.body(19),
-                color = GlacierColors.Mist,
-            )
+        Column(
+            Modifier.testTag(NIXIE_CARD_MENU_TAG),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (onDetails != null) {
+                Text(title, style = GlacierText.display(28), color = GlacierColors.Ice, maxLines = 2)
+                if (removable) {
+                    Text(
+                        stringResource(R.string.nixie_cw_menu_body),
+                        style = GlacierText.body(19),
+                        color = GlacierColors.Mist,
+                    )
+                }
+            } else {
+                Text(
+                    stringResource(R.string.nixie_cw_remove_title),
+                    style = GlacierText.display(28),
+                    color = GlacierColors.Ice,
+                )
+                Text(
+                    stringResource(R.string.nixie_cw_remove_body, title),
+                    style = GlacierText.body(19),
+                    color = GlacierColors.Mist,
+                )
+            }
         }
         val cancelFocus = remember { FocusRequester() }
         // Holding OK opened the sheet: its repeats and its release must not press a button, and the
@@ -195,7 +225,16 @@ fun NixieRemoveSheet(
                 onClick = onCancel,
                 modifier = Modifier.focusRequester(cancelFocus),
             )
-            PillButton(stringResource(R.string.nixie_cw_remove), onClick = onRemove, primary = true)
+            if (onDetails != null) {
+                PillButton(stringResource(R.string.nixie_card_details), onClick = onDetails, primary = !removable)
+            }
+            if (removable) {
+                PillButton(
+                    stringResource(if (onDetails != null) R.string.nixie_cw_menu_remove else R.string.nixie_cw_remove),
+                    onClick = onRemove,
+                    primary = true,
+                )
+            }
         }
         LaunchedEffect(Unit) {
             withFrameNanos { }

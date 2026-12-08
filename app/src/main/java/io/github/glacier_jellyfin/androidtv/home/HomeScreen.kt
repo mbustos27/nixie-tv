@@ -62,6 +62,7 @@ import io.github.mbustos27.nixie.tv.home.NixieRemoveSheetHost
 import io.github.mbustos27.nixie.tv.home.NixieRow
 import io.github.mbustos27.nixie.tv.home.NixieRowsFocus
 import io.github.mbustos27.nixie.tv.home.nixieExitKeys
+import io.github.mbustos27.nixie.tv.home.nixieRowKey
 import io.github.mbustos27.nixie.tv.home.rememberFocusHandoff
 import io.github.mbustos27.nixie.tv.home.rememberReturns
 import io.github.mbustos27.nixie.tv.home.requestFocusWhenReady
@@ -318,6 +319,7 @@ fun HomeScreen(
                 rowsFocus = nixieRowsFocus,
                 onContinueFocus = { inContinue = it },
                 cardModifier = { key -> Modifier.remembered(key) },
+                onUpNextMenu = viewModel::nixieAskUpNextMenu, // Nixie (TV 1.1.1, F1)
             )
         }
 
@@ -347,13 +349,15 @@ fun HomeScreen(
         }
 
         pinPrompt?.let { PinDialog(it, onKey = viewModel.pin::key, onDismiss = viewModel.pin::dismiss) }
-        // Nixie: holding OK on a Continue watching card.
+        // Nixie: holding OK on a Continue watching card; TV 1.1.1 (F1): an Up next card too; the menu has Details.
         NixieRemoveSheetHost(
             nixieRemoveAsk,
             onRemove = viewModel::nixieConfirmRemove,
             onCancel = { viewModel.nixieAskRemove(null) },
             // The card, or the Undo card in its place, takes the focus back.
-            returnTo = { requesters["continue-${it.id}"] },
+            returnTo = { requesters[nixieRowKey(viewModel.nixieMenuRow.value, it.id)] },
+            onDetails = viewModel::nixieMenuDetails,
+            removable = { viewModel.nixieMenuRow.value == NixieRow.ContinueWatching },
         )
 
         val installed = updates.updates.installed

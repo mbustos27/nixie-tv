@@ -779,6 +779,9 @@ class PlayerViewModel @Inject constructor(
         if (!playback.nixieSilo.recovers(source)) return false
         Log.w(TAG, "The Silo stream answered ${error.failureCode()}: opening it again where it was")
         _state.update { it.copy(loading = true) }
+        // Nixie (TV 1.1.1): paused when it failed (Silo ended a long pause's session), it opens again paused: only the
+        // viewer's Play plays it, as desktop 1.12.2's paused-show fix
+        nixieStartPaused = _state.value.player?.playWhenReady == false
         reopen(audio = _state.value.audioIndex, subtitle = _state.value.subtitleIndex)
         return true
     }

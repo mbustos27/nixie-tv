@@ -78,9 +78,13 @@ class NixieRemoveSheetTest {
 
     private var removed = 0
     private var cancelled = 0
+    private var details = 0
 
-    /** The card, focusable like a Continue watching card, and the sheet open for it. */
-    private fun sheet() {
+    /**
+     * The card, focusable like a Continue watching card, and the sheet open for it. TV 1.1.1 (F1): [menu] makes it the
+     * card's menu, with Details; [removable] off is Up next's menu.
+     */
+    private fun sheet(menu: Boolean = false, removable: Boolean = true) {
         compose.setContent {
             CompositionLocalProvider(LocalInputModeManager provides DpadMode) {
                 GlacierTheme {
@@ -102,6 +106,15 @@ class NixieRemoveSheetTest {
                             asked = null
                         },
                         returnTo = { card },
+                        onDetails = if (menu) {
+                            {
+                                details++
+                                asked = null
+                            }
+                        } else {
+                            null
+                        },
+                        removable = { removable },
                     )
                 }
             }
@@ -140,6 +153,34 @@ class NixieRemoveSheetTest {
         compose.onNodeWithText("Remove").performClick()
         compose.waitForIdle()
         assertEquals(1, removed)
+        compose.onNodeWithTag("card").assertIsFocused()
+    }
+
+    @Test
+    fun `TV 1_1_1 - the card's menu opens on Cancel, and its Details opens the page without removing`() {
+        sheet(menu = true)
+        compose.onNodeWithText("Cancel").assertIsFocused()
+        compose.onNodeWithText("Remove from Continue watching").assertExists()
+        compose.onNodeWithText("Details").performClick()
+        compose.waitForIdle()
+        assertEquals(Triple(1, 0, 0), Triple(details, removed, cancelled))
+    }
+
+    @Test
+    fun `TV 1_1_1 - Up next's menu has Details and no Remove`() {
+        sheet(menu = true, removable = false)
+        compose.onNodeWithText("Details").assertExists()
+        compose.onNodeWithText("Remove from Continue watching").assertDoesNotExist()
+        compose.onNodeWithText("Remove takes it out", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Cancel").assertIsFocused()
+    }
+
+    @Test
+    fun `TV 1_1_1 - Remove in the card's menu still removes`() {
+        sheet(menu = true)
+        compose.onNodeWithText("Remove from Continue watching").performClick()
+        compose.waitForIdle()
+        assertEquals(Triple(0, 1, 0), Triple(details, removed, cancelled))
         compose.onNodeWithTag("card").assertIsFocused()
     }
 

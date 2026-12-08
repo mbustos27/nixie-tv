@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Nixie contributors -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="nixie_card_details">Details</string>
+    <string name="nixie_cw_menu_remove">Remove from Continue watching</string>
+    <string name="nixie_cw_menu_body">Remove takes it out of Continue watching, and its resume point goes too, on every device.</string>
+    <string name="nixie_go_to_show">Go to show</string>
+</resources>

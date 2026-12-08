@@ -91,6 +91,20 @@ fun Modifier.nixieListEnd(last: Boolean, rail: FocusRequester?): Modifier =
  */
 fun nixieBackToPage(inNavBar: Boolean, fromBar: Boolean): Boolean = !inNavBar && !fromBar
 
+/**
+ * TV 1.1.1 (F4): whether the first Back from a library's titles goes straight up to the top bar (Google's top-navigation
+ * rule: Back there goes home). Only inside a music video subfolder does it still go to the tabs, whose Back goes up a
+ * folder, so no folder is skipped.
+ */
+fun nixieBackToBar(inFolders: Boolean, folderDepth: Int): Boolean = !inFolders || folderDepth == 0
+
+/** TV 1.1.1 (F4): the focus to the first of [requesters] that can take it (one not on screen throws); Back's way up. */
+fun nixieFocusFirst(vararg requesters: FocusRequester) {
+    for (requester in requesters) {
+        if (runCatching { requester.requestFocus() }.isSuccess) return
+    }
+}
+
 /** The library grid's artwork sizes in pixels: posters (and square covers) and 16:9 cards. */
 @Immutable
 data class GridArtSizes(
