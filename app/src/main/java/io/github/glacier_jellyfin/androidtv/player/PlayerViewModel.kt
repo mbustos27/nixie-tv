@@ -49,6 +49,7 @@ import io.github.glacier_jellyfin.androidtv.core.data.settings.MaxBitrate
 import io.github.glacier_jellyfin.androidtv.core.data.settings.ServerPreferencesRepository
 import io.github.glacier_jellyfin.androidtv.core.data.settings.SettingsRepository
 import io.github.glacier_jellyfin.androidtv.core.data.settings.SubtitleStyle
+import io.github.glacier_jellyfin.androidtv.core.data.settings.TrackKey
 import io.github.glacier_jellyfin.androidtv.core.data.settings.rememberedTracks
 import io.github.glacier_jellyfin.androidtv.core.data.settings.showKey
 import io.github.glacier_jellyfin.androidtv.core.data.settings.toKey
@@ -71,6 +72,8 @@ import io.github.glacier_jellyfin.androidtv.ui.UiEvent
 import io.github.mbustos27.nixie.tv.data.play.CreditsRule
 import io.github.mbustos27.nixie.tv.data.play.NextEpisodeRule
 import io.github.mbustos27.nixie.tv.data.play.PlaybackUnavailableException
+import io.github.mbustos27.nixie.tv.data.play.afterPick
+import io.github.mbustos27.nixie.tv.data.play.subtitleIn
 import io.github.mbustos27.nixie.tv.data.skips.SkipChain
 import io.github.mbustos27.nixie.tv.data.skips.SkipSources
 import io.github.mbustos27.nixie.tv.jellyfin.ServerBusyException
@@ -667,12 +670,14 @@ class PlayerViewModel @Inject constructor(
                 } else {
                     null
                 }
+                // Nixie (TV 1.1.1): nothing kept for the show: the profile's subtitles on or off (KeptSubtitles).
+                val kept = settings.current().nixieSubtitles.takeIf { fromLastTitle && remembered?.subtitle == null }
                 PlayerReturn.app.asked() // Nixie (TV-S12): counted on a way back
                 val opened = playback.open(
                     itemId,
                     start,
                     remembered?.audio ?: audio,
-                    remembered?.subtitle ?: subtitle,
+                    remembered?.subtitle ?: kept.subtitleIn(item.tracks) ?: subtitle,
                     segments,
                     versionId,
                     reuse = retry,
@@ -1008,6 +1013,8 @@ class PlayerViewModel @Inject constructor(
         val to = current.subtitles.firstOrNull { it.track.index == index }?.delivery
         _state.update { it.copy(trackPanel = null, subtitleIndex = index) }
         remember(audio = _state.value.audioIndex, subtitle = index)
+        // Nixie (TV 1.1.1): kept for the profile's next titles (KeptSubtitles).
+        nixieKeepSubtitles(current.subtitles.firstOrNull { it.track.index == index }?.track?.toKey())
         toast(R.string.track_subtitles_set, label)
         // Burned-in subtitles are part of the picture: adding, changing or removing them needs a new stream.
         if (from == SubtitleDelivery.BurnIn || to == SubtitleDelivery.BurnIn) {
@@ -1724,6 +1731,11 @@ class PlayerViewModel @Inject constructor(
     private fun remember(audio: Int?, subtitle: Int?) {
         trackSelections.set(itemId, TrackSelection(audio, subtitle, versionId))
         recordTracks(audio, subtitle)
+    }
+
+    /** Nixie (TV 1.1.1): the viewer's pick of subtitles [picked] (null: off), kept for the profile (KeptSubtitles). */
+    private fun nixieKeepSubtitles(picked: TrackKey?) {
+        viewModelScope.launch { settings.update { it.copy(nixieSubtitles = it.nixieSubtitles.afterPick(picked)) } }
     }
 
     /** What plays now, for the show's next episode ("use the tracks of the last title"). */

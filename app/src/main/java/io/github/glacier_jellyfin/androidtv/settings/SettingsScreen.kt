@@ -1540,7 +1540,11 @@ private fun subtitleRows(
                     unavailable ?: stringResource(mode.third),
                     modes.map { stringResource(it.second) },
                     modes.indexOf(mode),
-                    onSelect = { i -> viewModel.updateServer { it.copy(subtitleMode = modes[i].first) } },
+                    onSelect = { i ->
+                        // Nixie (TV 1.1.1): a new Subtitles mode forgets the kept subtitles on or off (KeptSubtitles).
+                        if (modes[i].first != mode.first) viewModel.nixieForgetSubtitles()
+                        viewModel.updateServer { it.copy(subtitleMode = modes[i].first) }
+                    },
                     enabled = server != null,
                 ),
                 SettingRow.Choice(

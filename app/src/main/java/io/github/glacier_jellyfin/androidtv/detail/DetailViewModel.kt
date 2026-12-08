@@ -47,6 +47,8 @@ import io.github.mbustos27.nixie.tv.data.ResumeSnapshot
 import io.github.mbustos27.nixie.tv.data.WatchedServer
 import io.github.mbustos27.nixie.tv.data.WatchedUndo
 import io.github.mbustos27.nixie.tv.data.WatchedUndoResult
+import io.github.mbustos27.nixie.tv.data.play.afterPick
+import io.github.mbustos27.nixie.tv.data.play.subtitleIn
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.Job
@@ -252,7 +254,8 @@ class DetailViewModel @Inject constructor(
             )
         }
         val audio = remembered?.audio ?: tracks.defaultAudio
-        val subtitle = when (val index = remembered?.subtitle) {
+        // Nixie (TV 1.1.1): nothing kept for the show: the profile's subtitles on or off, as the player (KeptSubtitles).
+        val subtitle = when (val index = remembered?.subtitle ?: settings.current().nixieSubtitles.subtitleIn(tracks)) {
             // Under the last title's audio, not the server's default: a forced pick stays forced under its own language.
             null -> tracks.subtitleFor(audio)
 
@@ -876,6 +879,7 @@ class DetailViewModel @Inject constructor(
         trackSelections.set(itemId, selection)
         _state.update { it.copy(selection = selection, trackPanel = null) }
         recordTracks(selection)
+        if (kind == TrackKind.Subtitles) nixieKeepSubtitles(index) // Nixie (TV 1.1.1)
         viewModelScope.launch {
             _events.send(
                 UiEvent.Toast(
@@ -884,6 +888,12 @@ class DetailViewModel @Inject constructor(
                 ),
             )
         }
+    }
+
+    /** Nixie (TV 1.1.1): a pick of subtitles here (null: off) is kept for the profile too (KeptSubtitles). */
+    private fun nixieKeepSubtitles(index: Int?) {
+        val picked = _state.value.details?.tracks?.subtitles?.firstOrNull { it.index == index }?.toKey()
+        viewModelScope.launch { settings.update { it.copy(nixieSubtitles = it.nixieSubtitles.afterPick(picked)) } }
     }
 
     /** A pick here, "subtitles off" included, is what the show's next episode starts with, as in the player. */

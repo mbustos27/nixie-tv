@@ -325,6 +325,11 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    /** Nixie (TV 1.1.1): forgets the profile's kept subtitles on or off (KeptSubtitles), for a new Subtitles mode. */
+    fun nixieForgetSubtitles() {
+        viewModelScope.launch { settings.update { it.copy(nixieSubtitles = null) } }
+    }
+
     /** Choosing "fixed profile" starts with the profile using the app now. */
     fun setStartMode(mode: StartMode) {
         val user = sessions.session.value?.user
