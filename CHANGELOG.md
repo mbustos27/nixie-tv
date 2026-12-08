@@ -24,7 +24,15 @@ versions, Glacier's release notes up to that version are kept as the base.
 
 ## [Unreleased]
 
-## Unreleased (1.2)
+## [1.2.0] - 2026-12-08
+
+### Install
+- On the TV: type `is.gd/nixietv` into Downloader or a similar downloader app, or enter the code `6673217` in
+  Downloader. Either way you get the newest release. Nixie 1.1.0 and 1.1.1 also offer this update by themselves when
+  you come back to them, unless their update check is off in Settings › System
+- Or download `Nixie-TV-1.2.0.apk` below and install it over 1.1.1 or 1.1.0 with a file manager on the box, or from a
+  computer with `adb install -r Nixie-TV-1.2.0.apk`. `Nixie-TV-1.2.0.apk.sha256` is its checksum (SECURITY.md shows
+  how to compare). Your sign-ins and settings stay
 
 ### New
 - Your watchlist, on Silo: Home has a row of the newest titles on the profile's watchlist, after Up next. OK on one
@@ -64,6 +72,11 @@ versions, Glacier's release notes up to that version are kept as the base.
   channels, also when the box decodes the title's own sound
 - Settings › Audio and Subtitles: a server that is down behind its address says the server cannot be reached, not that
   it gave no language settings; a server that answers without them says it gave none
+
+### Known issues
+- On Silo there is no theme music, no Seerr requests, no music, live TV or home videos, and no log upload: Silo has
+  none of them
+- A Silo profile picture that Silo names only as one of its presets shows the initial
 
 ## [1.1.1] - 2026-12-08
 
