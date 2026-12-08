@@ -138,6 +138,11 @@ try {
             $startedServers += $s.Name
         }
     }
+    # TV 1.1.1: a second server that was up already gets its Home videos library too (FolderGalleryGate); a start does it.
+    if ('second' -notin $startedServers) {
+        powershell -NoProfile -File (Join-Path $PSScriptRoot 'Add-SecondHomeVideos.ps1') -Root $SecondServerRoot |
+            ForEach-Object { Say "  second server: $_" }
+    }
     $mainInfo = Invoke-RestMethod 'http://127.0.0.1:8496/System/Info/Public' -TimeoutSec 10
     $secondInfo = Invoke-RestMethod 'http://127.0.0.1:8506/System/Info/Public' -TimeoutSec 10
 
