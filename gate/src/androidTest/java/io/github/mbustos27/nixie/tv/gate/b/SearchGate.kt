@@ -44,7 +44,10 @@ class SearchGate {
         Pages.home()
         intent(ANDROID_SEARCH)
         resultsShown("Android's search intent")
+        // The page opens on the keypad's keyboard key: Back from the keypad takes the focus to the bar first, as on
+        // the search page opened from the bar, and the next Back goes home, beneath the page.
         Keys.back()
+        if (!waitUntil(BACK_MS) { Home.shown() }) Keys.back()
         check(waitUntil(PAGE_MS) { Home.shown() }) {
             "Back from the search page an intent opened did not go home: ${Screen.summary()}"
         }

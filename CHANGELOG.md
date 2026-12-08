@@ -24,6 +24,20 @@ versions, Glacier's release notes up to that version are kept as the base.
 
 ## [Unreleased]
 
+## Unreleased (1.2)
+
+### New
+- Search opens on the system keyboard's key: press OK and type, or speak where the TV's keyboard has a microphone
+  key. Back from the results comes back to that key
+- The TV can open Nixie's search with words: Android's search and Google's "search in an app" open the search page
+  with them, and the remote's search key opens it while Nixie is in front
+
+### Improved
+- On Silo, the Collections page opens at once when it was opened before (it is read again behind it, and what
+  changed shows in place), and its first open reads the libraries' collections side by side
+- On Silo, Home's first moments after a start are smoother: its rows are read and made into cards in the
+  background, and the app's font is read beside the start instead of while the first screen is drawn
+
 ## [1.1.1] - 2026-12-08
 
 ### Install

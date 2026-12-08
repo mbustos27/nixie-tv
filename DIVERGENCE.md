@@ -724,3 +724,23 @@ Home videos); the fake Silo's `settings/values` routes.
 | `app/.../profiles/ProfilesScreen.kt` | The initial's state keyed by `SiloImages.pictureKey` | Silo signs a picture's URL anew at every answer: the initial flashed over it |
 | `core/data/.../playback/StreamBudget.kt` | `withRoom` (one function) | A Silo step up only with 15 percent room |
 | `app/.../player/PlayerViewModel.kt`, `detail/DetailViewModel.kt` | Kept subtitles through `ifKept` | "Use the subtitles of the last title" off: nothing kept is used or kept |
+
+## TV 1.2, search: F6, the Collections page on Silo and the cold start's first frames (tv12-search, 2026-12-08)
+
+F6 of "Nixie browsing with fewer clicks" (a title cost 15 to 35 presses on the keypad), and queues 1 and 3 from the
+owner's box (the Collections page took 3.5 s from Silo at every open; the cold start's first frames skipped 30).
+Nixie's own files: `app/.../nixie/tv/search/NixieSearchLaunch.kt`
+(`SearchLaunches`, `NixieSearchIntent`, the `NixieSearchLaunch` hook beside the navigation), `res/xml/searchable.xml`,
+and in Silo's files `SiloBrowse.readLocal`, `readBehind`, `relisted`/`relistedAs`/`sameList`, `ownCollections` and the
+tabs read side by side (`TABS_AT_ONCE`), `HomeStart.rows`' `siloWork` (a Silo session's rows read, decoded and made
+into cards on `Dispatchers.Default`), `app/.../nixie/tv/start/NixieFontWarmUp.kt`. Tests `NixieSearchLaunchTest`,
+`SearchKeyboardKeyTest`, `SiloCollectionsAgainTest`, `HomeRowsOffMainTest`, `NixieFontWarmUpTest`; the gate's
+`SearchGate` (and `Pages.search` reaching the field from the keyboard's key).
+
+| File | Change | Why |
+|---|---|---|
+| `app/.../search/SearchScreen.kt` | The page opens on the system keyboard's key (`keyboardKey`); Back from the results and the closed keyboard come back to it | F6: OK, then type or speak on the TV's own keyboard |
+| `app/.../MainActivity.kt` | The search intents go to `SearchLaunches` (onCreate, onNewIntent); `NixieSearchLaunch(navController)` beside `GlacierNavHost`; `onSearchRequested` opens Nixie's search while a profile is open | F6: the TV's search intent and the remote's search key (a TV calls the assistant for an app without search) |
+| `app/src/main/AndroidManifest.xml` | MainActivity takes `android.intent.action.SEARCH` and `com.google.android.gms.actions.SEARCH_ACTION`, with `android.app.searchable` | F6: the app declares a search intent |
+| `app/.../library/LibraryViewModel.kt` | One line: `SiloBrowse.relistedAs` loads the page again in place (`refresh`) | A Silo list shown from what was kept, then read again behind it, shows what changed |
+| `app/.../GlacierApplication.kt` | One line: `NixieFontWarmUp.start(this)` beside the accounts' read (not in the playback check's process) | Queue 3: Google Sans's four typefaces made off the main thread, not while the first frame lays out its text |
