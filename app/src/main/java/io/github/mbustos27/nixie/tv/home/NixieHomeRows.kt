@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.mbustos27.nixie.tv.home
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -35,6 +36,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 import io.github.glacier_jellyfin.androidtv.R
@@ -77,13 +79,15 @@ internal fun upNextSubtitle(item: MediaItem): String {
 
 /**
  * A card taken out of Continue watching, in its place for [ContinueWatchingRemovals.UNDO_MS]:
- * it says so, a bar runs down the time left, and OK puts the card back.
+ * it says so, a bar runs down the time left, and OK puts the card back. TV 1.2 (B8): a hidden show's card too, in
+ * either row ([said]: "Show hidden").
  */
 @Composable
 fun NixieUndoCard(
     title: String,
     onUndo: () -> Unit,
     modifier: Modifier = Modifier,
+    @StringRes said: Int = R.string.nixie_cw_removed,
 ) {
     val sizes = LocalCardSizes.current
     val shape = RoundedCornerShape(GlacierShapes.RadiusMd)
@@ -107,7 +111,7 @@ fun NixieUndoCard(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    stringResource(R.string.nixie_cw_removed),
+                    stringResource(said),
                     style = GlacierText.body(22, FontWeight.SemiBold),
                     color = GlacierColors.Ice,
                 )
@@ -141,6 +145,8 @@ fun NixieUndoCard(
  * The card's menu for [item] (none while null): its page ([onDetails], TV 1.1.1: OK on the card plays it) and, for a
  * Continue watching card ([removable]), Remove. Once it closes with Remove or Cancel, the focus goes back to the card's
  * place ([returnTo]), where the Undo card now stands after a removal. Without [onDetails] it is the Remove sheet alone.
+ * TV 1.2 (B8): an episode's card on Silo ([hideable]) also has Hide show ([onHide]), whose Undo card stands in the card's
+ * place too.
  */
 @Composable
 fun NixieRemoveSheetHost(
@@ -150,6 +156,8 @@ fun NixieRemoveSheetHost(
     returnTo: (MediaItem) -> FocusRequester?,
     onDetails: (() -> Unit)? = null,
     removable: (MediaItem) -> Boolean = { true },
+    hideable: (MediaItem) -> Boolean = { false },
+    onHide: () -> Unit = {},
 ) {
     var back by remember { mutableStateOf<MediaItem?>(null) }
     item?.let {
@@ -165,6 +173,12 @@ fun NixieRemoveSheetHost(
             },
             onDetails = onDetails,
             removable = removable(it),
+            // TV 1.2 (B8)
+            hideable = hideable(it),
+            onHide = {
+                back = it
+                onHide()
+            },
         )
     }
     LaunchedEffect(back) {
@@ -179,9 +193,17 @@ fun NixieRemoveSheetHost(
 const val NIXIE_CARD_MENU_TAG = "nixie-card-menu"
 
 /**
+ * The card's menu's width: Glacier's sheet, and TV 1.2's with Hide show (up to four buttons: Cancel, Details, Remove,
+ * Hide show; German's "Serie ausblenden" is the longest) and its two lines of words.
+ */
+private const val NARROW_SHEET = 560
+private const val WIDE_SHEET = 920
+
+/**
  * Holding OK on a Continue watching card: take it out of the row. Cancel has the focus. TV 1.1.1 (F1): with
  * [onDetails] it is the card's menu, titled with the card's [title]: Details (its page), and Remove when [removable]
- * (Up next's cards have none).
+ * (Up next's cards have none). TV 1.2 (B8): Hide show when [hideable] (an episode's card on Silo), in either row; the
+ * menu says what it does before it is pressed (desktop 1.12's Major: the watch service's part was only in a tooltip).
  */
 @Composable
 fun NixieRemoveSheet(
@@ -190,8 +212,12 @@ fun NixieRemoveSheet(
     onCancel: () -> Unit,
     onDetails: (() -> Unit)? = null,
     removable: Boolean = true,
+    hideable: Boolean = false,
+    onHide: () -> Unit = {},
 ) {
-    ModalSheet(onDismiss = onCancel) {
+    // TV 1.2 (B8): Hide show needs a wider sheet (Remove was cut short beside two buttons in 1.1.1).
+    val wide = onDetails != null && hideable
+    ModalSheet(onDismiss = onCancel, width = if (wide) WIDE_SHEET else NARROW_SHEET) {
         Column(
             Modifier.testTag(NIXIE_CARD_MENU_TAG),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -204,6 +230,14 @@ fun NixieRemoveSheet(
                         stringResource(R.string.nixie_cw_menu_body),
                         style = GlacierText.body(19),
                         color = GlacierColors.Mist,
+                    )
+                }
+                if (hideable) {
+                    Text(
+                        stringResource(R.string.nixie_hide_menu_body, title),
+                        style = GlacierText.body(19),
+                        color = GlacierColors.Mist,
+                        textAlign = TextAlign.Center, // two lines: centred as the menu is
                     )
                 }
             } else {
@@ -235,6 +269,10 @@ fun NixieRemoveSheet(
                 // "Remove", as the menu's line explains: "Remove from Continue watching" did not fit the sheet
                 // beside Cancel and Details and was cut to "Remov…" (emulator, 1.1.1).
                 PillButton(stringResource(R.string.nixie_cw_remove), onClick = onRemove, primary = true)
+            }
+            if (onDetails != null && hideable) {
+                // TV 1.2 (B8): "Hide show", as the menu's line explains.
+                PillButton(stringResource(R.string.nixie_hide_show), onClick = onHide)
             }
         }
         LaunchedEffect(Unit) {

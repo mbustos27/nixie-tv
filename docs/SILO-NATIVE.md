@@ -292,13 +292,44 @@ both rows are in, each part on its own (a failed part keeps what Home showed of 
   (`SiloRowTitles`); the watchlist's pages to 200; a holiday's rows read again in full, then each row on through
   `catalog?source=section&scope=home&section_id=` pages (4 at most, stopping at a page that adds nothing new), to 200.
   Continue watching or Up next holds more when Silo's section had a card for it past Home's 16, or was left unread
-  (`has_more`) with that row full (`SiloRowCards.moreInProgress`, `moreNextUp`). With no Continue watching section
+  (`has_more`, or full at its own `item_limit`: `SiloSection.holdsMore`) with that row full
+  (`SiloRowCards.moreInProgress`, `moreNextUp`). With no Continue watching section
   (titles under way from `progress`, each read on its own), See all reads at most 48 of them, 4 at once. A row with
   more than See all read counts with a plus ("200+").
 - **On the QA server** (`LiveSiloRowsTest`, opt-in, read only, 2026-12-08): all three routes answer (`watchlist`,
   `sections/seasonal-themes`, `profile/sections/settings`); the QA profile's watchlist is empty and it shows no
   holiday row on 8 December, so Home there is Continue watching and Up next only, and See all of each row holds Home's
   titles, in Home's order. Zero requests reached Glacier's Jellyfin client.
+
+## Hide show (TV 1.2, B8)
+
+An episode's card on Continue watching or Up next, on a Silo profile, has Hide show in its menu (holding OK or the menu
+key). It is Silo's home dismissal, as desktop 1.12 sends it (`SiloHides`, `ShowHides`):
+
+- `PUT /api/v2/home/dismissals/{surface}/{item_id}`, `surface` `continue_watching` or `next_up` (the row the menu was
+  opened on), `item_id` the episode's content id. The body (`HomeDismissal`, no other members): Continue watching sends
+  the card's own `progress_updated_at` (kept from the section's answer, `SiloHome.rowCards`; a card read before that,
+  now, a non-zero RFC 3339 time), Up next its `series_id`. A film, or a title Silo can't be asked about, sends nothing.
+- Silo drops the whole show from both rows until something of it is watched again, and may tell a connected watch
+  service it was dropped: the menu says both before the press, the toast after it.
+- Undo is the same path's `DELETE`, sent once the hide's own answer is in (an Undo before it waits; nothing is sent
+  for a hide Silo refused, or after a profile switch). Both writes may be repeated, so a short pause Silo asks for is
+  waited out (`waitBusy`). They run outside Home's view model (`nixieHideCalls`): an Undo shown working is still
+  sent after a profile switch or Quit, and the rows follow when Home is back.
+- Each failure says what happened, on the device's side too: Silo refused it, Silo didn't answer, or nothing was sent
+  (`HideFailure.NotSent`: no content id, no session, the request couldn't be made), so nothing changed.
+- Every card of the show leaves both rows at once; the card whose menu hid it stands as its Undo card for 10 s. A hide
+  Silo doesn't take puts back its own cards only and says why (another hide's or a removal's Undo stays: desktop
+  1.12's "a failed hide wipes the next Undo"), and its card takes the focus its Undo card had. Undo gives the card that
+  comes back the focus, then the rows are asked again.
+- Silo's socket says `home_dismissal` for a hide from another device: a quiet reload (`SiloEvents`). Each row keeps
+  the time of the load that answered it, so a reload's first draw (a row still carried over) neither drops an Undo's
+  card nor brings back a hidden show or a removed card; the saved page holds no card of a show hidden now.
+- Tried on the emulator against the fake Silo (`tvserver.py --profile silo-native`, 2026-12-08): the `PUT` and its
+  Undo's `DELETE` on the same path for both surfaces, the show gone from the rows' next answer once the Undo card ran
+  out. It found Up next's hide leaving the focus on Continue watching's first card (OK there played that title): the
+  focus is now asked for again until the Undo card has it (`requestFocusHeld`, `HomeHideFocusTest`).
+- Not on the TV yet: desktop's list of hidden shows on a show's page (show it again from there).
 
 ## Learned live (the QA server, 2026-12-04)
 

@@ -754,3 +754,32 @@ Tests `SiloRowsTest`, `NixieHomeExtrasTest`, `HomeExtraRowsTest` and `NixieSeeAl
 | `core/data/.../media/HomeRepository.kt` | `nixieExtras(now)` (`HomeParts`): a Silo session's extras through `SiloRows`, none on Jellyfin (one-line hook) | B6, B7 |
 | `app/.../home/HomeScreen.kt` | `hasCards` through `nixieHasCards` (the extras count); `extras`, `onOpenExtra` (`openDetails`) and `onSeeAll` (`NixieSeeAllRoute`) to the page; `nixieRowsView` (made here, to the page) and `rowsToStart()` beside the two rows' `scrollToItem(0)` (Back, the top bar's Home); `inExtraRow` to `NixieKeepRowsFocus` | The watchlist alone keeps Home from its empty page; OK opens a title; See all; every row back to its first card; the focus kept in every row |
 | `app/.../navigation/GlacierNavHost.kt` | `composable<NixieSeeAllRoute>` (one line, two imports) | F5's page |
+
+## TV 1.2, B8: Hide show on Silo (tv12-hide, 2026-12-08)
+
+Desktop 1.12's "Hide show from Continue watching and Next up" on the TV, Silo profiles only (Silo's home dismissals).
+Nixie's own files: `core/data/.../nixie/tv/data/ShowHides.kt` (every card of the show out of both rows, the Undo, a
+failed hide that puts back only its own cards), `core/data/.../nixie/tv/silo/SiloHides.kt` (`PUT`/`DELETE
+home/dismissals/{surface}/{id}`, the card's `progress_updated_at` noted from `SiloHome.rowCards`; `SiloHideServer`),
+`home/NixieHomeRows.kt` (the menu's Hide show and its words, a wider sheet with it, `NixieUndoCard`'s `said`),
+`home/NixieHomePage.kt` (`hidden`, `onUndoHide`: the Undo card in either row), `res/values*/nixie_tv12_hide_strings.xml`,
+and `HomeStart.kt`'s `continueWatchingAnswered`/`upNextAnswered` (which row's own answer is in, so each row keeps the
+stamp of the load that answered it). The hide and Undo requests run in a scope that outlives Home's view model
+(`HomeViewModel.nixieHideCalls`), so a profile switch or Quit doesn't cancel an Undo shown working; a hide that never
+reached Silo says nothing was sent (`HideFailure.NotSent`, as on desktop). Tests `ShowHidesTest`, `SiloHidesTest` (the fake `HomeSilo` takes dismissals as the contract has them), `HomeHideTest`,
+`NixieHideMenuFitTest`, `HomeHideFocusTest` (the real HomeScreen: the focus after Hide show and Undo in either row),
+more cases in `NixieRemoveSheetTest` and two shots in `NixieHomeShotsTest`.
+
+| File | Change | Why |
+|---|---|---|
+| `app/.../home/HomeViewModel.kt` | `nixieHides` (`ShowHides` over `SiloHideServer`), `nixieHideMenu` (`offered`, `confirm`: an inner class, so Glacier's class keeps its function count); Up next's own answer kept (`nixieUpNextAnswer`) and a stamp per row (`nixieContinueHidesAsked`, `nixieUpNextHidesAsked`), each moved only when that row's own answer lands (`NixieRowsLanded`), and both rows drawn through `nixieShown`; the page saved with no card of a show hidden now (`ShowHides.saved`); the hides' changes, Undo (a quiet reload), the launcher's rows and the toasts followed (`nixieFollowHides`, `nixieHideWords`) | Hide show: both rows at once, cards back in their places after a failure or an Undo, no request on Jellyfin. The review (2026-12-08): stamping both rows with every emission's load let a row carried over from the last answer (the 1 s grace, Continue watching in before Up next) drop an Undo's card or bring a hidden show or a removed card back (`HomeHideTest`); a page saved from an answer asked before a hide brought the show back on a cold start |
+| `app/.../home/HomeScreen.kt` | `hidden` and `onUndoHide` to the page (Undo gives the card back the focus); the menu's `hideable` and `onHide`; a hide Silo didn't take gives its card the focus its Undo card had (`returned`); each of these through `nixieSwapFocus` (`NixieHomeFocus.kt`'s `requestFocusHeld`: asked once the card is drawn so, and again while the rows' restorer takes it away) | Desktop 1.12's lessons: the focus after Undo and after a failure. The emulator's Silo pass found Up next's Hide show leaving the focus on Continue watching's first card (OK played it): from the menu, the rows' restorer hands the focus there when the card it kept is gone (`HomeHideFocusTest`) |
+
+## TV 1.2, checks (tv12-checks, 2026-12-08)
+
+Queue 2's fix is in Nixie's own `SiloHome.kt` (a section cut at its own `item_limit` is read on); queue 5 adds a test.
+The integration's two flaky image tests changed one Glacier file.
+
+| File | Change | Why |
+|---|---|---|
+| `app/build.gradle.kts` | `testOptions.unitTests`: each test task's JVM gets `java.io.tmpdir` = the task's own temporary folder | Coil 3 keeps one disk cache per JVM under `java.io.tmpdir`, which was the user's temp folder: every worktree's app tests shared it at once, and one run could wipe or lock it under another, so `PosterOnceTest` and `SiloImageKeysTest`'s disk half failed on `wip/rel-tv-1.2` and passed alone. `SiloImageKeysTest` checks the cache is under the build folder |

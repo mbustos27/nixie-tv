@@ -108,6 +108,13 @@ data class HomeProgress(
     val continueWatchingIn: Boolean,
     /** Up next answered (or failed). */
     val upNextIn: Boolean,
+    /**
+     * TV 1.2 (B8): Continue watching's own answer is in [content] (not one carried over from before this load, which a
+     * failed or slower request leaves): what was hidden or removed is checked against when it was asked.
+     */
+    val continueWatchingAnswered: Boolean = false,
+    /** TV 1.2 (B8): Up next's own answer is in [content]; see [continueWatchingAnswered]. */
+    val upNextAnswered: Boolean = false,
 )
 
 /**
@@ -205,6 +212,7 @@ object HomeStart {
                 }, always = { continueWatchingIn = true }) { (items, more) ->
                     // TV 1.2 (F5): See all when the server holds more
                     content = content.copy(continueWatching = items).nixieMore(NixieRowIds.CONTINUE, more)
+                    continueWatchingAnswered = true // TV 1.2 (B8)
                 }
                 resumeAnswer.complete(null)
             }
@@ -215,6 +223,7 @@ object HomeStart {
                     titles.items(rows(resume, next).upNext) to titles.nixieMore().second
                 }, always = { upNextIn = true }) { (items, more) ->
                     content = content.copy(upNext = items).nixieMore(NixieRowIds.UP_NEXT, more)
+                    upNextAnswered = true // TV 1.2 (B8)
                 }
             }
         }
@@ -290,6 +299,8 @@ object HomeStart {
         var successes = 0
         var continueWatchingIn = false
         var upNextIn = false
+        var continueWatchingAnswered = false // TV 1.2 (B8)
+        var upNextAnswered = false
         var graceOver = false
         var settled = false
         private var drawn = false
@@ -305,6 +316,8 @@ object HomeStart {
                 failed = settled && successes == 0,
                 continueWatchingIn = continueWatchingIn,
                 upNextIn = upNextIn,
+                continueWatchingAnswered = continueWatchingAnswered,
+                upNextAnswered = upNextAnswered,
             )
         }
     }

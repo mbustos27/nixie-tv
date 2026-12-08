@@ -38,6 +38,14 @@ versions, Glacier's release notes up to that version are kept as the base.
 - Home keeps its look with these rows: they come up a row at a time as you go down to them, and Home goes back to
   Continue watching, each row at its first title, when you leave the rows. A title or a whole row that goes while you
   are on it hands its place to the one beside it
+- Hide show, on Silo: hold OK on an episode in Continue watching or Up next and pick Hide show. The whole show leaves
+  both rows until you watch it again, and Undo puts it back. If a watch service is connected to Silo, Silo may tell it
+  you dropped the show; the menu says so before you pick it.
+
+### Fixed
+- On Silo, Continue watching and Up next list everything again, on Home and in the TV's own Continue watching row:
+  since 1.1, together they stopped at the number of titles Silo's own Continue watching row is set to show, so the
+  TV's row could drop from 34 titles to 20
 
 ## [1.1.1] - 2026-12-08
 

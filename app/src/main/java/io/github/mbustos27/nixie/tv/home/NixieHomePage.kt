@@ -103,6 +103,7 @@ object NixieHomeTags {
  * empty says so in a line; with both empty, the page says what to do next instead. [continueWatchingIn] and
  * [upNextIn]: the row's answer is known (saved or from the server), so an empty one is really empty. [rowsModifier]
  * goes on the rows' column (Home's focus handles), [cardModifier] on each card by its focus key ([nixieRowKey]).
+ * TV 1.2 (B8): a card in [hidden] (the card whose menu hid its show) shows its Undo card, in either row ([onUndoHide]).
  */
 @Composable
 fun NixieHomePage(
@@ -129,10 +130,14 @@ fun NixieHomePage(
     cardModifier: (String) -> Modifier = { Modifier },
     // TV 1.1.1 (F1): holding OK (or the menu key) on an Up next card opens its menu (Details)
     onUpNextMenu: (MediaItem) -> Unit = {},
+    // TV 1.2 (B8): the cards whose Undo card stands for a hidden show, and their Undo
+    hidden: Set<UUID> = emptySet(),
+    onUndoHide: (NixieRow, MediaItem) -> Unit = { _, _ -> },
 ) {
     // The focused card's id, kept across a return from another page so the hero comes back on it.
     var focusedId by rememberSaveable { mutableStateOf<String?>(null) }
-    val shown = continueWatching.filterNot { it.id in pending } + upNext
+    val shown =
+        continueWatching.filterNot { it.id in pending || it.id in hidden } + upNext.filterNot { it.id in hidden }
     val hero = shown.firstOrNull { it.id.toString() == focusedId } ?: shown.firstOrNull()
     val allEmpty = continueWatchingIn && upNextIn && continueWatching.isEmpty() && upNext.isEmpty()
     var rowsTop by remember { mutableFloatStateOf(Float.NaN) }
@@ -217,6 +222,11 @@ fun NixieHomePage(
                                 )
                                 return@items
                             }
+                            // TV 1.2 (B8): a hidden show's card shows its Undo card for a while.
+                            if (item.id in hidden) {
+                                NixieHideUndoCard(item, NixieRow.ContinueWatching, onUndoHide, cardModifier(key))
+                                return@items
+                            }
                             ContinueCard(
                                 title = cardTitle(item),
                                 subtitle = continueSubtitle(item),
@@ -249,6 +259,11 @@ fun NixieHomePage(
                             }
                         }
                         items(upNext, key = { it.id }) { item ->
+                            if (item.id in hidden) { // TV 1.2 (B8)
+                                val key = nixieRowKey(NixieRow.UpNext, item.id)
+                                NixieHideUndoCard(item, NixieRow.UpNext, onUndoHide, cardModifier(key))
+                                return@items
+                            }
                             ContinueCard(
                                 title = cardTitle(item),
                                 subtitle = upNextSubtitle(item),
@@ -279,6 +294,22 @@ fun NixieHomePage(
             }
         }
     }
+}
+
+/** TV 1.2 (B8): a hidden show's Undo card, in [row]: "Show hidden", and OK puts its cards back. */
+@Composable
+private fun NixieHideUndoCard(
+    item: MediaItem,
+    row: NixieRow,
+    onUndo: (NixieRow, MediaItem) -> Unit,
+    modifier: Modifier,
+) {
+    NixieUndoCard(
+        item.parentTitle ?: item.title,
+        onUndo = { onUndo(row, item) },
+        modifier = modifier,
+        said = R.string.nixie_hide_undo_card,
+    )
 }
 
 /**
