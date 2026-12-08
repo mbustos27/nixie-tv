@@ -76,6 +76,7 @@ import io.github.mbustos27.nixie.tv.data.skips.SkipSources
 import io.github.mbustos27.nixie.tv.jellyfin.ServerBusyException
 import io.github.mbustos27.nixie.tv.play.PlayerReturn
 import io.github.mbustos27.nixie.tv.play.SiloPlayNotes
+import io.github.mbustos27.nixie.tv.play.SkipClosed
 import io.github.mbustos27.nixie.tv.play.Standby
 import io.github.mbustos27.nixie.tv.play.StandbyOpen
 import io.github.mbustos27.nixie.tv.play.StartTiming
@@ -893,6 +894,14 @@ class PlayerViewModel @Inject constructor(
         } else {
             seekTo(segment.endMs)
         }
+        _progress.update { it.copy(skip = null) }
+    }
+
+    // Nixie (TV 1.1.1): the Skip pill's X, and Back over it: the pill goes for the rest of its segment (SkipClosed).
+    private val nixieSkipClosed = SkipClosed()
+
+    fun nixieHideSkip() {
+        nixieSkipClosed.close(_progress.value.skip ?: return)
         _progress.update { it.copy(skip = null) }
     }
 
@@ -1857,6 +1866,7 @@ class PlayerViewModel @Inject constructor(
                 }
                 watchBuffer(player)
                 val upNext = upNext(position, duration)
+                val skipClosed = nixieSkipClosed.hides(segment) // Nixie (TV 1.1.1)
                 _progress.value = PlayerProgress(
                     positionMs = position,
                     durationMs = duration,
@@ -1864,7 +1874,7 @@ class PlayerViewModel @Inject constructor(
                     // The card takes over the credits button.
                     skip = segment?.takeIf {
                         policy.action(it.kind) == SegmentAction.Ask && !(it.kind == SegmentKind.Outro && upNext != null)
-                    },
+                    }?.takeUnless { skipClosed }, // Nixie (TV 1.1.1): closed by the viewer
                     upNext = upNext,
                 )
                 sinceReport += TICK_MS

@@ -66,6 +66,8 @@ import io.github.glacier_jellyfin.androidtv.detail.TrackKind
 import io.github.glacier_jellyfin.androidtv.ui.Artwork
 import io.github.glacier_jellyfin.androidtv.ui.CollectEvents
 import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
+import io.github.mbustos27.nixie.tv.play.NixieSkipRow
+import io.github.mbustos27.nixie.tv.play.SkipHideFocus
 import kotlinx.coroutines.delay
 
 /** OSD hides after this long without input while playing (agreed: 3 s). */
@@ -120,10 +122,14 @@ fun PlayerScreen(onBack: () -> Unit, viewModel: PlayerViewModel = hiltViewModel(
     var skipHidden by remember { mutableStateOf(false) }
     val skip = progress.skip?.takeUnless { skipHidden }
 
+    // Nixie (TV 1.1.1): the Skip pill's X (NixieSkipRow); Back over the pill hides it like the X, the next Back leaves.
+    val nixieSkip = remember { SkipHideFocus() }
+
     /** Shrunk to its countdown over the bare picture; Up or the OSD brings the card back. */
     var upNextCollapsed by remember { mutableStateOf(false) }
     var upNextWake by remember { mutableIntStateOf(0) }
     val promptsAllowed = !overlayOpen && !state.loading && !state.failed
+    BackHandler(enabled = skip != null && promptsAllowed) { viewModel.nixieHideSkip() } // Nixie (TV 1.1.1)
 
     /** Skip button or "Up next" card on screen; with the OSD hidden, it holds the focus. The shrunk card does not. */
     val prompt = when {
@@ -255,7 +261,8 @@ fun PlayerScreen(onBack: () -> Unit, viewModel: PlayerViewModel = hiltViewModel(
                         backDown = true
                     } else if (event.type == KeyEventType.KeyUp && backDown) {
                         backDown = false
-                        viewModel.stop()
+                        // Nixie (TV 1.1.1): over the Skip pill, Back hides it (as its X); the next Back leaves.
+                        if (skip != null && promptsAllowed) viewModel.nixieHideSkip() else viewModel.stop()
                     }
                     return@onPreviewKeyEvent true
                 }
@@ -278,7 +285,10 @@ fun PlayerScreen(onBack: () -> Unit, viewModel: PlayerViewModel = hiltViewModel(
                     }
 
                     // With the OSD hidden, Left/Right scrub straight away by the seek steps, except between the card's buttons.
-                    Key.DirectionLeft, Key.DirectionRight -> if (!osdVisible && !state.loading &&
+                    // Nixie (TV 1.1.1): between the Skip pill and its X first.
+                    Key.DirectionLeft, Key.DirectionRight -> if (nixieSkip.move(event.key, skipFocus)) {
+                        true
+                    } else if (!osdVisible && !state.loading &&
                         prompt != upNextFocus
                     ) {
                         showOsd(seekFocus)
@@ -425,13 +435,16 @@ fun PlayerScreen(onBack: () -> Unit, viewModel: PlayerViewModel = hiltViewModel(
                                 bottom = SKIP_LAYER_BOTTOM,
                             ),
                     ) {
-                        SkipButton(
-                            skip,
-                            progress.positionMs,
-                            playing = state.playing,
-                            onClick = viewModel::skipSegment,
-                            modifier = Modifier.focusRequester(skipFocus),
-                        )
+                        // Nixie (TV 1.1.1): the pill's X beside it hides the pill for the rest of its segment.
+                        NixieSkipRow(nixieSkip, onHide = viewModel::nixieHideSkip) { pillFocus ->
+                            SkipButton(
+                                skip,
+                                progress.positionMs,
+                                playing = state.playing,
+                                onClick = viewModel::skipSegment,
+                                modifier = Modifier.focusRequester(skipFocus).then(pillFocus),
+                            )
+                        }
                     }
                 }
             }
