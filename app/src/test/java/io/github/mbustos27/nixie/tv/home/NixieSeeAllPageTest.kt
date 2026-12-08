@@ -16,9 +16,10 @@ import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -37,6 +38,11 @@ import io.github.glacier_jellyfin.androidtv.navigation.PlayerRoute
 import io.github.glacier_jellyfin.androidtv.ui.UiEvent
 import io.github.mbustos27.nixie.tv.data.NixieRowIds
 import io.github.mbustos27.nixie.tv.data.NixieSeeAll
+import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
+import io.github.mbustos27.nixie.tv.designsystem.NixieThemeId
+import io.github.mbustos27.nixie.tv.theme.cinematic.CinematicTheme
+import io.github.mbustos27.nixie.tv.theme.drivein.DriveInTheme
+import io.github.mbustos27.nixie.tv.theme.editorial.EditorialTheme
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -54,25 +60,32 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
  * TV 1.2 (F5): See all of a Home row. The page names the row and counts its titles, the first one focused; Right on
  * the last card stays there; an empty row and a failed read each say so (the failed one with Retry). Continue
  * watching's and Up next's cards play on OK as on Home; the watchlist's and a holiday's open the title's page. A title
- * played reads the row again, keeping what shows if that read fails.
+ * played reads the row again, keeping what shows if that read fails. The page in every theme (its grid is the theme's).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-@RunWith(RobolectricTestRunner::class)
+@RunWith(ParameterizedRobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w960dp-h540dp-land-television-xhdpi", application = Application::class)
-class NixieSeeAllPageTest {
+class NixieSeeAllPageTest(private val theme: NixieThemeId) {
 
     @get:Rule
     val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Before
+    fun wear() {
+        listOf(DriveInTheme, CinematicTheme, EditorialTheme).forEach(NixieTheme::register)
+        NixieTheme.use(theme)
+    }
 
     private fun item(title: String, kind: ItemKind = ItemKind.Movie) = MediaItem(
         id = UUID.nameUUIDFromBytes(title.toByteArray()),
@@ -121,13 +134,19 @@ class NixieSeeAllPageTest {
 
     private fun exists(tag: String) = compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
 
+    /** [text] as the theme shows it: also in capitals (Drive-in's marquee), or on nixie tubes, spoken as the line. */
+    private fun shown(text: String): Boolean {
+        val matcher = hasText(text, ignoreCase = true) or hasContentDescription(text)
+        return compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty()
+    }
+
     @Test
     fun `the page names its row and counts its titles, with the first one focused`() {
         page(NixieRowIds.WATCHLIST, NixieSeeAllState(titles, loading = false))
 
-        compose.onNodeWithText(text(R.string.nixie_home_watchlist)).fetchSemanticsNode()
+        assertTrue(shown(text(R.string.nixie_home_watchlist)))
         val count = compose.activity.resources.getQuantityString(R.plurals.count_titles, 3, 3)
-        compose.onNodeWithText(count).fetchSemanticsNode()
+        assertTrue(shown(count))
         assertTrue(exists(NixieSeeAllTags.GRID))
         compose.onNodeWithText("Salt Flats").assertIsFocused()
     }
@@ -135,7 +154,7 @@ class NixieSeeAllPageTest {
     @Test
     fun `a holiday's page is named for the holiday`() {
         page("seasonal-christmas", NixieSeeAllState(titles, loading = false))
-        compose.onNodeWithText(text(R.string.nixie_home_christmas)).fetchSemanticsNode()
+        assertTrue(shown(text(R.string.nixie_home_christmas)))
     }
 
     @Test
@@ -185,7 +204,7 @@ class NixieSeeAllPageTest {
         page(NixieRowIds.WATCHLIST, NixieSeeAllState())
         assertTrue(!exists(NixieSeeAllTags.GRID) && !exists(NixieSeeAllTags.NONE) && !exists(NixieSeeAllTags.FAILED))
         val count = compose.activity.resources.getQuantityString(R.plurals.count_titles, 0, 0)
-        assertTrue(compose.onAllNodesWithText(count).fetchSemanticsNodes().isEmpty())
+        assertTrue(!shown(count))
     }
 
     @Test
@@ -213,6 +232,7 @@ class NixieSeeAllPageTest {
     fun tearDown() {
         collecting?.cancel()
         Dispatchers.resetMain()
+        NixieTheme.use(NixieThemeId.Glacier)
     }
 
     private fun model(row: String, seeAll: NixieSeeAll): NixieSeeAllViewModel {
@@ -291,5 +311,11 @@ class NixieSeeAllPageTest {
         override val inputMode: InputMode = InputMode.Keyboard
 
         override fun requestInputMode(inputMode: InputMode): Boolean = inputMode == InputMode.Keyboard
+    }
+
+    companion object {
+        @JvmStatic
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
+        fun themes(): List<Array<Any>> = NixieThemeId.entries.map { arrayOf<Any>(it) }
     }
 }

@@ -52,6 +52,11 @@ import io.github.mbustos27.nixie.tv.data.NixieRowIds
 import io.github.mbustos27.nixie.tv.data.NixieSeasonalRow
 import io.github.mbustos27.nixie.tv.data.RemovalServer
 import io.github.mbustos27.nixie.tv.data.ResumeSnapshot
+import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
+import io.github.mbustos27.nixie.tv.designsystem.NixieThemeId
+import io.github.mbustos27.nixie.tv.theme.cinematic.CinematicTheme
+import io.github.mbustos27.nixie.tv.theme.drivein.DriveInTheme
+import io.github.mbustos27.nixie.tv.theme.editorial.EditorialTheme
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -61,12 +66,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
@@ -74,14 +81,24 @@ import org.robolectric.annotation.Config
  * TV 1.2 (rows, B6 B7 F5): the real HomeScreen with a Silo profile's extras. The watchlist and the holiday rows come
  * after Up next; Home keeps its look (the rows' place is as tall as Continue watching and Up next), and a row below
  * comes up into it as the focus goes down to it. A row that holds more ends with See all, which opens its page; OK on
- * a watchlist or holiday card opens the title's page; the watchlist alone keeps Home from being empty.
+ * a watchlist or holiday card opens the title's page; the watchlist alone keeps Home from being empty. In every theme:
+ * a theme's cards and titles set the rows' heights, so the place is checked in each.
  */
-@RunWith(RobolectricTestRunner::class)
+@RunWith(ParameterizedRobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w960dp-h540dp-land-television-xhdpi", application = Application::class)
-class HomeExtraRowsTest {
+class HomeExtraRowsTest(private val theme: NixieThemeId) {
 
     @get:Rule
     val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Before
+    fun wear() {
+        listOf(DriveInTheme, CinematicTheme, EditorialTheme).forEach(NixieTheme::register)
+        NixieTheme.use(theme)
+    }
+
+    @After
+    fun takeOff() = NixieTheme.use(NixieThemeId.Glacier)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -200,9 +217,12 @@ class HomeExtraRowsTest {
 
     private fun exists(tag: String) = compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
 
-    /** Where a text's node is laid out, top and bottom in px (also when the rows' place clips it). */
+    /**
+     * Where a text's node is laid out, top and bottom in px (also when the rows' place clips it); in any case, as a theme
+     * may set a row's title in capitals (Drive-in).
+     */
     private fun span(text: String): ClosedFloatingPointRange<Float> {
-        val node = compose.onAllNodesWithText(text).fetchSemanticsNodes().first()
+        val node = compose.onAllNodesWithText(text, ignoreCase = true).fetchSemanticsNodes().first()
         return node.positionInRoot.y..(node.positionInRoot.y + node.size.height)
     }
 
@@ -368,9 +388,13 @@ class HomeExtraRowsTest {
         }
     }
 
-    private companion object {
+    companion object {
         /** The screen's height in px (1080p). */
-        const val SCREEN = 1080f
+        private const val SCREEN = 1080f
+
+        @JvmStatic
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
+        fun themes(): List<Array<Any>> = NixieThemeId.entries.map { arrayOf<Any>(it) }
     }
 
     private object DpadMode : InputModeManager {
