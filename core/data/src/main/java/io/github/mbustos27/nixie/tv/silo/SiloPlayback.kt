@@ -17,6 +17,7 @@ import io.github.glacier_jellyfin.androidtv.core.data.playback.MediaSegment
 import io.github.glacier_jellyfin.androidtv.core.data.playback.PlaybackPosition
 import io.github.glacier_jellyfin.androidtv.core.data.playback.PlaybackSource
 import io.github.glacier_jellyfin.androidtv.core.data.playback.SegmentKind
+import io.github.glacier_jellyfin.androidtv.core.data.playback.StreamBudget
 import io.github.glacier_jellyfin.androidtv.core.data.playback.mergeOverlapping
 import io.github.glacier_jellyfin.androidtv.core.jellyfin.playback.DeviceCapabilities
 import io.github.glacier_jellyfin.androidtv.core.log.Log
@@ -121,16 +122,18 @@ class SiloPlayback(
 
     /**
      * TV 1.1.1: [source]'s play is held to a rung below Silo's own choice (a stall stepped it down, or the viewer's cap),
-     * so it may go back up. False for any other source.
+     * so it may go back up. False for any other source. The review (1.1.1): only a capped play is held down
+     * ([steppedDownBy]); Silo may name a rung on a play of its own choice too (a transcode), which is no step down.
      */
-    fun steppedDown(source: PlaybackSource?): Boolean = play(source)?.let { it.quality != SiloPlay.AUTO } == true
+    fun steppedDown(source: PlaybackSource?): Boolean =
+        play(source)?.let { steppedDownBy(it.offer, it.quality) } == true
 
     /**
      * TV 1.1.1: the rung [source]'s play may go back up to on a link that gives streams [budgetBps] ([rungAbove]); null
-     * when it isn't a Silo play or nothing higher fits.
+     * when it isn't a Silo play, it isn't held down ([steppedDown]), or nothing higher fits.
      */
     fun stepUpTo(source: PlaybackSource?, budgetBps: Int): String? =
-        play(source)?.let { rungAbove(it.quality, it.plan, budgetBps) }
+        play(source)?.takeIf { steppedDownBy(it.offer, it.quality) }?.let { rungAbove(it.quality, it.plan, budgetBps) }
 
     /** The stream of [source] failed: the next open replans it as `failure_recovery`, once per session; false after. */
     fun recovers(source: PlaybackSource?): Boolean {
@@ -986,9 +989,18 @@ class SiloPlayback(
         }
 
         /**
-         * TV 1.1.1: the rung above [quality] that a budget of [budgetBps] carries: the highest that fits ([qualityFor]),
-         * `auto` when it carries the file. Null when [quality] is `auto` already, the plan doesn't rate the rungs, or
-         * nothing higher than [quality] fits.
+         * The review (1.1.1): a play is held below Silo's own choice only when Nixie capped it ([offer]'s bandwidth cap:
+         * a stall's budget or the viewer's cap) to a named rung ([quality]). The rung Silo names on its own (a transcode
+         * at `auto`) is not a step down.
+         */
+        fun steppedDownBy(offer: SiloPlayOffer, quality: String): Boolean =
+            offer.bandwidthCapKbps != null && quality != SiloPlay.AUTO
+
+        /**
+         * TV 1.1.1: the rung above [quality] that a budget of [budgetBps] carries with room to spare (the 115 % of
+         * [StreamBudget.returnsTo], as the way back to a file): the highest that fits ([qualityFor]), `auto` when it
+         * carries the file. Null when [quality] is `auto` already, the plan doesn't rate the rungs, or nothing higher
+         * than [quality] fits.
          */
         fun rungAbove(
             quality: String,
@@ -996,7 +1008,7 @@ class SiloPlayback(
             budgetBps: Int,
         ): String? {
             if (quality == SiloPlay.AUTO) return null
-            val next = qualityFor((budgetBps / 1000L).coerceAtLeast(1), plan)
+            val next = qualityFor((StreamBudget.withRoom(budgetBps) / 1000L).coerceAtLeast(1), plan)
             if (next == SiloPlay.AUTO) return next
             val now = plan.qualities.firstOrNull { it.label == quality }?.bitrateKbps ?: return null
             val then = plan.qualities.firstOrNull { it.label == next }?.bitrateKbps ?: return null

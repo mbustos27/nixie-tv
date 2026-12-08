@@ -55,8 +55,35 @@ class SiloStepUpTest {
     fun `the rung above is the highest the budget carries, Silo's own choice when it carries the file`() {
         assertEquals("480p", SiloPlayback.rungAbove("360p", plan, 1_200_000))
         assertEquals("720p", SiloPlayback.rungAbove("360p", plan, 2_500_000))
-        assertEquals("720p", SiloPlayback.rungAbove("480p", plan, 2_000_000))
-        assertEquals("auto", SiloPlayback.rungAbove("720p", plan, 4_000_000))
+        assertEquals("720p", SiloPlayback.rungAbove("480p", plan, 2_300_000))
+        assertEquals("auto", SiloPlayback.rungAbove("720p", plan, 4_600_000))
+    }
+
+    @Test
+    fun `a rung is gone back up to only with the 115 percent room the way back to a file needs`() {
+        // The review (1.1.1): a budget that just carried a rung stepped up to it, and the next stall stepped it down.
+        assertNull("2,000 kbit/s needs 2,300", SiloPlayback.rungAbove("480p", plan, 2_000_000))
+        assertNull(SiloPlayback.rungAbove("480p", plan, 2_299_000))
+        assertEquals("720p", SiloPlayback.rungAbove("480p", plan, 2_300_000))
+        assertNull("1,000 kbit/s needs 1,150", SiloPlayback.rungAbove("360p", plan, 1_100_000))
+        assertEquals("the file (4,000) needs 4,600", "720p", SiloPlayback.rungAbove("480p", plan, 4_500_000))
+        assertEquals("auto", SiloPlayback.rungAbove("480p", plan, 4_600_000))
+    }
+
+    @Test
+    fun `a rung Silo names at its own choice is no step down`() = runBlocking {
+        // The review (1.1.1): any rung but auto counted as stepped down, so an uncapped transcode "stepped up".
+        fake.autoRung = "480p"
+        val silo = rig.signIn()
+        val own = playback.open(silo, ask())
+        assertTrue("Silo's own transcode, at a rung it names", own.isHls)
+        assertFalse("not capped: Silo's own choice", playback.steppedDown(own))
+        assertNull(playback.stepUpTo(own, 50_000_000))
+        // Capped by a stall's budget it is held down, and may go back up.
+        assertTrue(playback.carryOver(own, 5_000))
+        val low = playback.open(silo, ask(startMs = 5_000, budget = 700_000))
+        assertTrue(playback.steppedDown(low))
+        assertEquals("720p", playback.stepUpTo(low, 2_500_000))
     }
 
     @Test
