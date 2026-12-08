@@ -3,7 +3,6 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <resources>
     <string name="nixie_card_details">Details</string>
-    <string name="nixie_cw_menu_remove">Aus „Weiter schauen“ entfernen</string>
     <string name="nixie_cw_menu_body">Entfernen nimmt den Titel aus „Weiter schauen“, und die Fortsetzungsstelle geht auch, auf allen Geräten.</string>
     <string name="nixie_go_to_show">Zur Serie</string>
     <string name="nixie_skip_hide">Ausblenden</string>

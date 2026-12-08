@@ -137,6 +137,6 @@ class FewerClicksGate {
         const val GO_TO_SHOW = "Go to show"
         const val DETAILS = "Details"
         const val CANCEL = "Cancel"
-        const val REMOVE_CW = "Remove from Continue watching"
+        const val REMOVE_CW = "Remove"
     }
 }

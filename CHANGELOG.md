@@ -51,13 +51,15 @@ versions, Glacier's release notes up to that version are kept as the base.
   goes Home
 - The player's info menu opens on the tab you used last
 - The Silo sign-in page says plainly where to go and what to enter there
-- Settings: the spotlight rows, the subtitle language and the start profile say what they change
+- Settings: the subtitle language and the fixed start profile say what they change
 - The clocks in the music player and in Live TV follow the TV's 12- or 24-hour setting
 - A new launcher icon and banner
 
 ### Fixed
 - A show paused on Silo for a long time no longer starts playing by itself when Silo ends the paused play: it stays
   paused, and Play goes on from that spot
+- On Home, a card that kept the focus while the title before it left its row (a show that moved on while you
+  watched) could sit mostly off the screen; it comes back into view
 
 ### Known issues
 - On Silo there is no theme music, no Seerr requests, no music, live TV or home videos, and no log upload: Silo has

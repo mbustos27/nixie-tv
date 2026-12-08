@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -22,6 +23,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -229,11 +231,9 @@ fun NixieRemoveSheet(
                 PillButton(stringResource(R.string.nixie_card_details), onClick = onDetails, primary = !removable)
             }
             if (removable) {
-                PillButton(
-                    stringResource(if (onDetails != null) R.string.nixie_cw_menu_remove else R.string.nixie_cw_remove),
-                    onClick = onRemove,
-                    primary = true,
-                )
+                // "Remove", as the menu's line explains: "Remove from Continue watching" did not fit the sheet
+                // beside Cancel and Details and was cut to "Remov…" (emulator, 1.1.1).
+                PillButton(stringResource(R.string.nixie_cw_remove), onClick = onRemove, primary = true)
             }
         }
         LaunchedEffect(Unit) {
@@ -283,6 +283,36 @@ fun NixieKeepRowFocus(
 
 /** How many frames [NixieKeepRowFocus] asks for the neighbour's focus at most. */
 private const val KEEP_FRAMES = 4
+
+/**
+ * TV 1.1.1: a lazy row keeps its scroll by the first card it showed. When that card went while the next one had the
+ * focus at the row's pivot (a show that moved on while the player was up), the focused card stayed where the scroll
+ * left it, two thirds off the screen, as nothing moved the focus to bring it in. Once the row's [keys] changed and
+ * [NixieKeepRowFocus] is done, a [focused] card of a row that [hasFocus] and is not wholly on the screen goes to the
+ * row's start. Otherwise the row is not scrolled.
+ */
+@Composable
+fun NixieFocusedCardInView(
+    state: LazyListState,
+    keys: List<Any>,
+    focused: () -> String?,
+    hasFocus: () -> Boolean,
+) {
+    val focusedNow by rememberUpdatedState(focused)
+    val hasFocusNow by rememberUpdatedState(hasFocus)
+    LaunchedEffect(keys) {
+        repeat(KEEP_FRAMES + 2) { withFrameNanos { } }
+        if (!hasFocusNow()) return@LaunchedEffect
+        val id = focusedNow() ?: return@LaunchedEffect
+        val index = keys.indexOfFirst { it.toString() == id }.takeIf { it >= 0 } ?: return@LaunchedEffect
+        val info = state.layoutInfo
+        val card = info.visibleItemsInfo.firstOrNull { it.key == keys[index] }
+        val whole = card != null &&
+            card.offset >= info.viewportStartOffset &&
+            card.offset + card.size <= info.viewportEndOffset
+        if (!whole) state.scrollToItem(index)
+    }
+}
 
 /** Where the focus goes when a row's keys change from [before] to [after]: see [NixieKeepRowFocus]. */
 fun focusAfterChange(

@@ -60,6 +60,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -303,6 +304,26 @@ class HomeFocusTest {
         inPlayer = false
         repeat(2) { settle() }
         compose.onNodeWithText("Paper Moons").assertIsFocused()
+    }
+
+    @Test
+    fun `TV 1_1_1 - a focused card its row's change left half off the screen is brought back in`() {
+        // Emulator, 1.1.1: Up next's first show moved on while the player was up; the next card kept the focus, and
+        // the row kept its scroll by the card that went, leaving the focused one two thirds off the screen.
+        val more = (1..4).map { item("Part $it", ItemKind.Episode, show = "Show $it", episode = 1) }
+        state.value = state.value.copy(
+            content = state.value.content!!.copy(upNext = listOf(signal, forest, paper) + more),
+        )
+        home()
+        focus("Forest of Port Ellery")
+        // Bounds are clipped to the screen: a card cut off by the edge is narrower than a whole one.
+        val whole = bounds("Forest of Port Ellery").width
+        assertTrue("the row scrolled to its pivot first", bounds("A Signal in Winter").width < whole - 1f)
+        upNext(forest, paper, *more.toTypedArray())
+        repeat(2) { settle() }
+        compose.onNodeWithText("Forest of Port Ellery").assertIsFocused()
+        val card = bounds("Forest of Port Ellery")
+        assertEquals("the focused card is wholly on the screen, at $card", whole, card.width, 1f)
     }
 
     @Test

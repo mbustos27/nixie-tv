@@ -671,8 +671,10 @@ Fewer clicks (F1, F3, F4), the Skip pills' X, subtitles kept per profile, the se
 TV rows. Nixie's own files: `app/.../nixie/tv/play/SkipHide.kt` (the X and its focus), `NixieInfoTab.kt` (the info
 menu's last tab), `EndsAtClock.kt`'s `NixieClock` (clocks off composables in the TV's 12 or 24 hours),
 `core/data/.../nixie/tv/data/play/KeptSubtitles.kt`, `app/.../nixie/tv/library/NixieGrid.kt`'s `nixieBackToBar` and
-`nixieFocusFirst`, `res/values*/nixie_tv111_strings.xml`, `app/src/nixie/res/values*/nixie_settings_subs.xml` (the
-flavor's lines for five Settings rows, under Glacier's names), and in Silo's files `SiloAuth.avatarOf`,
+`nixieFocusFirst`, `home/NixieHomeRows.kt`'s `NixieFocusedCardInView` (a focused card that its row's change
+left partly off the screen comes back in), `res/values*/nixie_tv111_strings.xml`,
+`app/src/nixie/res/values*/nixie_settings_subs.xml` (the flavor's lines for two Settings rows, under Glacier's
+names), and in Silo's files `SiloAuth.avatarOf`,
 `SiloProfiles.nixieProfilesFor`'s picture, `SiloPlayback.steppedDown`, `stepUpTo` and `rungAbove`. Tests
 `HomeCardMenuTest`, `EpisodeWayUpTest`, `NixieBackToBarTest`, `SkipHideTest`, `KeptSubtitlesTest`,
 `KeptSubtitlesPlayerTest`, `SubtitleModeForgetsTest`, `InfoTabTest`, `SiloCodePageTest`, `SettingsLinesTest`,

@@ -28,19 +28,6 @@ class SettingsLinesTest {
         app.createConfigurationContext(Configuration().apply { setLocale(locale) }).resources.getString(id)
 
     @Test
-    fun `the spotlight rows name the spotlight and where it is, in every language`() {
-        for (locale in LOCALES) {
-            for (id in listOf(R.string.settings_spot_count_sub, R.string.settings_spot_type_sub)) {
-                val line = text(locale, id)
-                val home = text(locale, R.string.nav_home)
-                assertTrue("$locale: $line", line.contains(home, ignoreCase = true))
-            }
-            val spotlight = SPOTLIGHT.getValue(locale.language)
-            assertTrue(text(locale, R.string.settings_spot_unwatched_sub).contains(spotlight, ignoreCase = true))
-        }
-    }
-
-    @Test
     fun `the start profile row says what it is, not only where it applies`() {
         for (locale in LOCALES) {
             val line = text(locale, R.string.settings_start_user_sub)
@@ -76,16 +63,12 @@ class SettingsLinesTest {
 
     private companion object {
         val LOCALES = listOf(Locale.ENGLISH, Locale.GERMAN, Locale("es"))
-        val SPOTLIGHT = mapOf("en" to "spotlight", "de" to "Spotlight", "es" to "destacados")
         val REWRITTEN = listOf(
-            R.string.settings_spot_count_sub,
-            R.string.settings_spot_unwatched_sub,
-            R.string.settings_spot_type_sub,
             R.string.settings_sub_lang_sub,
             R.string.settings_start_user_sub,
         )
 
-        // The shortest of the old lines was 28 characters ("Hides titles already watched").
+        // The old lines were fragments of under 50 characters.
         const val MIN_LINE = 50
     }
 }

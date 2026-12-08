@@ -131,6 +131,10 @@ fun NixieHomePage(
     val focusModifier = { item: MediaItem, key: String ->
         cardModifier(key).onFocusChanged { if (it.isFocused) focusedId = item.id.toString() }
     }
+    // TV 1.1.1: a focused card that a change in its row left partly off the screen comes back in.
+    var continueHasFocus by remember { mutableStateOf(false) }
+    NixieFocusedCardInView(continueRow, continueWatching.map { it.id }, { focusedId }, { continueHasFocus })
+    NixieFocusedCardInView(upNextRow, upNext.map { it.id }, { focusedId }, { rowsFocus.has(NixieRow.UpNext) })
     Box(modifier.fillMaxSize().background(ImagePageGround)) {
         if (hero != null) {
             NixieHeroArt(hero, Modifier.fillMaxWidth().height(SpotlightHeight.dp))
@@ -174,7 +178,10 @@ fun NixieHomePage(
                         title = stringResource(R.string.home_continue_watching),
                         index = 0,
                         state = continueRow,
-                        modifier = Modifier.onFocusChanged { onContinueFocus(it.hasFocus) },
+                        modifier = Modifier.onFocusChanged {
+                            continueHasFocus = it.hasFocus
+                            onContinueFocus(it.hasFocus)
+                        },
                     ) {
                         if (continueWatching.isEmpty() && continueWatchingIn) {
                             item(key = "empty") {
