@@ -225,7 +225,8 @@ class SiloHomeTest {
         repeat(20) { silo.movie(it + 1, position = 60.0) }
         silo.episode(81189, 1, 3)
         silo.nextUp += "episode-tvdb-81189-1-3"
-        silo.sectionCap = 20 // the section sends the 20 under way and says it has more
+        // the section's own limit is 20: it sends the 20 under way and, as Silo does, no has_more (TV 1.2, checks)
+        silo.sectionCap = 20
 
         val p = load()
         assertEquals(SiloHome.CONTINUE_MOST, p.content.continueWatching.size)
@@ -569,6 +570,26 @@ class SiloHomeTest {
         )
         assertTrue(content.recentlyAdded.first().item.posterUrl!!.contains("exp=${HomeSilo.EXP}"))
     }
+
+    @Test
+    fun `the launcher's row reads past a section cut at its own limit, so a Silo profile keeps 1_0's titles`() =
+        runBlocking {
+            // TV 1.2 (checks, queue 2): 1.0.x listed 34 here on Silo's Jellyfin layer (20 resumable + 20 next up), 1.1.0
+            // 20: the section stops at its own limit and says no has_more, so nothing was read past it
+            repeat(14) { silo.movie(it + 1, position = 60.0) }
+            repeat(20) { n ->
+                silo.episode(1000 + n, 1, 2)
+                silo.nextUp += "episode-tvdb-${1000 + n}-1-2"
+            }
+            silo.sectionCap = 20
+            manager.leave()
+
+            val content = HomeScreenRepository(jellyfin, accounts, Owner(), siloSessions).load()!!
+            assertEquals(34, content.continueWatching.size)
+            assertEquals(List(14) { false } + List(20) { true }, content.continueWatching.map { it.nextUp })
+            val more = silo.requests("GET", "/api/v2/catalog").single { it.param("source") == "section" }
+            assertEquals("where the section's own 20 ended", "20", more.param("seek"))
+        }
 
     private suspend fun limit(protection: Protection, pin: String? = null) {
         store.updateData { st -> st.copy(users = st.users.map { it.copy(protection = protection) }) }
