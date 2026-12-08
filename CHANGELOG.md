@@ -66,6 +66,20 @@ versions, Glacier's release notes up to that version are kept as the base.
   none of them
 - A Silo profile picture that Silo names only as one of its presets shows the initial
 
+### Checked before release
+- Every test passes (app, data, player, updater, design system, themes and the Jellyfin client, with the Jellyfin
+  tests unchanged), and the code checks are clean
+- The basics checks for menus, Back and fewer clicks on the Android TV emulator: 17 of 17, after the fixes below
+- On the emulator against a local fake Silo: the sign-in code page, "Who's watching" with each profile's initial,
+  Continue watching's menu on a held OK (opening on Cancel), Up next playing on OK, the Skip intro pill's X and Back
+  over the pill (the intro not skipped), the info menu opening on its last tab, the player's clock in 12 hours, and
+  Back from the player to Home with the focused card on screen. The server counted no request to its Jellyfin
+  address after the server check. Two problems found there were fixed before release: the menu's Remove was cut
+  short, and the focused card could sit off the screen
+- Against the local test Silo: sign-in by code, and a profile picture uploaded there shown in "Who's watching"
+- Not seen on a screen: a quality stepping back up (the test Silo offered only the original), and the music and Live
+  TV clocks (Silo has neither); unit tests cover them
+
 ## [1.1.0] - 2026-12-04
 
 ### Install
