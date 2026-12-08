@@ -10,11 +10,14 @@ import io.github.glacier_jellyfin.androidtv.core.log.Log
 import io.github.mbustos27.nixie.tv.silo.SiloCard
 import java.time.LocalDateTime
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.ProducerScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -131,6 +134,10 @@ object HomeStart {
      * top bar's libraries are asked last, once both rows are in, unless [topBar] is off (the top bar's Home back to a
      * Home that has them: tv-home-two-rows). [timing] hears when each part landed, in ms since the start, for the
      * detailed log.
+     *
+     * TV 1.2 (queue 3, the owner's box: the cold start's first frames skipped 30): a Silo session's rows are read,
+     * decoded and made into cards in [siloWork], off the main thread; the collector (Home's view model) still gets each
+     * [HomeProgress] where it collects. Jellyfin's rows run where they are collected, as before.
      */
     fun rows(
         parts: HomeParts,
@@ -140,19 +147,23 @@ object HomeStart {
         timing: (part: String, ms: Long, ok: Boolean) -> Unit = { _, _, _ -> },
         clock: () -> Long = System::currentTimeMillis,
         topBar: Boolean = true,
-    ): Flow<HomeProgress> = channelFlow {
-        // TV 1.1 (B): a Silo session's rows are Silo's cards, through the same rules
-        val silo = if (parts.nixieOnSilo) parts.nixieSiloRows() else null
-        val loading = if (silo != null) {
-            Loading(this, parts, silo, Board(previous), settings, now, timing, clock)
-        } else {
-            Loading(this, parts, JellyfinRows(parts), Board(previous), settings, now, timing, clock)
+        siloWork: CoroutineContext = Dispatchers.Default,
+    ): Flow<HomeProgress> {
+        val load = channelFlow {
+            // TV 1.1 (B): a Silo session's rows are Silo's cards, through the same rules
+            val silo = if (parts.nixieOnSilo) parts.nixieSiloRows() else null
+            val loading = if (silo != null) {
+                Loading(this, parts, silo, Board(previous), settings, now, timing, clock)
+            } else {
+                Loading(this, parts, JellyfinRows(parts), Board(previous), settings, now, timing, clock)
+            }
+            val grace = launch { loading.graceAfter(FIRST_ROW_GRACE_MS) }
+            loading.start()
+            loading.settled.await()
+            grace.cancel()
+            if (topBar) loading.topBar()
         }
-        val grace = launch { loading.graceAfter(FIRST_ROW_GRACE_MS) }
-        loading.start()
-        loading.settled.await()
-        grace.cancel()
-        if (topBar) loading.topBar()
+        return if (parts.nixieOnSilo) load.flowOn(siloWork) else load
     }
 
     /** One load of Home's rows into [board], sent to [out] as each part lands; the rows' titles are [titles]'. */
