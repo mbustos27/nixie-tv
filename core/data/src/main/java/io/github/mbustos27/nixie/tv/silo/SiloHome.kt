@@ -62,7 +62,16 @@ internal data class SiloSection(
     @SerialName("section_type") val sectionType: String = "",
     val items: List<SiloCard> = emptyList(),
     @SerialName("has_more") val hasMore: Boolean = false,
-)
+    /** The most cards it answers: its own limit (a setting on the server or the profile), or item_limit's if lower. */
+    @SerialName("item_limit") val itemLimit: Int = 0,
+) {
+    /**
+     * TV 1.2 (checks, queue 2): it may hold more than it sent. `has_more` says so only when the request's item_limit cut
+     * it; a section cut at its own limit sends no `has_more` and a `total_count` no bigger than its cards (the QA
+     * server, 2026-12-08), so one that came back full is read on too. 1.1.0's launcher row went from 34 to 20 by it.
+     */
+    val holdsMore: Boolean get() = hasMore || itemLimit in 1..items.size
+}
 
 /** The home's sections (`SectionCollection`), read for their ids only. */
 @Serializable
@@ -137,7 +146,8 @@ class SiloRowTitles(
  * (refreshed when due, a 401 refreshed and replayed once, held by the account's pauses: the budget), and every answer
  * becomes Glacier's models through [SiloMapper] and [SiloIds].
  * - **Continue watching and Up next** are one read: the profile's `continue_watching` section, whose cards are
- *   `in_progress` (Continue watching) or `next_up` (Up next). A section with more cards (`has_more`) is paged on
+ *   `in_progress` (Continue watching) or `next_up` (Up next). A section with more cards (`has_more`, or full at its own
+ *   `item_limit`: [SiloSection.holdsMore]) is paged on
  *   (`catalog?source=section`) until both rows are full, so titles under way never crowd out Up next. The section's id
  *   is found once among `home/sections` (a 404 finds it again). A server with no home sections lists Continue watching
  *   from `progress?status=in_progress`.
@@ -235,7 +245,7 @@ object SiloHome {
         }
         val rows = Rows(continueMost, nextUpMost)
         rows.add(found.section.items)
-        if (found.section.hasMore && !rows.full) moreOfSection(silo, found.id, rows)
+        if (found.section.holdsMore && !rows.full) moreOfSection(silo, found.id, rows)
         val cards = SiloRowCards(rows.inProgress, rows.nextUp)
         return rules?.let { withRules(silo, cards, it, nextUpMost) } ?: cards
     }

@@ -82,7 +82,11 @@ class HomeSilo : AutoCloseable {
     /** The profile's home has no Continue watching section. */
     @Volatile var noContinueSection = false
 
-    /** The most cards the section sends whatever item_limit asks (a section that says has_more). */
+    /**
+     * The section's own item_limit (a setting on the server or the profile; null: the QA server's 100). TV 1.2 (checks):
+     * as the QA server answers it (2026-12-08), it caps the cards and `total_count`, and a section cut by it says no
+     * `has_more`; the catalog's `source=section` pages go past it.
+     */
     @Volatile var sectionCap: Int? = null
 
     private var stamp = 100
@@ -278,19 +282,22 @@ class HomeSilo : AutoCloseable {
 
     private fun section(itemLimit: Int?): Pair<Int, String> {
         val all = cards()
-        val most = listOfNotNull(itemLimit, sectionCap).minOrNull()
-        val shown = if (most != null) all.take(most) else all
+        // item_limit only lowers the section's own limit; has_more: reading it again with no item_limit answers more
+        val own = sectionCap ?: OWN_LIMIT
+        val most = minOf(own, itemLimit ?: own)
+        val shown = all.take(most)
+        val total = minOf(all.size, own)
         return 200 to buildJsonObject {
             put("id", sectionId)
             put("section_type", "continue_watching")
             put("title", "Continue Watching")
             put("featured", false)
-            put("item_limit", itemLimit ?: 0)
-            put("total_count", all.size)
+            put("item_limit", most)
+            put("total_count", total)
             put("is_custom", false)
             put("customized", false)
             put("items", JsonArray(shown))
-            if (all.size > shown.size) put("has_more", true)
+            if (total > shown.size) put("has_more", true)
         }.toString()
     }
 
@@ -422,6 +429,9 @@ class HomeSilo : AutoCloseable {
     companion object {
         const val DURATION = 3600.0
         const val SYNC_MOST = 100
+
+        /** The Continue watching section's own item_limit on the QA server (2026-12-08). */
+        const val OWN_LIMIT = 100
 
         /** The fake's pictures' end (epoch seconds). */
         const val EXP = 1_900_000_000L

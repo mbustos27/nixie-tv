@@ -9,6 +9,7 @@ import com.sun.net.httpserver.HttpServer
 import io.github.glacier_jellyfin.androidtv.GlacierApplication
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.nio.file.Files
 import java.util.Base64
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
@@ -23,6 +24,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -103,6 +105,42 @@ class SiloImageKeysTest {
         }
         assertEquals("another tag is another picture: $asked", 2, asked.size)
     }
+
+    @Test
+    fun `an unsigned picture on another host loads as Silo gave it, with no Authorization header`() =
+        runBlocking(Dispatchers.IO) {
+            // TV 1.2 (checks, queue 5; desktop 1.12.1's blank posters): Silo may give a picture's absolute address on
+            // another host, unsigned. It reaches the loader as it is and loads with no credential, and Silo isn't asked.
+            val artHeaders = CopyOnWriteArrayList<Set<String>>()
+            val art = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0).apply {
+                executor = serving
+                createContext("/") { exchange ->
+                    artHeaders += exchange.requestHeaders.keys.map { it.lowercase() }.toSet()
+                    exchange.responseHeaders.add("Content-Type", "image/png")
+                    exchange.sendResponseHeaders(200, PNG.size.toLong())
+                    exchange.responseBody.use { it.write(PNG) }
+                }
+                start()
+            }
+            val folder = Files.createTempDirectory("nixie-image-host").toFile()
+            try {
+                val elsewhere = "http://localhost:${art.address.port}/t/p/w500/${UUID.randomUUID()}.png"
+                val card = SiloCard(contentId = "movie-tmdb-603", type = "movie", title = "Film", posterUrl = elsewhere)
+                val item = SiloMapper(base, SiloIdMap(folder, "srv-1")).item(card)
+                assertEquals("as Silo gave it", elsewhere, item.posterUrl)
+
+                val context = RuntimeEnvironment.getApplication()
+                val loader = GlacierApplication().newImageLoader(context)
+                val result = loader.execute(ImageRequest.Builder(context).data(item.posterUrl).size(200, 300).build())
+                assertTrue("loaded: $result", result is SuccessResult)
+                assertEquals("the other host asked once", 1, artHeaders.size)
+                assertFalse("no Authorization header", "authorization" in artHeaders.single())
+                assertTrue("nothing asked of Silo: $asked", asked.isEmpty())
+            } finally {
+                art.stop(0)
+                folder.deleteRecursively()
+            }
+        }
 
     private companion object {
         /** A 1 x 1 PNG. */

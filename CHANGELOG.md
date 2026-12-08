@@ -24,6 +24,13 @@ versions, Glacier's release notes up to that version are kept as the base.
 
 ## [Unreleased]
 
+## Unreleased (1.2)
+
+### Fixed
+- On Silo, Continue watching and Up next list everything again, on Home and in the TV's own Continue watching row:
+  since 1.1, together they stopped at the number of titles Silo's own Continue watching row is set to show, so the
+  TV's row could drop from 34 titles to 20
+
 ## [1.1.1] - 2026-12-08
 
 ### Install
