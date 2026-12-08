@@ -783,3 +783,18 @@ The integration's two flaky image tests changed one Glacier file.
 | File | Change | Why |
 |---|---|---|
 | `app/build.gradle.kts` | `testOptions.unitTests`: each test task's JVM gets `java.io.tmpdir` = the task's own temporary folder | Coil 3 keeps one disk cache per JVM under `java.io.tmpdir`, which was the user's temp folder: every worktree's app tests shared it at once, and one run could wipe or lock it under another, so `PosterOnceTest` and `SiloImageKeysTest`'s disk half failed on `wip/rel-tv-1.2` and passed alone. `SiloImageKeysTest` checks the cache is under the build folder |
+
+## TV 1.2, integration items (tv12-int, 2026-12-08)
+
+The TV 1.1.1 sound review's Minors 2, 4 and 5 with its two missing tests, and the Skip pill's parity with desktop
+1.12.3. Nixie's own files: `app/.../nixie/tv/play/SkipHide.kt`'s `SkipClosed` (by title, kind and start; `clear`).
+Tests `AudioPathWiringTest` (Media3's listener calls on a real player), `PreferencesFailureTest` (Jellyfin), more cases
+in `AudioPathTest`, `SiloEdgesTest`, `SiloPlayOfferTest` and `SkipHideTest`.
+
+| File | Change | Why |
+|---|---|---|
+| `core/player/.../AudioPath.kt` | `TitleAudio.channels` (defaulted); `decodeOtherStreams` takes the source's and HDMI's PCM channels (`losesChannels`, `BITSTREAM_CHANNELS`) | Minor 2: a decoded file forced a transcode's E-AC-3 to be decoded too, mixed down where HDMI takes fewer PCM channels |
+| `core/player/.../GlacierPlayer.kt` | `setFileDecoded` passes the title's channels (else the input's) and the HDMI device's PCM channels; the log line says why decoding stayed off | The same |
+| `app/.../player/PlayerViewModel.kt` | `titleAudio` passes the chosen track's channels; `SkipClosed` is asked and told with `itemId`, and `switchTo` clears it | Minor 2; desktop's rule: a hidden Skip pill stays hidden after a seek back into its segment |
+| `core/data/.../settings/ServerPreferences.kt` | `PreferencesFailure.ofStatus` (502, 503, 504: not reached); Silo's and Jellyfin's HTTP failures go through it; a Jellyfin answer without the configuration is `Refused` | Minor 5: Silo's 502 read as a refusal; Jellyfin with no configuration said "cannot be reached" |
+| `CHANGELOG.md` | 1.1.1's E-AC-3 line: on Silo only TrueHD is converted | Minor 4: `SiloPlayOffer` drops `truehd` only; Silo's codec list can't tell DTS-HD from its DTS core |

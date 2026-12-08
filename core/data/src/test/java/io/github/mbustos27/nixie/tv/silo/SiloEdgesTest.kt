@@ -419,6 +419,34 @@ class SiloEdgesTest {
     }
 
     @Test
+    fun `a gateway's 502 or 504 in front of Silo is a server not reached, not Silo's refusal`() = runBlocking {
+        // TV 1.2 (the TV 1.1.1 sound review's Minor 5): a proxy's 502 read as Silo's refusal. Set before the session opens,
+        // so the repository's own read at the start gets a gateway's answer too.
+        silo.routes["GET /api/v2/settings/values/effective"] = { FakeSilo.problem(502, "bad_gateway") }
+        val repository = ServerPreferencesRepository(manager, SiloPreferences.standalone())
+        open()
+        for (status in listOf(502, 504)) {
+            silo.routes["GET /api/v2/settings/values/effective"] = { FakeSilo.problem(status, "bad_gateway") }
+            assertNull(repository.refresh())
+            assertEquals("$status", PreferencesFailure.Unreachable, repository.lastFailure)
+        }
+    }
+
+    @Test
+    fun `Silo gone from the network is a server not reached`() = runBlocking {
+        // TV 1.2: the sound review's missing test for the other side of the refusal
+        silo.routes["GET /api/v2/settings/values/effective"] = { FakeSilo.Answer(200, effective) }
+        val repository = ServerPreferencesRepository(manager, SiloPreferences.standalone())
+        open()
+        // the repository's own read at the start is done (its preferences are set last)
+        withTimeout(5_000) { while (repository.preferences.value == null) delay(10) }
+        assertNull(repository.lastFailure)
+        silo.close()
+        assertNull(repository.refresh())
+        assertEquals(PreferencesFailure.Unreachable, repository.lastFailure)
+    }
+
+    @Test
     fun `the preferences read at the start ask Silo, never Users-Me`() = runBlocking {
         silo.routes["GET /api/v2/settings/values/effective"] = { FakeSilo.Answer(200, effective) }
         val repository = ServerPreferencesRepository(manager, SiloPreferences.standalone())

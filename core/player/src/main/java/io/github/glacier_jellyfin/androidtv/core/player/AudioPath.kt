@@ -16,6 +16,8 @@ data class TitleAudio(
     val codec: String?,
     val profile: String?,
     val decoded: Boolean? = null,
+    /** Nixie (TV 1.2): the chosen track's channels as the server counts them; null when it does not say. */
+    val channels: Int? = null,
 )
 
 /**
@@ -47,8 +49,30 @@ internal object AudioPath {
      * Whether the sound of other streams of the title is decoded here: only for a title that [alternates] (the file and a
      * transcode take turns, never music or Live TV) and whose file's sound is [fileDecoded] on this device. A bitstream file
      * leaves things as they are (the transcode's sound may pass through, too); an unknown way leaves them as they are.
+     *
+     * Nixie (TV 1.2, the TV 1.1.1 sound review's Minor 2): nor where decoding would lose channels ([losesChannels]): the
+     * receiver takes the transcode's E-AC-3 with all of them, decoded here it would be mixed down to what HDMI takes.
      */
-    fun decodeOtherStreams(alternates: Boolean, fileDecoded: Boolean?): Boolean = alternates && fileDecoded == true
+    fun decodeOtherStreams(
+        alternates: Boolean,
+        fileDecoded: Boolean?,
+        sourceChannels: Int? = null,
+        hdmiPcmChannels: Int? = null,
+    ): Boolean = alternates && fileDecoded == true && !losesChannels(sourceChannels, hdmiPcmChannels)
+
+    /**
+     * Nixie (TV 1.2): whether the HDMI device takes fewer PCM channels ([hdmiPcmChannels]) than the compressed sound of a
+     * later stream carries: the title's [sourceChannels], at most [BITSTREAM_CHANNELS] in the E-AC-3 or AC-3 a server
+     * makes. Unknown on either side: false, as before.
+     */
+    fun losesChannels(sourceChannels: Int?, hdmiPcmChannels: Int?): Boolean {
+        val source = sourceChannels?.takeIf { it > 0 } ?: return false
+        val hdmi = hdmiPcmChannels?.takeIf { it > 0 } ?: return false
+        return hdmi < minOf(source, BITSTREAM_CHANNELS)
+    }
+
+    /** Nixie (TV 1.2): the most channels of the E-AC-3 or AC-3 a server's FFmpeg encodes (5.1). */
+    const val BITSTREAM_CHANNELS = 6
 
     /**
      * Whether a platform decoder may take [mime]. While [decodeCompressed] is set, compressed sound that FFmpeg

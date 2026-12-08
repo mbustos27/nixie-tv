@@ -833,7 +833,7 @@ class PlayerViewModel @Inject constructor(
     private fun titleAudio(opened: PlaybackSource): TitleAudio? {
         if (opened.live || !(opened.fileFitsDevice || opened.method == PlaybackMethod.DirectPlay)) return null
         val track = opened.audioTracks.firstOrNull { it.index == opened.audioIndex }
-        return TitleAudio(track?.codec, track?.profile, fileAudioDecoded)
+        return TitleAudio(track?.codec, track?.profile, fileAudioDecoded, channels = track?.channels) // Nixie: channels
     }
 
     /** Segments and the neighbouring episodes; playback does without them when they fail. */
@@ -913,7 +913,7 @@ class PlayerViewModel @Inject constructor(
     private val nixieSkipClosed = SkipClosed()
 
     fun nixieHideSkip() {
-        nixieSkipClosed.close(_progress.value.skip ?: return)
+        nixieSkipClosed.close(itemId, _progress.value.skip ?: return)
         _progress.update { it.copy(skip = null) }
     }
 
@@ -951,6 +951,7 @@ class PlayerViewModel @Inject constructor(
         segments = null
         outputRecoveries = 0
         autoSkipped.clear()
+        nixieSkipClosed.clear() // Nixie (TV 1.2): the closed Skip pills were the last title's
         _state.update {
             it.copy(
                 details = null,
@@ -1920,7 +1921,7 @@ class PlayerViewModel @Inject constructor(
                 }
                 watchBuffer(player)
                 val upNext = upNext(position, duration)
-                val skipClosed = nixieSkipClosed.hides(segment) // Nixie (TV 1.1.1)
+                val skipClosed = nixieSkipClosed.hides(itemId, segment) // Nixie (TV 1.1.1)
                 _progress.value = PlayerProgress(
                     positionMs = position,
                     durationMs = duration,
