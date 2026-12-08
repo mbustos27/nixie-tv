@@ -724,3 +724,25 @@ Home videos); the fake Silo's `settings/values` routes.
 | `app/.../profiles/ProfilesScreen.kt` | The initial's state keyed by `SiloImages.pictureKey` | Silo signs a picture's URL anew at every answer: the initial flashed over it |
 | `core/data/.../playback/StreamBudget.kt` | `withRoom` (one function) | A Silo step up only with 15 percent room |
 | `app/.../player/PlayerViewModel.kt`, `detail/DetailViewModel.kt` | Kept subtitles through `ifKept` | "Use the subtitles of the last title" off: nothing kept is used or kept |
+
+## TV 1.2, B6 B7 F5: the watchlist, holiday rows and See all on Silo (tv12-rows, 2026-12-08)
+
+Desktop 1.12's watchlist row (B6) and seasonal rows (B7) and desktop 1.13's See all (F5) on the TV, Silo profiles
+only; a Jellyfin profile's Home is as in 1.1. Nixie's own files: `core/data/.../nixie/tv/data/NixieHomeExtras.kt` (the
+rows, Nixie's holiday windows on the TV's date, `NixieRowIds`, `withExtras`), `NixieSeeAll.kt` (a row's titles past
+Home's, at most 200, through Home's own rules), `core/data/.../nixie/tv/silo/SiloRows.kt` (Silo's watchlist and Seasonal
+Picks rows, read on for See all), `HomeStart.kt` (the extras read once both rows are in, each part failing on its own),
+`SavedHome.kt` (the extras saved with Home; a holiday row out of its window is dropped on the way in), `SiloHome.kt`
+(whether Continue watching and Up next hold more than their 16), `home/NixieHomeExtrasRows.kt` (the rows,
+`NixieTitleCard`, `NixieSeeAllCard`), `home/NixieRowsView.kt` (the rows' place: as tall as Continue watching and Up
+next, a row at a time, back to the top when the focus leaves; the rows are one focus group, so Home's focus restorer
+is the group's own), `home/NixieHomePage.kt` (the extras, See all, the hero on any card),
+`home/NixieSeeAllPage.kt` (`NixieSeeAllRoute`, its view model and page), `res/values*/nixie_tv12_rows_strings.xml`.
+Tests `SiloRowsTest`, `NixieHomeExtrasTest`, `HomeExtraRowsTest`, `NixieSeeAllPageTest`, `NixieRowsViewTest`.
+
+| File | Change | Why |
+|---|---|---|
+| `core/data/.../media/MediaModels.kt` | `HomeContent.nixieExtras` (defaulted) | Home's rows past Up next ride with its content |
+| `core/data/.../media/HomeRepository.kt` | `nixieExtras(now)` (`HomeParts`): a Silo session's extras through `SiloRows`, none on Jellyfin (one-line hook) | B6, B7 |
+| `app/.../home/HomeScreen.kt` | `hasCards` through `nixieHasCards` (the extras count); `extras`, `onOpenExtra` (`openDetails`) and `onSeeAll` (`NixieSeeAllRoute`) to the page | The watchlist alone keeps Home from its empty page; OK opens a title; See all |
+| `app/.../navigation/GlacierNavHost.kt` | `composable<NixieSeeAllRoute>` (one line, two imports) | F5's page |

@@ -61,7 +61,9 @@ import io.github.mbustos27.nixie.tv.home.NixieKeepRowsFocus
 import io.github.mbustos27.nixie.tv.home.NixieRemoveSheetHost
 import io.github.mbustos27.nixie.tv.home.NixieRow
 import io.github.mbustos27.nixie.tv.home.NixieRowsFocus
+import io.github.mbustos27.nixie.tv.home.NixieSeeAllRoute
 import io.github.mbustos27.nixie.tv.home.nixieExitKeys
+import io.github.mbustos27.nixie.tv.home.nixieHasCards
 import io.github.mbustos27.nixie.tv.home.nixieRowKey
 import io.github.mbustos27.nixie.tv.home.rememberFocusHandoff
 import io.github.mbustos27.nixie.tv.home.rememberReturns
@@ -130,7 +132,7 @@ fun HomeScreen(
     val hasContent = state.content != null
     // Nixie (tv-home-two-rows): whether the page has a card to focus; with none (both rows empty, or not in yet) the
     // focus stays on the top bar, and Down from it goes nowhere.
-    val hasCards = state.content?.let { it.continueWatching.isNotEmpty() || it.upNext.isNotEmpty() } == true
+    val hasCards = nixieHasCards(state.content) // Nixie (TV 1.2, rows): the watchlist's and seasonal rows' too
     // Nixie (tv-home-start): the moments Home is on screen, for the start's timings and the background work.
     LaunchedEffect(hasContent) {
         if (!hasContent) return@LaunchedEffect
@@ -296,6 +298,10 @@ fun HomeScreen(
                 upNext = content.upNext,
                 continueWatchingIn = state.nixieContinueWatchingIn,
                 upNextIn = state.nixieUpNextIn,
+                // Nixie (TV 1.2, rows): a Silo profile's watchlist and seasonal rows, and See all (NixieExtraRows).
+                extras = content.nixieExtras,
+                onOpenExtra = viewModel::openDetails,
+                onSeeAll = { row -> onNavigate(UiEvent.Navigate(NixieSeeAllRoute(row))) },
                 onOpen = viewModel::openContinueWatching,
                 onAskRemove = viewModel::nixieAskRemove,
                 onUndo = { item ->

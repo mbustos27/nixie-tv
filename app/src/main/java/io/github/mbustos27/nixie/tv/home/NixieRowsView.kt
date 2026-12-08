@@ -1,0 +1,121 @@
+// SPDX-FileCopyrightText: 2026 Nixie contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.github.mbustos27.nixie.tv.home
+
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.focusGroup
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Constraints
+import kotlin.math.max
+
+/**
+ * TV 1.2 (rows): which part of Home's rows shows. The rows' place is as tall as Continue watching and Up next (or the
+ * tallest row, if that is more); a row below them comes up into it as the focus goes down to it, a whole row at a time
+ * (its title too), and the rows go back to the top once the focus leaves them (Back to the top bar, the top bar's
+ * Home). No row past the first two: nothing moves.
+ */
+@Stable
+class NixieRowsView {
+    /** How far the rows are moved up, in px (where the animation goes). */
+    var offset by mutableIntStateOf(0)
+        private set
+
+    // The last layout's rows (in the rows' own coordinates) and the place's height.
+    private var tops = IntArray(0)
+    private var bottoms = IntArray(0)
+    private var viewport = 0
+
+    /** Back to Continue watching and Up next. */
+    fun toTop() {
+        offset = 0
+    }
+
+    internal fun laidOut(
+        tops: IntArray,
+        bottoms: IntArray,
+        viewport: Int,
+    ) {
+        this.tops = tops
+        this.bottoms = bottoms
+        this.viewport = viewport
+    }
+
+    private fun most() = max(0, (bottoms.lastOrNull() ?: 0) - viewport)
+
+    /** The focus came into row [row] (from 0, the page's order): it comes wholly into the place, title and all. */
+    fun focusRow(row: Int) {
+        if (row !in tops.indices) return
+        val top = tops[row]
+        val bottom = bottoms[row]
+        offset = when {
+            top < offset -> top
+            bottom > offset + viewport -> if (bottom - top > viewport) top else bottom - viewport
+            else -> offset
+        }.coerceIn(0, most())
+    }
+}
+
+/** On Home's row [index] (from 0, the page's order): the focus coming into it brings it into [view]'s place. */
+fun Modifier.nixieRowAt(view: NixieRowsView, index: Int): Modifier =
+    onFocusChanged { if (it.hasFocus) view.focusRow(index) }
+
+/** How many of Home's rows its place is as tall as: Continue watching and Up next. */
+private const val ROWS_SHOWN = 2
+
+/** How long the rows take to move a row up or down. */
+private const val MOVE_MS = 220
+
+/**
+ * Home's rows in [view]'s place: each row as tall as it is, the place as tall as the first [ROWS_SHOWN] rows (or the
+ * tallest row), and the rows moved up by [NixieRowsView.offset] as the focus goes down. With no more rows than that
+ * ([more] false), this is a plain column, drawn as before.
+ */
+@Composable
+fun NixieRowsViewport(
+    view: NixieRowsView,
+    more: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val moved by animateIntAsState(view.offset, tween(MOVE_MS), label = "rows")
+    Layout(
+        content = content,
+        modifier = modifier
+            .onFocusChanged { if (!it.hasFocus) view.toTop() }
+            // the rows moved up are not drawn over the hero
+            .then(if (more) Modifier.clipToBounds() else Modifier)
+            // One focus group for the rows, so Home's focus restorer on [modifier] is the group's own: with none, each
+            // row took it as its own, and Down into a third row came back to Continue watching's first card.
+            .focusGroup(),
+    ) { measurables, constraints ->
+        val loose = constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
+        val placeables = measurables.map { it.measure(loose) }
+        val tops = IntArray(placeables.size)
+        val bottoms = IntArray(placeables.size)
+        var y = 0
+        placeables.forEachIndexed { i, p ->
+            tops[i] = y
+            y += p.height
+            bottoms[i] = y
+        }
+        val tallest = placeables.maxOfOrNull { it.height } ?: 0
+        val firstRows = bottoms.getOrElse(minOf(ROWS_SHOWN, placeables.size) - 1) { 0 }
+        val viewport = if (placeables.size > ROWS_SHOWN) max(firstRows, tallest) else y
+        view.laidOut(tops, bottoms, viewport)
+        val width = (placeables.maxOfOrNull { it.width } ?: 0).coerceIn(constraints.minWidth, constraints.maxWidth)
+        val height = viewport.coerceIn(constraints.minHeight, constraints.maxHeight)
+        val shift = moved.coerceIn(0, max(0, y - viewport))
+        layout(width, height) {
+            placeables.forEachIndexed { i, p -> p.place(0, tops[i] - shift) }
+        }
+    }
+}

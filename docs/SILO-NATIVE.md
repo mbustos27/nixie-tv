@@ -268,6 +268,29 @@ keeps the session and its plan id, gives a new URL, and its link is 24 h from th
 answers mode `render` with the embedded track as a `sidecar` (a VTT artifact), which the player loads beside the
 stream; after the stop a progress answers 404. A seek past the film's end is a terminal `invalid_seek_position`.
 
+## The watchlist, holiday rows and See all (TV 1.2, B6 B7 F5)
+
+Home past Continue watching and Up next on a Silo profile (`SiloRows`, `NixieHomeExtras`, `NixieSeeAll`), read once
+both rows are in, each part on its own (a failed part keeps what Home showed of it, and is saved with Home):
+
+- **The watchlist** (B6): `GET /api/v2/watchlist?limit=&cursor=`, newest first, one page of 16 for Home. Only the
+  library's titles (a title the library doesn't have, `watchlist/titles`, shows once the library gets it, as on
+  desktop). A next cursor means the row holds more: it ends with See all.
+- **Holiday rows** (B7): only while one of Nixie's windows is open on the TV's date (Halloween: October; Thanksgiving:
+  1 November to Thanksgiving Day; Christmas: 20 November to 31 December); the rest of the year nothing is asked.
+  `GET sections/seasonal-themes` (Silo's holidays, their vibes' titles), `GET profile/sections/settings` (the
+  profile's Seasonal Picks rows it shows, at most 4), then each row's cards (`home/sections/{id}/items`, with
+  `item_limit`, an older Silo without). A row's holiday comes from its `title_key` (`home.section.seasonal.<theme>.
+  <vibe>`), else from its title. A holiday gets a row with at least 3 titles, each once, in Nixie's order (not started,
+  started, finished; best rated first). 403 or 404 on any of them is "none".
+- **Not on the TV**: desktop keeps last season's picks in its library index; the TV keeps no index, so a holiday's row
+  comes only once Silo's own Seasonal Picks row is on that holiday.
+- **See all** (F5): Continue watching and Up next as Home makes them (ContinueWatchingRules) but read to 200 titles
+  (`SiloRowTitles`); the watchlist's pages to 200; a holiday's rows read again in full, then each row on through
+  `catalog?source=section&scope=home&section_id=` pages (4 at most, stopping at a page that adds nothing new), to 200.
+  Continue watching or Up next holds more when Silo's section had a card for it past Home's 16, or was left unread
+  (`has_more`) with that row full (`SiloRowCards.moreInProgress`, `moreNextUp`).
+
 ## Learned live (the QA server, 2026-12-04)
 
 `LiveSiloTest` (opt-in) on the local QA Silo, from the PC: native at `127.0.0.1:8290`, the layer at `127.0.0.1:8296`

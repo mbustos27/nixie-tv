@@ -1,0 +1,311 @@
+// SPDX-FileCopyrightText: 2026 Nixie contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.github.mbustos27.nixie.tv.home
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import androidx.navigation.toRoute
+import androidx.tv.material3.Text
+import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.glacier_jellyfin.androidtv.R
+import io.github.glacier_jellyfin.androidtv.core.data.ParentalControl
+import io.github.glacier_jellyfin.androidtv.core.data.media.AgeFilter
+import io.github.glacier_jellyfin.androidtv.core.data.media.ItemKind
+import io.github.glacier_jellyfin.androidtv.core.data.media.MediaItem
+import io.github.glacier_jellyfin.androidtv.core.data.playback.PlaybackRepository
+import io.github.glacier_jellyfin.androidtv.core.designsystem.GlacierColors
+import io.github.glacier_jellyfin.androidtv.core.designsystem.GlacierText
+import io.github.glacier_jellyfin.androidtv.core.designsystem.PillButton
+import io.github.glacier_jellyfin.androidtv.core.designsystem.SpinningDiamond
+import io.github.glacier_jellyfin.androidtv.core.jellyfin.runSuspendCatching
+import io.github.glacier_jellyfin.androidtv.core.log.Log
+import io.github.glacier_jellyfin.androidtv.home.continueSubtitle
+import io.github.glacier_jellyfin.androidtv.navigation.PlayerRoute
+import io.github.glacier_jellyfin.androidtv.navigation.routeFor
+import io.github.glacier_jellyfin.androidtv.parental.PinDialog
+import io.github.glacier_jellyfin.androidtv.parental.PinGate
+import io.github.glacier_jellyfin.androidtv.parental.showsLock
+import io.github.glacier_jellyfin.androidtv.ui.CollectEvents
+import io.github.glacier_jellyfin.androidtv.ui.ContinueCard
+import io.github.glacier_jellyfin.androidtv.ui.LocalCardSizes
+import io.github.glacier_jellyfin.androidtv.ui.PageEdge
+import io.github.glacier_jellyfin.androidtv.ui.UiEvent
+import io.github.mbustos27.nixie.tv.data.NixieRowIds
+import io.github.mbustos27.nixie.tv.data.NixieSeeAll
+import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
+import io.github.mbustos27.nixie.tv.detail.cardReturn
+import io.github.mbustos27.nixie.tv.detail.cardReturnPage
+import io.github.mbustos27.nixie.tv.detail.rememberCardReturn
+import io.github.mbustos27.nixie.tv.library.nixieListEnd
+import javax.inject.Inject
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+
+/*
+ * TV 1.2 (F5, desktop 1.13's "See all on every row"): a Home row that holds more than Home shows ends with See all,
+ * which opens this page: the row's titles as Silo has them, past Home's 16 (at most 200), in the row's own order.
+ * Continue watching's and Up next's cards play on OK as on Home (holding OK opens the title's page); the watchlist's and
+ * a holiday's open the title's page. Back goes back to Home, to the See all card.
+ */
+
+/** See all of Home's row [rowId] (a NixieRowIds id). */
+@Serializable
+data class NixieSeeAllRoute(val rowId: String)
+
+/** What the page shows: the row's titles once read; [failed] when Silo couldn't be asked. */
+data class NixieSeeAllState(
+    val titles: List<MediaItem> = emptyList(),
+    val loading: Boolean = true,
+    val failed: Boolean = false,
+)
+
+/** The page's titles ([NixieSeeAll]), read again after a title played (its progress, its place in the row). */
+@HiltViewModel
+class NixieSeeAllViewModel @Inject constructor(
+    savedStateHandle: SavedStateHandle,
+    private val seeAll: NixieSeeAll,
+    parental: ParentalControl,
+    private val ageFilter: AgeFilter,
+    playback: PlaybackRepository,
+) : ViewModel() {
+    val row: String = savedStateHandle.toRoute<NixieSeeAllRoute>().rowId
+
+    private val _state = MutableStateFlow(NixieSeeAllState())
+    val state: StateFlow<NixieSeeAllState> = _state.asStateFlow()
+
+    private val _events = Channel<UiEvent>(Channel.BUFFERED)
+    val events = _events.receiveAsFlow()
+
+    val pin = PinGate(viewModelScope, parental) { _events.send(it) }
+
+    private var reading: Job? = null
+
+    init {
+        load()
+        viewModelScope.launch { playback.stopped.collect { load(quietly = true) } }
+    }
+
+    /** Reads the row; [quietly] keeps what shows while it does, and keeps it if the read fails. */
+    fun load(quietly: Boolean = false) {
+        reading?.cancel()
+        if (!quietly) _state.value = _state.value.copy(loading = true, failed = false)
+        reading = viewModelScope.launch {
+            val read = runSuspendCatching { seeAll.titles(row) }
+            read.exceptionOrNull()?.let { Log.w(TAG, "See all of a Home row failed", it) }
+            _state.value = read.fold(
+                onSuccess = { NixieSeeAllState(it, loading = false) },
+                onFailure = { _state.value.copy(loading = false, failed = !quietly || _state.value.failed) },
+            )
+            Log.d(TAG, "See all: ${read.getOrNull()?.size ?: "no"} titles")
+        }
+    }
+
+    /** OK on a card: Continue watching's and Up next's play (through the PIN gate, as on Home); the rest open. */
+    fun open(item: MediaItem) = if (plays(row)) play(item) else details(item)
+
+    fun details(item: MediaItem) = send(UiEvent.Navigate(routeFor(item)))
+
+    private fun play(item: MediaItem) = pin.openTitle(
+        ageFilter,
+        id = item.id,
+        name = item.title,
+        rating = item.officialRating,
+        parents = listOfNotNull(item.seriesId),
+    ) {
+        send(UiEvent.Navigate(if (item.kind == ItemKind.Series) routeFor(item) else PlayerRoute(item.id.toString())))
+    }
+
+    private fun send(event: UiEvent) {
+        viewModelScope.launch { _events.send(event) }
+    }
+
+    companion object {
+        private const val TAG = "Home"
+
+        /** Whether row [row]'s cards play on OK (Continue watching, Up next), as on Home. */
+        fun plays(row: String) = row == NixieRowIds.CONTINUE || row == NixieRowIds.UP_NEXT
+    }
+}
+
+/** The See all page. */
+@Composable
+fun NixieSeeAllScreen(onNavigate: (UiEvent.Navigate) -> Unit, viewModel: NixieSeeAllViewModel = hiltViewModel()) {
+    CollectEvents(viewModel.events, onNavigate)
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val pinPrompt by viewModel.pin.prompt.collectAsStateWithLifecycle()
+    Box(Modifier.fillMaxSize()) {
+        NixieSeeAllPage(
+            row = viewModel.row,
+            state = state,
+            onOpen = viewModel::open,
+            onDetails = viewModel::details,
+            onRetry = { viewModel.load() },
+        )
+        pinPrompt?.let { PinDialog(it, onKey = viewModel.pin::key, onDismiss = viewModel.pin::dismiss) }
+    }
+}
+
+/** The test tags of the page's parts. */
+object NixieSeeAllTags {
+    const val GRID = "nixie-see-all-grid"
+    const val NONE = "nixie-see-all-none"
+    const val FAILED = "nixie-see-all-failed"
+}
+
+/**
+ * The page of row [row]: its title and count, then its titles in a grid, the first one focused (or, back from a
+ * title, that title's card). Continue watching's and Up next's cards are Home's ([onOpen] plays, holding OK is
+ * [onDetails]); the others' are the watchlist's and seasonal rows' ([onOpen] opens).
+ */
+@Composable
+fun NixieSeeAllPage(
+    row: String,
+    state: NixieSeeAllState,
+    onOpen: (MediaItem) -> Unit,
+    onDetails: (MediaItem) -> Unit,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cardReturn = rememberCardReturn()
+    val first = remember { FocusRequester() }
+    val titles = state.titles
+    LaunchedEffect(titles.isNotEmpty()) {
+        if (titles.isEmpty()) return@LaunchedEffect
+        withFrameNanos { }
+        requestFocusWhenReady({ first })
+    }
+    Column(
+        modifier
+            .cardReturnPage(cardReturn)
+            .fillMaxSize()
+            .padding(start = PageEdge.dp, end = PageEdge.dp, top = PAGE_TOP.dp),
+    ) {
+        val title = nixieRowTitle(row)?.let { stringResource(it) }.orEmpty()
+        val counted = !(state.loading && titles.isEmpty())
+        val line = if (counted) pluralStringResource(R.plurals.count_titles, titles.size, titles.size) else ""
+        NixieTheme.slots.browse.libraryHeader?.invoke(title, line, Modifier) ?: Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(title, style = GlacierText.display(50), color = GlacierColors.Ice)
+            Text(line, style = GlacierText.body(19), color = GlacierColors.Mist)
+        }
+        Spacer(Modifier.height(HEADER_GAP.dp))
+        when {
+            state.loading && titles.isEmpty() -> Box(Modifier.fillMaxWidth().weight(1f), Alignment.Center) {
+                SpinningDiamond(110)
+            }
+
+            state.failed && titles.isEmpty() -> Column(
+                Modifier.testTag(NixieSeeAllTags.FAILED),
+                verticalArrangement = Arrangement.spacedBy(22.dp),
+            ) {
+                Text(
+                    stringResource(R.string.nixie_see_all_failed),
+                    style = GlacierText.body(21),
+                    color = GlacierColors.Mist,
+                )
+                val retry = remember { FocusRequester() }
+                PillButton(
+                    stringResource(R.string.action_retry),
+                    onClick = onRetry,
+                    modifier = Modifier.focusRequester(retry),
+                )
+                LaunchedEffect(Unit) { runCatching { retry.requestFocus() } }
+            }
+
+            titles.isEmpty() -> Text(
+                stringResource(R.string.nixie_see_all_none),
+                style = GlacierText.body(21),
+                color = GlacierColors.Mist,
+                modifier = Modifier.testTag(NixieSeeAllTags.NONE),
+            )
+
+            else -> SeeAllGrid(row, titles, onOpen, onDetails, first) { item, cardModifier ->
+                cardModifier.cardReturn(cardReturn, item.id.toString())
+            }
+        }
+    }
+}
+
+@Composable
+private fun SeeAllGrid(
+    row: String,
+    titles: List<MediaItem>,
+    onOpen: (MediaItem) -> Unit,
+    onDetails: (MediaItem) -> Unit,
+    first: FocusRequester,
+    returning: @Composable (MediaItem, Modifier) -> Modifier,
+) {
+    val sizes = LocalCardSizes.current
+    LazyVerticalGrid(
+        columns = GridCells.FixedSize(sizes.continueWidth.dp),
+        state = rememberLazyGridState(),
+        horizontalArrangement = Arrangement.spacedBy(sizes.rowGap.dp),
+        verticalArrangement = Arrangement.spacedBy(GRID_GAP.dp),
+        // Room for the focus ring and scale on the edges.
+        contentPadding = PaddingValues(top = 12.dp, bottom = PAGE_BOTTOM.dp, start = 12.dp, end = 12.dp),
+        modifier = Modifier.testTag(NixieSeeAllTags.GRID).fillMaxSize(),
+    ) {
+        itemsIndexed(titles, key = { _, title -> title.id }) { index, item ->
+            // tv-1.0-r1: Right on the last card stays there; the first card takes the page's first focus.
+            val base = Modifier
+                .nixieListEnd(index == titles.lastIndex, rail = null)
+                .then(if (index == 0) Modifier.focusRequester(first) else Modifier)
+            val cardModifier = returning(item, base)
+            if (NixieSeeAllViewModel.plays(row)) {
+                ContinueCard(
+                    title = if (item.kind == ItemKind.Episode) item.parentTitle ?: item.title else item.title,
+                    subtitle = if (row == NixieRowIds.CONTINUE) continueSubtitle(item) else upNextSubtitle(item),
+                    imageUrl = item.showThumbUrl ?: item.posterUrl,
+                    progress = item.progress.takeIf { row == NixieRowIds.CONTINUE },
+                    onClick = { onOpen(item) },
+                    modifier = cardModifier,
+                    locked = item.showsLock(),
+                    onLongClick = { onDetails(item) },
+                )
+            } else {
+                NixieTitleCard(item, onClick = { onOpen(item) }, modifier = cardModifier)
+            }
+        }
+    }
+}
+
+private const val PAGE_TOP = 80
+private const val PAGE_BOTTOM = 90
+private const val HEADER_GAP = 26
+private const val GRID_GAP = 32
