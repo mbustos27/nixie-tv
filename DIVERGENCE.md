@@ -738,7 +738,9 @@ Picks rows, read on for See all), `HomeStart.kt` (the extras read once both rows
 next, a row at a time, back to the top when the focus leaves; the rows are one focus group, so Home's focus restorer
 is the group's own), `home/NixieHomePage.kt` (the extras, See all, the hero on any card),
 `home/NixieSeeAllPage.kt` (`NixieSeeAllRoute`, its view model and page), `res/values*/nixie_tv12_rows_strings.xml`.
-Tests `SiloRowsTest`, `NixieHomeExtrasTest`, `HomeExtraRowsTest`, `NixieSeeAllPageTest`, `NixieRowsViewTest`.
+Tests `SiloRowsTest`, `NixieHomeExtrasTest`, `HomeExtraRowsTest` and `NixieSeeAllPageTest` (each in every theme),
+`NixieRowsViewTest`, `ThemeShotsTest.homeExtras`, the opt-in `LiveSiloRowsTest` (QA server, read only). The TV fake's
+`tv_native_more.py` answers the watchlist and a Christmas row with `NIXIE_TV_HOME_EXTRAS=1` (404 without, as before).
 
 | File | Change | Why |
 |---|---|---|
