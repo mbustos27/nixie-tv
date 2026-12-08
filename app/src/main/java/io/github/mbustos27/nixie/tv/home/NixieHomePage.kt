@@ -273,6 +273,7 @@ fun NixieHomePage(
                         onSeeAll = onSeeAll,
                         cardModifier = focusModifier,
                         seeAllModifier = { cardModifier(nixieSeeAllKey(it)) },
+                        rowsFocus = rowsFocus,
                     )
                 }
             }

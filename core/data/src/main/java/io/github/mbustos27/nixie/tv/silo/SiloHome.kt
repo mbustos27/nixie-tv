@@ -392,12 +392,14 @@ object SiloHome {
         nextUpMost: Int,
         rules: UpNextRules?,
     ): SiloRowCards {
-        val entries = silo.get("/api/v2/progress?status=in_progress&limit=$continueMost").obj()["items"]
+        // TV 1.2 (F5): each title is read on its own, so See all reads at most PROGRESS_MOST, a few at once
+        val asked = minOf(continueMost, PROGRESS_MOST)
+        val entries = silo.get("/api/v2/progress?status=in_progress&limit=$asked").obj()["items"]
             ?.siloAs(ListSerializer(SiloProgressEntry.serializer())).orEmpty()
-        val ids = entries.map { it.mediaItemId }.filter { it.isNotEmpty() }.distinct().take(continueMost)
-        val underWay = ids.mapNotNull { titleCard(silo, it) }.filter(::shown)
+        val ids = entries.map { it.mediaItemId }.filter { it.isNotEmpty() }.distinct().take(asked)
+        val underWay = titleCards(silo, ids).filter(::shown)
         // TV 1.2 (F5): a full page may have more behind it
-        val more = entries.size >= continueMost
+        val more = entries.size >= asked
         val finished = try {
             completions(silo, rules?.cutoffMs)
         } catch (e: SiloError) {
@@ -411,6 +413,13 @@ object SiloHome {
             nextOf(series)?.let { titleCard(silo, it) }?.copy(itemSource = NEXT_UP)
         }
         return SiloRowCards(underWay, nextUp, moreInProgress = more)
+    }
+
+    // TV 1.2 (F5): titles' pages as cards, in [ids]' order, [TITLES_AT_ONCE] asked at once; the ones gone since left out
+    private suspend fun titleCards(silo: SiloSession, ids: List<String>): List<SiloCard> = coroutineScope {
+        ids.chunked(TITLES_AT_ONCE).flatMap { chunk ->
+            chunk.map { async { titleCard(silo, it) } }.awaitAll().filterNotNull()
+        }
     }
 
     // a title's page as a card; null for one gone since (404)
@@ -437,6 +446,12 @@ object SiloHome {
 
     /** Shows read for Up next with no Continue watching section (two reads each). */
     private const val FALLBACK_SHOWS = 8
+
+    /** TV 1.2 (F5): titles under way read at most with no Continue watching section (one read each; See all's most). */
+    private const val PROGRESS_MOST = 48
+
+    /** TV 1.2 (F5): titles' pages asked at once with no Continue watching section. */
+    private const val TITLES_AT_ONCE = 4
 
     /** Shows looked at for being watched again (each read once per finished episode for the run). */
     private const val REWATCH_SHOWS = 3

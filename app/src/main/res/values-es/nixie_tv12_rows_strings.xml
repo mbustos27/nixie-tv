@@ -9,4 +9,5 @@
     <string name="nixie_home_see_all">Ver todo</string>
     <string name="nixie_see_all_none">Esta fila está vacía ahora.</string>
     <string name="nixie_see_all_failed">No se pudo leer esta fila ahora.</string>
+    <string name="nixie_see_all_count_cut">%1$d+ títulos</string>
 </resources>

@@ -18,12 +18,16 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -79,19 +83,23 @@ import kotlinx.serialization.Serializable
 /*
  * TV 1.2 (F5, desktop 1.13's "See all on every row"): a Home row that holds more than Home shows ends with See all,
  * which opens this page: the row's titles as Silo has them, past Home's 16 (at most 200), in the row's own order.
- * Continue watching's and Up next's cards play on OK as on Home (holding OK opens the title's page); the watchlist's and
- * a holiday's open the title's page. Back goes back to Home, to the See all card.
+ * Continue watching's and Up next's cards play on OK as on Home (holding OK opens the card's menu, with Details); the
+ * watchlist's and a holiday's open the title's page. Back goes back to Home, to the See all card.
  */
 
 /** See all of Home's row [rowId] (a NixieRowIds id). */
 @Serializable
 data class NixieSeeAllRoute(val rowId: String)
 
-/** What the page shows: the row's titles once read; [failed] when Silo couldn't be asked. */
+/**
+ * What the page shows: the row's titles once read; [failed] when Silo couldn't be asked; [cut] when the row holds more
+ * than were read (the count says "200+").
+ */
 data class NixieSeeAllState(
     val titles: List<MediaItem> = emptyList(),
     val loading: Boolean = true,
     val failed: Boolean = false,
+    val cut: Boolean = false,
 )
 
 /** The page's titles ([NixieSeeAll]), read again after a title played (its progress, its place in the row). */
@@ -128,10 +136,10 @@ class NixieSeeAllViewModel @Inject constructor(
             val read = runSuspendCatching { seeAll.titles(row) }
             read.exceptionOrNull()?.let { Log.w(TAG, "See all of a Home row failed", it) }
             _state.value = read.fold(
-                onSuccess = { NixieSeeAllState(it, loading = false) },
+                onSuccess = { NixieSeeAllState(it.items, loading = false, cut = it.cut) },
                 onFailure = { _state.value.copy(loading = false, failed = !quietly || _state.value.failed) },
             )
-            Log.d(TAG, "See all: ${read.getOrNull()?.size ?: "no"} titles")
+            Log.d(TAG, "See all: ${read.getOrNull()?.items?.size ?: "no"} titles")
         }
     }
 
@@ -188,9 +196,10 @@ object NixieSeeAllTags {
 }
 
 /**
- * The page of row [row]: its title and count, then its titles in a grid, the first one focused (or, back from a
- * title, that title's card). Continue watching's and Up next's cards are Home's ([onOpen] plays, holding OK is
- * [onDetails]); the others' are the watchlist's and seasonal rows' ([onOpen] opens).
+ * The page of row [row]: its title and count ("200+" when it was cut off), then its titles in a grid, the first one
+ * focused (or, back from a title, that title's card). Continue watching's and Up next's cards are Home's ([onOpen]
+ * plays; holding OK opens the card's menu, whose Details is [onDetails]); the others' are the watchlist's and seasonal
+ * rows' ([onOpen] opens). A title gone when the row is read again (played to the end) hands the focus to its neighbour.
  */
 @Composable
 fun NixieSeeAllPage(
@@ -204,11 +213,16 @@ fun NixieSeeAllPage(
     val cardReturn = rememberCardReturn()
     val first = remember { FocusRequester() }
     val titles = state.titles
+    val requesters = remember { mutableMapOf<String, FocusRequester>() }
+    var focused by rememberSaveable { mutableStateOf<String?>(null) }
+    // The card whose menu is open (holding OK on a Continue watching or Up next card, as on Home).
+    var menu by remember { mutableStateOf<MediaItem?>(null) }
     LaunchedEffect(titles.isNotEmpty()) {
         if (titles.isEmpty()) return@LaunchedEffect
         withFrameNanos { }
         requestFocusWhenReady({ first })
     }
+    NixieKeepGridFocus(titles.map { it.id.toString() }, { focused }, { focused = it }, { requesters[it] })
     Column(
         modifier
             .cardReturnPage(cardReturn)
@@ -217,7 +231,11 @@ fun NixieSeeAllPage(
     ) {
         val title = nixieRowTitle(row)?.let { stringResource(it) }.orEmpty()
         val counted = !(state.loading && titles.isEmpty())
-        val line = if (counted) pluralStringResource(R.plurals.count_titles, titles.size, titles.size) else ""
+        val line = when {
+            !counted -> ""
+            state.cut -> stringResource(R.string.nixie_see_all_count_cut, titles.size)
+            else -> pluralStringResource(R.plurals.count_titles, titles.size, titles.size)
+        }
         NixieTheme.slots.browse.libraryHeader?.invoke(title, line, Modifier) ?: Column(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -255,9 +273,57 @@ fun NixieSeeAllPage(
                 modifier = Modifier.testTag(NixieSeeAllTags.NONE),
             )
 
-            else -> SeeAllGrid(row, titles, onOpen, onDetails, first) { item, cardModifier ->
-                cardModifier.cardReturn(cardReturn, item.id.toString())
+            else -> SeeAllGrid(row, titles, onOpen, { menu = it }, first) { item, cardModifier ->
+                val key = item.id.toString()
+                val requester = remember(key) { requesters.getOrPut(key) { FocusRequester() } }
+                cardModifier
+                    .cardReturn(cardReturn, key)
+                    .focusRequester(requester)
+                    .onFocusChanged { if (it.isFocused) focused = key }
             }
+        }
+    }
+    // The card's menu: Details (its page); Remove stays on Home, where its Undo card is.
+    NixieRemoveSheetHost(
+        menu,
+        onRemove = {},
+        onCancel = { menu = null },
+        returnTo = { requesters[it.id.toString()] },
+        onDetails = {
+            val item = menu
+            menu = null
+            item?.let(onDetails)
+        },
+        removable = { false },
+    )
+}
+
+/**
+ * See all's grid read again ([keys] changed): a focused card that went (played to the end, or as Back brought the
+ * page back) hands the focus to its neighbour, the next one or else the one before, as Home's rows do
+ * ([focusAfterChange]); with none left the page says the row is empty.
+ */
+@Composable
+private fun NixieKeepGridFocus(
+    keys: List<String>,
+    focused: () -> String?,
+    setFocused: (String?) -> Unit,
+    requester: (String) -> FocusRequester?,
+) {
+    // The keys shown before, kept as the page is left for a title and composed again on the way back.
+    var shown by rememberSaveable { mutableStateOf<String?>(null) }
+    // The focused card as the keys changed: the card that goes may hand the focus elsewhere before the effect runs.
+    val focusedThen = remember(keys) { focused() }
+    LaunchedEffect(keys) {
+        val was = shown?.split(KEY_SEPARATOR)
+        shown = keys.joinToString(KEY_SEPARATOR)
+        val last = focusedThen?.takeIf { was != null && it in was && it !in keys } ?: return@LaunchedEffect
+        val target = focusAfterChange(was.orEmpty(), keys, last) ?: return@LaunchedEffect
+        setFocused(target)
+        // Asked for a few frames: the page's first focus and a card's return come a frame or two after it is drawn.
+        repeat(KEEP_FRAMES) {
+            withFrameNanos { }
+            requester(target)?.let { runCatching { it.requestFocus() } }
         }
     }
 }
@@ -267,7 +333,7 @@ private fun SeeAllGrid(
     row: String,
     titles: List<MediaItem>,
     onOpen: (MediaItem) -> Unit,
-    onDetails: (MediaItem) -> Unit,
+    onMenu: (MediaItem) -> Unit,
     first: FocusRequester,
     returning: @Composable (MediaItem, Modifier) -> Modifier,
 ) {
@@ -296,7 +362,7 @@ private fun SeeAllGrid(
                     onClick = { onOpen(item) },
                     modifier = cardModifier,
                     locked = item.showsLock(),
-                    onLongClick = { onDetails(item) },
+                    onLongClick = { onMenu(item) },
                 )
             } else {
                 NixieTitleCard(item, onClick = { onOpen(item) }, modifier = cardModifier)

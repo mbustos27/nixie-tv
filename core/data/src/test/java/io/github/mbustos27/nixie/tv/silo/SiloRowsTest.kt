@@ -103,6 +103,7 @@ class SiloRowsTest {
     @Before
     fun setUp() = runBlocking {
         SiloHome.forget()
+        SiloRows.forget()
         SiloTripwire.trips.clear()
         val user = siloSessions.signIn(
             ServerInfo("srv-1", "Home Silo", silo.address, null),
@@ -120,6 +121,7 @@ class SiloRowsTest {
         silo.close()
         folder.deleteRecursively()
         SiloHome.forget()
+        SiloRows.forget()
         assertTrue("nothing reached Glacier's Jellyfin client: ${SiloTripwire.trips}", SiloTripwire.trips.isEmpty())
     }
 
@@ -248,7 +250,7 @@ class SiloRowsTest {
     @Test
     fun `the watchlist row is Silo's newest titles, one page of Home's row, with See all when Silo holds more`() {
         silo.routes["GET /api/v2/watchlist"] = { r ->
-            assertEquals("${SiloRows.ROW_MOST}", r.param("limit"))
+            assertEquals("${SiloRows.WATCHLIST_PAGE}", r.param("limit"))
             page(films(SiloRows.ROW_MOST), next = "c2")
         }
         val p = load(LocalDate.of(2026, 7, 1))
@@ -287,6 +289,74 @@ class SiloRowsTest {
             HomeStart.rows(home, first, NixieHomeSettings(), LocalDateTime.of(2026, 7, 1, 20, 0)).toList().last()
         }
         assertEquals(listOf("Film w1", "Film w2", "Film w3"), titles(again.content.nixieExtras.watchlist))
+    }
+
+    @Test
+    fun `the watchlist is read a hundred a page and three pages at most, a long one of books too`() {
+        // Each page: two films, then books; Silo always says there is more.
+        silo.routes["GET /api/v2/watchlist"] = { r ->
+            val n = r.param("cursor")?.removePrefix("c")?.toInt() ?: 1
+            val books = (1..98).map { card("book-$n-$it", type = "audiobook") }
+            page(films(2, "p$n-") + books, next = "c${n + 1}")
+        }
+        val extras = load(LocalDate.of(2026, 7, 1)).content.nixieExtras
+        val asked = silo.requests("GET", "/api/v2/watchlist")
+        assertEquals("three pages, then it stops", SiloRows.WATCHLIST_PAGES_MOST, asked.size)
+        assertTrue(asked.all { it.param("limit") == "${SiloRows.WATCHLIST_PAGE}" })
+        assertEquals(listOf("Film p1-1", "Film p1-2", "Film p2-1", "Film p2-2"), titles(extras.watchlist).take(4))
+        assertEquals(6, extras.watchlist.size)
+        assertTrue("pages left unread: See all", NixieRowIds.WATCHLIST in extras.more)
+
+        // One page of a hundred films and no more: Home shows 16, and See all the rest.
+        silo.routes["GET /api/v2/watchlist"] = { page(films(SiloRows.WATCHLIST_PAGE)) }
+        val again = load(LocalDate.of(2026, 7, 1)).content.nixieExtras
+        assertEquals(SiloRows.ROW_MOST, again.watchlist.size)
+        assertTrue(NixieRowIds.WATCHLIST in again.more)
+        assertEquals(SiloRows.WATCHLIST_PAGES_MOST + 1, silo.count("GET /api/v2/watchlist"))
+    }
+
+    @Test
+    fun `the top bar's Home asks for the two rows again and nothing else`() {
+        silo.routes["GET /api/v2/watchlist"] = { page(films(3)) }
+        seasonalSilo("s-1" to section("s-1", films(5, "x"), "home.section.seasonal.christmas.cozy"))
+        val first = load(december).content
+        assertEquals(1, silo.count("GET /api/v2/watchlist"))
+        assertEquals(1, silo.count("GET /api/v2/sections/seasonal-themes"))
+
+        val back = runBlocking {
+            HomeStart.rows(home, first, NixieHomeSettings(), december.atTime(21, 0), topBar = false).toList().last()
+        }
+        assertEquals("no watchlist read", 1, silo.count("GET /api/v2/watchlist"))
+        assertEquals("no seasonal read", 1, silo.count("GET /api/v2/sections/seasonal-themes"))
+        assertEquals("what Home showed stays", first.nixieExtras, back.content.nixieExtras)
+        assertTrue(back.settled && !back.failed)
+    }
+
+    @Test
+    fun `the seasonal picks are read once a day for each profile, and screened each time`() {
+        seasonalSilo("s-1" to section("s-1", films(5, "x"), "home.section.seasonal.christmas.cozy"))
+        val first = load(december).content.nixieExtras.seasonal
+        val again = load(december).content.nixieExtras.seasonal
+        assertEquals(1, silo.count("GET /api/v2/sections/seasonal-themes"))
+        assertEquals(1, silo.count("GET /api/v2/home/sections/s-1/items"))
+        assertEquals(titles(first.single().items), titles(again.single().items))
+
+        load(december.plusDays(1))
+        assertEquals("a new day, read again", 2, silo.count("GET /api/v2/sections/seasonal-themes"))
+
+        val kid = runBlocking {
+            siloSessions.signIn(
+                ServerInfo("srv-1", "Home Silo", silo.address, null),
+                SiloTokens("access-2", "refresh-2", 28_800),
+                SiloAccount("acct-1", "anna", false),
+                "dev-1",
+                SiloProfileInfo("p-kid", "Kid", hasPin = false, isPrimary = false),
+                null,
+            )
+        }
+        check(runBlocking { manager.open("srv-1", kid.userId) })
+        load(december.plusDays(1))
+        assertEquals("another profile, read for it", 3, silo.count("GET /api/v2/sections/seasonal-themes"))
     }
 
     // ---- B7: the seasonal rows
@@ -402,8 +472,9 @@ class SiloRowsTest {
         assertTrue(NixieRowIds.seasonal(NixieHoliday.Christmas) in row.more)
         assertEquals("best rated first", "Film m20", row.seasonal.single().items.first().title)
 
-        val all = runBlocking { SiloRows.allOfHoliday(session, NixieHoliday.Christmas, december) { it } }
+        val (all, cut) = runBlocking { SiloRows.allOfHoliday(session, NixieHoliday.Christmas, december) { it } }
         assertEquals(30, all.size)
+        assertFalse("all of it read", cut)
         assertEquals("Film m30", all.first().title)
     }
 
@@ -421,9 +492,10 @@ class SiloRowsTest {
 
         val seeAll = NixieSeeAll(manager, ages, settings)
         val all = runBlocking { seeAll.titles(NixieRowIds.CONTINUE, LocalDateTime.of(2026, 7, 1, 20, 0)) }
-        assertEquals(20, all.size)
+        assertEquals(20, all.items.size)
+        assertFalse("all of it read", all.cut)
         val upNext = runBlocking { seeAll.titles(NixieRowIds.UP_NEXT, LocalDateTime.of(2026, 7, 1, 20, 0)) }
-        assertEquals(listOf("Episode 3"), titles(upNext))
+        assertEquals(listOf("Episode 3"), titles(upNext.items))
     }
 
     @Test
@@ -449,7 +521,8 @@ class SiloRowsTest {
             }
         }
         val all = runBlocking { NixieSeeAll(manager, ages, settings).titles(NixieRowIds.WATCHLIST) }
-        assertEquals(SiloRows.WATCHLIST_PAGE + 40, all.size)
+        assertEquals(SiloRows.WATCHLIST_PAGE + 40, all.items.size)
+        assertFalse("all of it read", all.cut)
         assertEquals(
             listOf("${SiloRows.WATCHLIST_PAGE}", "${SiloRows.WATCHLIST_PAGE}"),
             silo.requests("GET", "/api/v2/watchlist").map { it.param("limit") },

@@ -6,6 +6,7 @@ import android.app.Application
 import android.view.KeyEvent.ACTION_DOWN
 import android.view.KeyEvent.ACTION_UP
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+import android.view.KeyEvent.KEYCODE_MENU
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -38,6 +39,7 @@ import io.github.glacier_jellyfin.androidtv.navigation.PlayerRoute
 import io.github.glacier_jellyfin.androidtv.ui.UiEvent
 import io.github.mbustos27.nixie.tv.data.NixieRowIds
 import io.github.mbustos27.nixie.tv.data.NixieSeeAll
+import io.github.mbustos27.nixie.tv.data.NixieSeeAllTitles
 import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
 import io.github.mbustos27.nixie.tv.designsystem.NixieThemeId
 import io.github.mbustos27.nixie.tv.theme.cinematic.CinematicTheme
@@ -68,10 +70,11 @@ import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * TV 1.2 (F5): See all of a Home row. The page names the row and counts its titles, the first one focused; Right on
- * the last card stays there; an empty row and a failed read each say so (the failed one with Retry). Continue
- * watching's and Up next's cards play on OK as on Home; the watchlist's and a holiday's open the title's page. A title
- * played reads the row again, keeping what shows if that read fails. The page in every theme (its grid is the theme's).
+ * TV 1.2 (F5): See all of a Home row. The page names the row and counts its titles ("200+" when cut off), the first
+ * one focused; Right on the last card stays there; an empty row and a failed read each say so (the failed one with
+ * Retry). Continue watching's and Up next's cards play on OK as on Home, and holding OK opens the card's menu; the
+ * watchlist's and a holiday's open the title's page. A title played reads the row again, keeping what shows if that
+ * read fails, and a focused title gone from it hands the focus to its neighbour. The page in every theme.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(ParameterizedRobolectricTestRunner::class)
@@ -117,17 +120,33 @@ class NixieSeeAllPageTest(private val theme: NixieThemeId) {
     private val titles = listOf("Salt Flats", "Desert Lights", "The Last Sleigh").map { item(it) }
 
     private val opened = mutableListOf<MediaItem>()
+    private val detailed = mutableListOf<MediaItem>()
     private var retried = 0
+    private var shownState by mutableStateOf(NixieSeeAllState())
 
     private fun page(row: String, state: NixieSeeAllState) {
+        shownState = state
         compose.setContent {
             CompositionLocalProvider(LocalInputModeManager provides DpadMode) {
                 GlacierTheme {
-                    NixieSeeAllPage(row, state, onOpen = { opened += it }, onDetails = {}, onRetry = { retried++ })
+                    NixieSeeAllPage(
+                        row,
+                        shownState,
+                        onOpen = { opened += it },
+                        onDetails = { detailed += it },
+                        onRetry = { retried++ },
+                    )
                 }
             }
         }
         compose.waitForIdle()
+    }
+
+    private fun press(code: Int) {
+        listOf(ACTION_DOWN, ACTION_UP).forEach { action ->
+            compose.onRoot().performKeyPress(KeyEvent(android.view.KeyEvent(0, 0, action, code, 0)))
+            compose.waitForIdle()
+        }
     }
 
     private fun text(id: Int) = compose.activity.getString(id)
@@ -148,6 +167,61 @@ class NixieSeeAllPageTest(private val theme: NixieThemeId) {
         val count = compose.activity.resources.getQuantityString(R.plurals.count_titles, 3, 3)
         assertTrue(shown(count))
         assertTrue(exists(NixieSeeAllTags.GRID))
+        compose.onNodeWithText("Salt Flats").assertIsFocused()
+    }
+
+    @Test
+    fun `a row cut off at See all's most counts its titles with a plus`() {
+        page(NixieRowIds.WATCHLIST, NixieSeeAllState(titles, loading = false, cut = true))
+        assertTrue(shown(compose.activity.getString(R.string.nixie_see_all_count_cut, 3)))
+        val count = compose.activity.resources.getQuantityString(R.plurals.count_titles, 3, 3)
+        assertTrue("not the plain count", !shown(count))
+    }
+
+    @Test
+    fun `holding OK on a Continue watching card opens its menu, whose Details opens the page`() {
+        page(NixieRowIds.CONTINUE, NixieSeeAllState(titles, loading = false))
+        compose.onNodeWithText("Desert Lights").requestFocus()
+        compose.waitForIdle()
+
+        press(KEYCODE_MENU)
+
+        assertTrue(exists(NIXIE_CARD_MENU_TAG))
+        assertTrue("no Remove here: its Undo is Home's", !shown(text(R.string.nixie_cw_remove)))
+        compose.onNodeWithText(text(R.string.action_cancel)).assertIsFocused()
+        compose.onNodeWithText(text(R.string.nixie_card_details)).performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(titles[1]), detailed)
+        assertTrue("OK did not play it", opened.isEmpty())
+        assertTrue(!exists(NIXIE_CARD_MENU_TAG))
+    }
+
+    @Test
+    fun `Cancel in the menu gives the focus back to its card`() {
+        page(NixieRowIds.UP_NEXT, NixieSeeAllState(titles, loading = false))
+        compose.onNodeWithText("The Last Sleigh").requestFocus()
+        compose.waitForIdle()
+        press(KEYCODE_MENU)
+        compose.onNodeWithText(text(R.string.action_cancel)).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("The Last Sleigh").assertIsFocused()
+        assertTrue(detailed.isEmpty() && opened.isEmpty())
+    }
+
+    @Test
+    fun `a focused title gone when the row is read again hands the focus to its neighbour`() {
+        page(NixieRowIds.CONTINUE, NixieSeeAllState(titles, loading = false))
+        compose.onNodeWithText("Desert Lights").requestFocus()
+        compose.waitForIdle()
+
+        // Played to the end: the row read again has it no more.
+        shownState = NixieSeeAllState(titles - titles[1], loading = false)
+        compose.waitForIdle()
+        compose.onNodeWithText("The Last Sleigh").assertIsFocused()
+
+        // The last one goes too: the one before it takes the focus.
+        shownState = NixieSeeAllState(listOf(titles[0]), loading = false)
+        compose.waitForIdle()
         compose.onNodeWithText("Salt Flats").assertIsFocused()
     }
 
@@ -251,14 +325,14 @@ class NixieSeeAllPageTest(private val theme: NixieThemeId) {
     private fun reading(row: String, vararg answers: () -> List<MediaItem>): NixieSeeAll {
         val seeAll = mockk<NixieSeeAll>()
         var call = 0
-        coEvery { seeAll.titles(row, any()) } answers { answers[minOf(call++, answers.lastIndex)]() }
+        coEvery { seeAll.titles(row, any()) } answers { NixieSeeAllTitles(answers[minOf(call++, answers.lastIndex)]()) }
         return seeAll
     }
 
     private fun routes() = events.filterIsInstance<UiEvent.Navigate>().map { it.route }
 
     @Test
-    fun `on Continue watching's page OK plays the title, holding OK opens its page`() {
+    fun `on Continue watching's page OK plays the title, and the menu's Details opens its page`() {
         val model = model(NixieRowIds.CONTINUE, reading(NixieRowIds.CONTINUE, { titles }))
         assertEquals(titles, model.state.value.titles)
 
@@ -266,6 +340,14 @@ class NixieSeeAllPageTest(private val theme: NixieThemeId) {
         model.details(titles[1])
 
         assertEquals(listOf(PlayerRoute(titles[0].id.toString()), DetailRoute(titles[1].id.toString())), routes())
+    }
+
+    @Test
+    fun `a row read past See all's most says it was cut off`() {
+        val seeAll = mockk<NixieSeeAll>()
+        coEvery { seeAll.titles(NixieRowIds.WATCHLIST, any()) } returns NixieSeeAllTitles(titles, cut = true)
+        val state = model(NixieRowIds.WATCHLIST, seeAll).state.value
+        assertEquals(NixieSeeAllState(titles, loading = false, cut = true), state)
     }
 
     @Test

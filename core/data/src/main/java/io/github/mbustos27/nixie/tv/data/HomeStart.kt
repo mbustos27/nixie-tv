@@ -137,8 +137,8 @@ object HomeStart {
     /**
      * Home's two rows from [parts], each as it answers, over [previous] (what Home shows already, or what was saved on
      * the device): a row keeps what [previous] had until its own answer comes, and keeps it if its request fails. The
-     * top bar's libraries are asked last, once both rows are in, unless [topBar] is off (the top bar's Home back to a
-     * Home that has them: tv-home-two-rows). [timing] hears when each part landed, in ms since the start, for the
+     * top bar's libraries (and, TV 1.2, a Silo profile's watchlist and seasonal rows) are asked last, once both rows
+     * are in, unless [topBar] is off (the top bar's Home back to a Home that has them: tv-home-two-rows). [timing] hears when each part landed, in ms since the start, for the
      * detailed log.
      */
     fun rows(
@@ -161,8 +161,9 @@ object HomeStart {
         loading.start()
         loading.settled.await()
         grace.cancel()
-        // TV 1.2 (rows): a Silo profile's watchlist and seasonal rows, beside the top bar's libraries
-        if (silo != null) launch { loading.extras() }
+        // TV 1.2 (rows): a Silo profile's watchlist and seasonal rows, beside the top bar's libraries; not when only the
+        // two rows are asked again (the top bar's Home: "nothing else", HomeViewModel.nixieBackHere)
+        if (silo != null && topBar) launch { loading.extras() }
         if (topBar) loading.topBar()
     }
 

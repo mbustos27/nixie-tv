@@ -61,6 +61,7 @@ import io.github.mbustos27.nixie.tv.home.NixieKeepRowsFocus
 import io.github.mbustos27.nixie.tv.home.NixieRemoveSheetHost
 import io.github.mbustos27.nixie.tv.home.NixieRow
 import io.github.mbustos27.nixie.tv.home.NixieRowsFocus
+import io.github.mbustos27.nixie.tv.home.NixieRowsView
 import io.github.mbustos27.nixie.tv.home.NixieSeeAllRoute
 import io.github.mbustos27.nixie.tv.home.nixieExitKeys
 import io.github.mbustos27.nixie.tv.home.nixieHasCards
@@ -122,12 +123,14 @@ fun HomeScreen(
     // Nixie: in every Nixie row the focus stays on the same title, or its neighbour, and the row is not
     // scrolled back (NixieKeepRowsFocus): an Undo card running out or a live update must not move it.
     val nixieRowsFocus = remember { NixieRowsFocus() }
+    val nixieRowsView = remember { NixieRowsView() } // Nixie (TV 1.2, rows): the rows past Up next, for Back
     NixieKeepRowsFocus(
         state.content,
         inRow = { row -> if (row == NixieRow.ContinueWatching) inContinue else nixieRowsFocus.has(row) },
         lastFocus = { lastFocus },
         setLastFocus = { lastFocus = it },
         requester = { requesters[it] },
+        inExtraRow = nixieRowsFocus::hasRow, // Nixie (TV 1.2, rows): the watchlist's and holidays' rows too
     )
     val hasContent = state.content != null
     // Nixie (tv-home-two-rows): whether the page has a card to focus; with none (both rows empty, or not in yet) the
@@ -159,6 +162,7 @@ fun HomeScreen(
             launch {
                 continueRow.scrollToItem(0)
                 upNextRow.scrollToItem(0)
+                nixieRowsView.rowsToStart() // Nixie (TV 1.2, rows): the watchlist's and holidays' rows too
             }
             viewModel.nixieBackHere()
         }
@@ -251,6 +255,7 @@ fun HomeScreen(
             // The rows would stay shifted sideways otherwise.
             continueRow.scrollToItem(0)
             upNextRow.scrollToItem(0)
+            nixieRowsView.rowsToStart() // Nixie (TV 1.2, rows): the watchlist's and holidays' rows too
         }
     }
     var exitWasOpen by remember { mutableStateOf(false) }
@@ -322,6 +327,7 @@ fun HomeScreen(
                 pending = nixiePending.keys,
                 continueRow = continueRow,
                 upNextRow = upNextRow,
+                rowsView = nixieRowsView, // Nixie (TV 1.2, rows)
                 rowsFocus = nixieRowsFocus,
                 onContinueFocus = { inContinue = it },
                 cardModifier = { key -> Modifier.remembered(key) },

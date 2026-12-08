@@ -5,6 +5,7 @@ package io.github.mbustos27.nixie.tv.home
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -21,7 +22,7 @@ import kotlin.math.max
  * TV 1.2 (rows): which part of Home's rows shows. The rows' place is as tall as Continue watching and Up next (or the
  * tallest row, if that is more); a row below them comes up into it as the focus goes down to it, a whole row at a time
  * (its title too), and the rows go back to the top once the focus leaves them (Back to the top bar, the top bar's
- * Home). No row past the first two: nothing moves.
+ * Home), each back to its first card ([rowsToStart]). No row past the first two: nothing moves.
  */
 @Stable
 class NixieRowsView {
@@ -37,6 +38,19 @@ class NixieRowsView {
     /** Back to Continue watching and Up next. */
     fun toTop() {
         offset = 0
+    }
+
+    // the rows past the first two, by NixieRowIds: Back and the top bar's Home bring them back to their first card
+    private val rowStates = mutableMapOf<String, LazyListState>()
+
+    /** Row [row]'s scroll ([NixieExtraRows]), or none once the row is gone. */
+    internal fun register(row: String, state: LazyListState?) {
+        if (state == null) rowStates.remove(row) else rowStates[row] = state
+    }
+
+    /** Every row past the first two back to its first card (Back to the top bar, the top bar's Home). */
+    suspend fun rowsToStart() {
+        rowStates.values.toList().forEach { it.scrollToItem(0) }
     }
 
     internal fun laidOut(

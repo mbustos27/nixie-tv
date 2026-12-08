@@ -30,13 +30,14 @@ versions, Glacier's release notes up to that version are kept as the base.
 - Your watchlist, on Silo: Home has a row of the newest titles on the profile's watchlist, after Up next. OK on one
   opens its page
 - Holiday rows, on Silo: Silo's seasonal picks come to Home in Nixie's own rows and order: Halloween in October,
-  Thanksgiving from 1 November to Thanksgiving Day, Christmas from 20 November to the end of December. Out of season
-  there is no row
+  Thanksgiving from 1 November to Thanksgiving Day, Christmas from 20 November to the end of December. A holiday's row
+  shows only once Silo's own seasonal row is on that holiday, and out of season there is no row
 - See all, on Silo: a row that holds more than Home shows ends with See all, which opens the whole row on its own page
-  (Continue watching and Up next go past their 16 titles there). On that page OK on a Continue watching or Up next card
-  plays it and holding OK opens its page, as on Home
+  (Continue watching and Up next go past their 16 titles there, up to 200; a longer row says "200+"). On that page OK
+  on a Continue watching or Up next card plays it and holding OK opens its menu with Details, as on Home
 - Home keeps its look with these rows: they come up a row at a time as you go down to them, and Home goes back to
-  Continue watching when you leave the rows
+  Continue watching, each row at its first title, when you leave the rows. A title or a whole row that goes while you
+  are on it hands its place to the one beside it
 
 ## [1.1.1] - 2026-12-08
 

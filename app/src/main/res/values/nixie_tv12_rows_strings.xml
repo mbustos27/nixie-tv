@@ -10,4 +10,5 @@
     <string name="nixie_home_see_all">See all</string>
     <string name="nixie_see_all_none">Nothing in this row now.</string>
     <string name="nixie_see_all_failed">This row couldn\'t be read just now.</string>
+    <string name="nixie_see_all_count_cut">%1$d+ titles</string>
 </resources>

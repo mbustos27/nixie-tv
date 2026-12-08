@@ -13,6 +13,7 @@ import io.github.mbustos27.nixie.tv.data.NixieHoliday
 import io.github.mbustos27.nixie.tv.data.NixieSeasonalRow
 import io.github.mbustos27.nixie.tv.data.NixieWatchlistRow
 import java.time.LocalDate
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
@@ -64,14 +65,16 @@ internal data class SiloSeasonalSection(
  * `SmartCollections/SiloSeasonal.cs`, docs/SILO-NATIVE.md "The watchlist" and "Seasonal picks"), through the profile's
  * [SiloSession] like every Home read: the account's budget, a short pause waited out, a refused session failing.
  * - **The watchlist row** ([watchlist]): `GET watchlist`, the newest entry first (Silo leaves out a show watched to the
- *   end, and titles the profile may not see), one page of [ROW_MOST]. Only the library's titles: a title the library
- *   doesn't have (`watchlist/titles`) shows here once the library gets it, as on desktop.
+ *   end, and titles the profile may not see), its first [ROW_MOST] films and shows, [WATCHLIST_PAGE] a page and at
+ *   most [WATCHLIST_PAGES_MOST] pages. Only the library's titles: a title the library doesn't have
+ *   (`watchlist/titles`) shows here once the library gets it, as on desktop.
  * - **The seasonal rows** ([seasonal]): only while one of Nixie's holiday windows is open on the TV's date
  *   ([NixieHoliday]); the rest of the year nothing is asked. Silo's holidays (`sections/seasonal-themes`), the profile's
  *   Seasonal Picks rows it shows (`profile/sections/settings`, at most [SECTIONS_MOST]), then each row's cards
  *   (`home/sections/{id}/items`): its holiday from its `title_key`, else its title. A holiday whose window is open gets
- *   a row with at least [FEWEST] titles, in Nixie's order ([nixieOrder]). The TV keeps no index, so unlike desktop it
- *   keeps no picks from last season: a holiday's row comes once Silo's own row is on it.
+ *   a row with at least [FEWEST] titles, in Nixie's order ([nixieOrder]). Home reads them once a day for each profile
+ *   (as desktop does) and keeps them for its reloads that day. The TV keeps no index, so unlike desktop it keeps no
+ *   picks from last season: a holiday's row comes once Silo's own row is on it.
  * - **See all** ([allOfWatchlist], [allOfHoliday]): a row read on past Home's, at most [SEE_ALL_MOST] titles.
  * A route this Silo hasn't, or one the profile may not use (404, 403), is "none". Nothing is written.
  */
@@ -84,6 +87,9 @@ object SiloRows {
 
     /** A page of the watchlist (Silo's most is 200). */
     const val WATCHLIST_PAGE = 100
+
+    /** Pages of the watchlist read at most, for Home's row and for See all: one of mostly books ends there. */
+    const val WATCHLIST_PAGES_MOST = 3
 
     /** Seasonal Picks rows read at most (a server's row and the profile's own). */
     const val SECTIONS_MOST = 4
@@ -112,7 +118,7 @@ object SiloRows {
                 .onFailure { Log.w(TAG, "The watchlist row couldn't be read (${why(it)})") }.getOrNull()
         }
         val seasonal = async {
-            runCatching { seasonal(silo, today, screen) }
+            runCatching { seasonalOfTheDay(silo, today, screen) }
                 .onFailure { Log.w(TAG, "The seasonal rows couldn't be read (${why(it)})") }.getOrNull()
         }
         NixieExtrasAnswer(watchlist.await(), seasonal.await())
@@ -129,26 +135,30 @@ object SiloRows {
         return NixieWatchlistRow(screen(cards.map(SiloMapper(silo.siloUrl, silo.ids)::item)), more)
     }
 
-    // the watchlist's newest [most] cards (films and shows), page by page, and whether Silo holds more; null for a
-    // Silo that has no watchlist, or one the profile may not use
+    // the watchlist's newest [most] cards (films and shows), [WATCHLIST_PAGE] a page and at most [WATCHLIST_PAGES_MOST]
+    // pages, and whether Silo holds more (a card past [most], or a page left unread); null for a Silo that has no
+    // watchlist, or one the profile may not use
     private suspend fun watchlistCards(silo: SiloSession, most: Int): Pair<List<SiloCard>, Boolean>? {
         val found = mutableListOf<SiloCard>()
         val seen = HashSet<String>()
         var cursor: String? = null
-        val page = minOf(most, WATCHLIST_PAGE)
+        var pages = 0
+        var cut = false
         do {
             val after = cursor?.let { "&cursor=${segment(it)}" }.orEmpty()
-            val path = "/api/v2/watchlist?limit=$page&${SiloHome.PICTURES}$after"
+            val path = "/api/v2/watchlist?limit=$WATCHLIST_PAGE&${SiloHome.PICTURES}$after"
             val answer = try {
                 silo.get(path).siloAs(SiloPage.serializer(SiloCard.serializer()))
             } catch (e: SiloError) {
                 if (found.isEmpty() && none(e)) return null
                 throw e
             }
-            answer.items.filter { shown(it) && seen.add(it.contentId) }.forEach { if (found.size < most) found += it }
+            answer.items.filter { shown(it) && seen.add(it.contentId) }.forEach {
+                if (found.size < most) found += it else cut = true
+            }
             cursor = answer.page?.takeIf { it.hasMore }?.nextCursor
-        } while (cursor != null && found.size < most)
-        return found to (cursor != null)
+        } while (cursor != null && found.size < most && ++pages < WATCHLIST_PAGES_MOST)
+        return found to (cut || cursor != null)
     }
 
     // ---- the seasonal rows (B7)
@@ -161,24 +171,73 @@ object SiloRows {
         silo: SiloSession,
         today: LocalDate,
         screen: suspend (List<MediaItem>) -> List<MediaItem>,
+    ): List<NixieSeasonalRow> = rowsOf(silo, picksOn(silo, today), screen)
+
+    /**
+     * Home's seasonal rows ([seasonal]): Silo's picks are read once a day for each profile, as desktop reads them, and
+     * kept for Home's reloads that day (back from the player, Retry); each reload screens them again for the age limit.
+     * A read that fails is not kept.
+     */
+    private suspend fun seasonalOfTheDay(
+        silo: SiloSession,
+        today: LocalDate,
+        screen: suspend (List<MediaItem>) -> List<MediaItem>,
     ): List<NixieSeasonalRow> {
+        val profile = "${silo.serverId}/${silo.userId}"
+        val picks = seasonalKept[profile]?.takeIf { it.first == today }?.second
+            ?: picksOn(silo, today).also {
+                if (seasonalKept.size >= KEPT_MOST) seasonalKept.clear()
+                seasonalKept[profile] = today to it
+            }
+        return rowsOf(silo, picks, screen)
+    }
+
+    /** One holiday's picks as Silo had them: its cards in Nixie's order, Silo's rows on it, whether they hold more. */
+    internal class HolidayPicks(
+        val holiday: NixieHoliday,
+        val cards: List<SiloCard>,
+        val sections: List<String>,
+        val more: Boolean,
+    )
+
+    // per server and profile: the day the seasonal picks were read, and what they were
+    private val seasonalKept = ConcurrentHashMap<String, Pair<LocalDate, List<HolidayPicks>>>()
+
+    /** Profiles whose seasonal picks are kept at most. */
+    private const val KEPT_MOST = 8
+
+    /** Tests: the seasonal picks kept are forgotten. */
+    internal fun forget() = seasonalKept.clear()
+
+    // Silo's picks for the holidays open on [today], in Nixie's order; none outside every window (nothing asked)
+    private suspend fun picksOn(silo: SiloSession, today: LocalDate): List<HolidayPicks> {
         val open = NixieHoliday.inSeason(today)
         if (open.isEmpty()) return emptyList()
         val picks = seasonalPicks(silo, open, SECTION_CARDS) ?: return emptyList()
-        val mapper = SiloMapper(silo.siloUrl, silo.ids)
         return open.mapNotNull { holiday ->
-            val found = picks[holiday] ?: return@mapNotNull null
-            val titles = screen(nixieOrder(found.cards).map(mapper::item))
+            picks[holiday]?.let { HolidayPicks(holiday, nixieOrder(it.cards), it.sections.toList(), it.more) }
+        }
+    }
+
+    // the rows of [picks] with at least [FEWEST] titles the profile may see
+    private suspend fun rowsOf(
+        silo: SiloSession,
+        picks: List<HolidayPicks>,
+        screen: suspend (List<MediaItem>) -> List<MediaItem>,
+    ): List<NixieSeasonalRow> {
+        val mapper = SiloMapper(silo.siloUrl, silo.ids)
+        return picks.mapNotNull { found ->
+            val titles = screen(found.cards.map(mapper::item))
             if (titles.size < FEWEST) return@mapNotNull null
             NixieSeasonalRow(
-                holiday,
+                found.holiday,
                 titles.take(ROW_MOST),
                 found.sections,
                 more = titles.size > ROW_MOST || found.more,
             )
         }.also { rows ->
             val shown = rows.joinToString { "${it.holiday.key} ${it.items.size}" }.ifEmpty { "none" }
-            Log.i(TAG, "Seasonal rows: ${open.joinToString { it.key }} open; $shown")
+            Log.i(TAG, "Seasonal rows: ${picks.joinToString { it.holiday.key }.ifEmpty { "no picks" }}; $shown")
         }
     }
 
@@ -298,44 +357,53 @@ object SiloRows {
 
     // ---- See all (F5)
 
-    /** The watchlist past Home's row: at most [SEE_ALL_MOST] titles, newest first. */
+    /**
+     * The watchlist past Home's row: at most [SEE_ALL_MOST] titles, newest first, and whether Silo holds more than
+     * were read (See all says "200+").
+     */
     suspend fun allOfWatchlist(
         silo: SiloSession,
         screen: suspend (List<MediaItem>) -> List<MediaItem>,
-    ): List<MediaItem> {
-        val (cards, _) = watchlistCards(silo, SEE_ALL_MOST) ?: return emptyList()
-        return screen(cards.map(SiloMapper(silo.siloUrl, silo.ids)::item))
+    ): Pair<List<MediaItem>, Boolean> {
+        val (cards, more) = watchlistCards(silo, SEE_ALL_MOST) ?: return emptyList<MediaItem>() to false
+        return screen(cards.map(SiloMapper(silo.siloUrl, silo.ids)::item)) to more
     }
 
     /**
      * A holiday's picks past Home's row: Silo's Seasonal Picks rows on it read again in full (each row's own cards,
-     * then the catalog's pages of it), at most [SEE_ALL_MOST], in Nixie's order. None outside the holiday's window.
+     * then the catalog's pages of it), at most [SEE_ALL_MOST], in Nixie's order, and whether some were left unread.
+     * None outside the holiday's window.
      */
     suspend fun allOfHoliday(
         silo: SiloSession,
         holiday: NixieHoliday,
         today: LocalDate,
         screen: suspend (List<MediaItem>) -> List<MediaItem>,
-    ): List<MediaItem> {
-        if (!holiday.open(today)) return emptyList()
-        val picks = seasonalPicks(silo, listOf(holiday), SECTION_CARDS)?.get(holiday) ?: return emptyList()
-        if (picks.more) picks.sections.forEach { moreOfSection(silo, it, picks) }
+    ): Pair<List<MediaItem>, Boolean> {
+        if (!holiday.open(today)) return emptyList<MediaItem>() to false
+        val picks = seasonalPicks(silo, listOf(holiday), SECTION_CARDS)?.get(holiday)
+            ?: return emptyList<MediaItem>() to false
+        var unread = false
+        if (picks.more) picks.sections.forEach { if (moreOfSection(silo, it, picks)) unread = true }
         val mapper = SiloMapper(silo.siloUrl, silo.ids)
-        return screen(nixieOrder(picks.cards).take(SEE_ALL_MOST).map(mapper::item))
+        val ordered = nixieOrder(picks.cards)
+        return screen(ordered.take(SEE_ALL_MOST).map(mapper::item)) to (unread || ordered.size > SEE_ALL_MOST)
     }
 
-    // a Seasonal Picks row's cards past its first read: the catalog pages it on from where that read ended
+    // a Seasonal Picks row's cards past its first read: the catalog pages it on from where that read ended; whether
+    // some of it was left unread (a page that failed, or more past what See all reads)
     private suspend fun moreOfSection(
         silo: SiloSession,
         id: String,
         picks: Picks,
-    ) {
+    ): Boolean {
         val query = "/api/v2/catalog?source=section&scope=home&section_id=${segment(id)}&limit=$SECTION_CARDS" +
             "&skip_total=true&${SiloHome.PICTURES}"
         var cursor: String? = null
         // where the row's first read ended: its own cards (another row's on the same holiday aside)
         val start = picks.read[id] ?: 0
         var pages = 0
+        var onward = false
         try {
             do {
                 val path = cursor?.let { "$query&cursor=${segment(it)}" } ?: "$query&seek=$start"
@@ -343,11 +411,13 @@ object SiloRows {
                 val added = picks.addCards(page.items)
                 cursor = page.page?.takeIf { it.hasMore }?.nextCursor
                 // a page that added nothing new ends it (a row that repeats itself)
-                val onward = cursor != null && added > 0
+                onward = cursor != null && added > 0
             } while (onward && picks.cards.size < SEE_ALL_MOST && ++pages < SEE_ALL_PAGES)
         } catch (e: SiloError) {
             Log.w(TAG, "More of a Seasonal Picks row failed (${e.failure} ${e.status})")
+            return true
         }
+        return onward
     }
 
     /** Pages of a Seasonal Picks row See all reads past its first read. */

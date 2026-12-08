@@ -128,7 +128,7 @@ class LiveSiloRowsTest {
                 NixieRowIds.WATCHLIST to extras.watchlist,
             ) + extras.seasonal.associate { NixieRowIds.seasonal(it.holiday) to it.items }
             for ((row, shown) in rows) {
-                val all = seeAll.titles(row, now)
+                val all = seeAll.titles(row, now).items
                 val first = all.take(shown.size).map { it.id } == shown.map { it.id }
                 say("See all $row: ${all.size} titles (Home shows ${shown.size}); Home's are its first $first")
                 assertTrue("See all $row holds at least Home's", all.size >= shown.size)

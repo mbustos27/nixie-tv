@@ -7,6 +7,7 @@ import android.view.KeyEvent.ACTION_DOWN
 import android.view.KeyEvent.ACTION_UP
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
+import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
@@ -46,10 +47,16 @@ import io.github.glacier_jellyfin.androidtv.settings.RestoreViewModel
 import io.github.glacier_jellyfin.androidtv.ui.UiEvent
 import io.github.glacier_jellyfin.androidtv.update.UpdateViewModel
 import io.github.mbustos27.nixie.tv.data.ContinueWatchingRemovals
+import io.github.mbustos27.nixie.tv.data.HomeParts
+import io.github.mbustos27.nixie.tv.data.HomeStart
+import io.github.mbustos27.nixie.tv.data.HomeViews
+import io.github.mbustos27.nixie.tv.data.NixieExtrasAnswer
 import io.github.mbustos27.nixie.tv.data.NixieHoliday
 import io.github.mbustos27.nixie.tv.data.NixieHomeExtras
+import io.github.mbustos27.nixie.tv.data.NixieHomeSettings
 import io.github.mbustos27.nixie.tv.data.NixieRowIds
 import io.github.mbustos27.nixie.tv.data.NixieSeasonalRow
+import io.github.mbustos27.nixie.tv.data.NixieWatchlistRow
 import io.github.mbustos27.nixie.tv.data.RemovalServer
 import io.github.mbustos27.nixie.tv.data.ResumeSnapshot
 import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
@@ -60,12 +67,16 @@ import io.github.mbustos27.nixie.tv.theme.editorial.EditorialTheme
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import java.time.LocalDateTime
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
+import org.jellyfin.sdk.model.api.BaseItemDto
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -81,8 +92,10 @@ import org.robolectric.annotation.Config
  * TV 1.2 (rows, B6 B7 F5): the real HomeScreen with a Silo profile's extras. The watchlist and the holiday rows come
  * after Up next; Home keeps its look (the rows' place is as tall as Continue watching and Up next), and a row below
  * comes up into it as the focus goes down to it. A row that holds more ends with See all, which opens its page; OK on
- * a watchlist or holiday card opens the title's page; the watchlist alone keeps Home from being empty. In every theme:
- * a theme's cards and titles set the rows' heights, so the place is checked in each.
+ * a watchlist or holiday card opens the title's page; the watchlist alone keeps Home from being empty. A title, a
+ * See all card or a whole row gone on a reload hands the focus on, never to the top bar; Back brings every row back
+ * to its first card. A Jellyfin profile's Home has none of it. In every theme: a theme's cards and titles set the rows'
+ * heights, so the place is checked in each.
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w960dp-h540dp-land-television-xhdpi", application = Application::class)
@@ -212,6 +225,16 @@ class HomeExtraRowsTest(private val theme: NixieThemeId) {
         }
         settle()
     }
+
+    /** Home read again (back from the player, a live update): the watchlist's and holiday rows are now [extras]. */
+    private fun reload(extras: NixieHomeExtras) {
+        state.value = state.value.copy(content = state.value.content?.copy(nixieExtras = extras))
+        settle()
+    }
+
+    /** A card's place across the page, in px, as laid out (the first node with its title, in any case). */
+    private fun left(text: String): Float? =
+        compose.onAllNodesWithText(text, ignoreCase = true).fetchSemanticsNodes().firstOrNull()?.positionInRoot?.x
 
     private fun text(id: Int) = compose.activity.getString(id)
 
@@ -371,14 +394,93 @@ class HomeExtraRowsTest(private val theme: NixieThemeId) {
 
     @Test
     fun `a Jellyfin profile's Home has nothing past Up next`() {
-        home(listOf(harbour, circus), listOf(signal), NixieHomeExtras())
+        // Home as HomeStart makes it of a Jellyfin profile whose parts would answer a watchlist and a holiday row, and
+        // See all on both rows, if they were asked (its rows as saved, the server out of reach just now).
+        var asked = 0
+        val parts = object : HomeParts {
+            override suspend fun views() = HomeViews(listOf(movies))
+
+            override suspend fun resume(): List<BaseItemDto> = error("out of reach")
+
+            override suspend fun nextUp(): List<BaseItemDto> = error("out of reach")
+
+            override suspend fun items(dtos: List<BaseItemDto>) = emptyList<MediaItem>()
+
+            override suspend fun nixieExtras(now: LocalDateTime): NixieExtrasAnswer {
+                asked++
+                val holiday = NixieSeasonalRow(NixieHoliday.Christmas, listOf(sleigh, desert, saltFlats), more = true)
+                return NixieExtrasAnswer(NixieWatchlistRow(listOf(saltFlats, desert), more = true), listOf(holiday))
+            }
+        }
+        val saved = HomeContent(
+            libraries = listOf(movies),
+            continueWatching = listOf(harbour, circus),
+            upNext = listOf(signal),
+            latest = emptyList(),
+        )
+        val made = runBlocking {
+            HomeStart.rows(parts, saved, NixieHomeSettings(), LocalDateTime.of(2026, 12, 8, 20, 0)).toList().last()
+        }
+        assertEquals("nothing past Up next is asked", 0, asked)
+        home(made.content.continueWatching, made.content.upNext, made.content.nixieExtras)
 
         assertTrue(!exists(NixieExtrasTags.WATCHLIST))
+        assertTrue(!exists(NixieExtrasTags.seasonal(NixieHoliday.Christmas)))
         assertTrue(compose.onAllNodesWithText(text(R.string.nixie_home_see_all)).fetchSemanticsNodes().isEmpty())
         compose.onNodeWithText("A Signal in Winter").requestFocus()
         settle()
         press(KEYCODE_DPAD_DOWN)
         compose.onNodeWithText("A Signal in Winter").assertIsFocused()
+    }
+
+    @Test
+    fun `a title or a whole row gone on a reload hands the focus on, never to the top bar`() {
+        home(listOf(harbour, circus), listOf(signal))
+        compose.onNodeWithText("Desert Lights").requestFocus()
+        settle()
+
+        // Watched to the end: the watchlist read again has it no more; its neighbour takes the focus.
+        reload(extras.copy(watchlist = listOf(saltFlats)))
+        compose.onNodeWithText("Salt Flats").assertIsFocused()
+
+        // The last one goes too, and the row with it: the holiday row that comes up into its place takes the focus.
+        reload(extras.copy(watchlist = emptyList()))
+        compose.onNodeWithText("The Last Sleigh").assertIsFocused()
+        assertTrue(inPlace("The Last Sleigh"))
+
+        // The holiday's window closes: back up to Up next.
+        reload(NixieHomeExtras())
+        compose.onNodeWithText("A Signal in Winter").assertIsFocused()
+    }
+
+    @Test
+    fun `See all's card gone on a reload hands the focus to the row's last card`() {
+        home(listOf(harbour, circus), listOf(signal), extras.copy(more = setOf(NixieRowIds.WATCHLIST)))
+        compose.onNodeWithText(text(R.string.nixie_home_see_all)).requestFocus()
+        settle()
+
+        reload(extras)
+
+        compose.onNodeWithText("Desert Lights").assertIsFocused()
+    }
+
+    @Test
+    fun `Back from far along the watchlist brings its row back to its first card`() {
+        val long = (1..8).map { item("Film $it") }
+        home(listOf(harbour), listOf(signal), extras.copy(watchlist = long))
+        // Where the first card sits unfocused (a focused card is drawn larger).
+        val start = left("Film 1")!!
+        compose.onNodeWithText("Film 1", ignoreCase = true).requestFocus()
+        settle()
+        repeat(6) { press(KEYCODE_DPAD_RIGHT) }
+        compose.onNodeWithText("Film 7", ignoreCase = true).assertIsFocused()
+        assertTrue("the row went along", (left("Film 1") ?: Float.NEGATIVE_INFINITY) < start)
+
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        settle()
+
+        compose.onNodeWithText(text(R.string.nav_home)).assertIsFocused()
+        assertEquals("the watchlist starts at its first card again", start, left("Film 1"))
     }
 
     private fun press(code: Int) {

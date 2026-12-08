@@ -273,23 +273,28 @@ stream; after the stop a progress answers 404. A seek past the film's end is a t
 Home past Continue watching and Up next on a Silo profile (`SiloRows`, `NixieHomeExtras`, `NixieSeeAll`), read once
 both rows are in, each part on its own (a failed part keeps what Home showed of it, and is saved with Home):
 
-- **The watchlist** (B6): `GET /api/v2/watchlist?limit=&cursor=`, newest first, one page of 16 for Home. Only the
-  library's titles (a title the library doesn't have, `watchlist/titles`, shows once the library gets it, as on
-  desktop). A next cursor means the row holds more: it ends with See all.
+- **The watchlist** (B6): `GET /api/v2/watchlist?limit=100&cursor=`, newest first, its first 16 films and shows for
+  Home, 3 pages at most (one of mostly books ends there). Only the library's titles (a title the library doesn't
+  have, `watchlist/titles`, shows once the library gets it, as on desktop). A card past 16, or a page left unread,
+  means the row holds more: it ends with See all.
 - **Holiday rows** (B7): only while one of Nixie's windows is open on the TV's date (Halloween: October; Thanksgiving:
   1 November to Thanksgiving Day; Christmas: 20 November to 31 December); the rest of the year nothing is asked.
   `GET sections/seasonal-themes` (Silo's holidays, their vibes' titles), `GET profile/sections/settings` (the
   profile's Seasonal Picks rows it shows, at most 4), then each row's cards (`home/sections/{id}/items`, with
   `item_limit`, an older Silo without). A row's holiday comes from its `title_key` (`home.section.seasonal.<theme>.
   <vibe>`), else from its title. A holiday gets a row with at least 3 titles, each once, in Nixie's order (not started,
-  started, finished; best rated first). 403 or 404 on any of them is "none".
+  started, finished; best rated first). 403 or 404 on any of them is "none". Home reads the picks once a day for each
+  profile (as desktop does) and keeps them for its reloads that day; the top bar's Home, which asks Continue watching
+  and Up next again, reads neither the watchlist nor the picks.
 - **Not on the TV**: desktop keeps last season's picks in its library index; the TV keeps no index, so a holiday's row
   comes only once Silo's own Seasonal Picks row is on that holiday.
 - **See all** (F5): Continue watching and Up next as Home makes them (ContinueWatchingRules) but read to 200 titles
   (`SiloRowTitles`); the watchlist's pages to 200; a holiday's rows read again in full, then each row on through
   `catalog?source=section&scope=home&section_id=` pages (4 at most, stopping at a page that adds nothing new), to 200.
   Continue watching or Up next holds more when Silo's section had a card for it past Home's 16, or was left unread
-  (`has_more`) with that row full (`SiloRowCards.moreInProgress`, `moreNextUp`).
+  (`has_more`) with that row full (`SiloRowCards.moreInProgress`, `moreNextUp`). With no Continue watching section
+  (titles under way from `progress`, each read on its own), See all reads at most 48 of them, 4 at once. A row with
+  more than See all read counts with a plus ("200+").
 - **On the QA server** (`LiveSiloRowsTest`, opt-in, read only, 2026-12-08): all three routes answer (`watchlist`,
   `sections/seasonal-themes`, `profile/sections/settings`); the QA profile's watchlist is empty and it shows no
   holiday row on 8 December, so Home there is Continue watching and Up next only, and See all of each row holds Home's

@@ -15,6 +15,9 @@ import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+/** TV 1.2 (F5): See all's titles, and [cut] when the row holds more than were read (the page says "200+"). */
+data class NixieSeeAllTitles(val items: List<MediaItem>, val cut: Boolean = false)
+
 /**
  * TV 1.2 (F5): See all: every title of one of Home's rows ([NixieRowIds]), past what Home shows, at most
  * [SiloRows.SEE_ALL_MOST], in Home's own order and through Home's own rules: Continue watching and Up next as
@@ -29,8 +32,8 @@ class NixieSeeAll @Inject constructor(
     private val settings: SettingsRepository,
 ) {
     /** [row]'s titles; a request that fails throws (the page offers Retry). */
-    suspend fun titles(row: String, now: LocalDateTime = localNow()): List<MediaItem> = withContext(Dispatchers.IO) {
-        val silo = sessions.session.value?.silo ?: return@withContext emptyList()
+    suspend fun titles(row: String, now: LocalDateTime = localNow()): NixieSeeAllTitles = withContext(Dispatchers.IO) {
+        val silo = sessions.session.value?.silo ?: return@withContext NixieSeeAllTitles(emptyList())
         val home = settings.settings.value.nixieHome
         when (row) {
             NixieRowIds.CONTINUE, NixieRowIds.UP_NEXT -> {
@@ -42,14 +45,21 @@ class NixieSeeAll @Inject constructor(
                     nextUpMost = SiloRows.SEE_ALL_MOST,
                 )
                 val rows = ContinueWatchingRules.rowsOf(titles.resume(), titles.nextUp(), home, now, titles::facts)
-                titles.items(if (row == NixieRowIds.CONTINUE) rows.continueWatching else rows.upNext)
+                val (moreUnderWay, moreNext) = titles.nixieMore()
+                if (row == NixieRowIds.CONTINUE) {
+                    NixieSeeAllTitles(titles.items(rows.continueWatching), moreUnderWay)
+                } else {
+                    NixieSeeAllTitles(titles.items(rows.upNext), moreNext)
+                }
             }
 
             NixieRowIds.WATCHLIST -> SiloRows.allOfWatchlist(silo, ageFilter::screen)
+                .let { (items, more) -> NixieSeeAllTitles(items, more) }
 
             else -> NixieRowIds.holidayOf(row)
                 ?.let { SiloRows.allOfHoliday(silo, it, now.toLocalDate(), ageFilter::screen) }
-                .orEmpty()
+                ?.let { (items, more) -> NixieSeeAllTitles(items, more) }
+                ?: NixieSeeAllTitles(emptyList())
         }
     }
 }

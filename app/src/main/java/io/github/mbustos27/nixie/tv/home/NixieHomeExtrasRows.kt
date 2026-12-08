@@ -17,10 +17,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -68,6 +70,34 @@ private fun nixieSeasonalKey(holiday: NixieHoliday, item: MediaItem): String =
 /** The focus key of row [row]'s See all card ([NixieRowIds]). */
 fun nixieSeeAllKey(row: String): String = NixieExtrasTags.SEE_ALL + row
 
+/** Row [row]'s See all card's focus key when [content] says it holds more (none otherwise), for NixieKeepRowsFocus. */
+internal fun nixieSeeAllKeys(content: HomeContent?, row: String): List<String> =
+    listOfNotNull(nixieSeeAllKey(row).takeIf { content != null && row in content.nixieExtras.more })
+
+/**
+ * TV 1.2 (rows): every row Home can show past Up next (the watchlist's, then each holiday's in Nixie's order), by
+ * NixieRowIds, with its cards' focus keys in order and See all's last; none for a row not shown, null before the
+ * content. Every holiday has its entry the whole year, so a row that goes is still there to hand its focus on.
+ */
+fun nixieExtraRows(content: HomeContent?): Map<String, List<String>?> {
+    val extras = content?.nixieExtras
+
+    // a row with no card is not shown, nor is its See all
+    fun keys(row: String, cards: List<String>): List<String> =
+        if (cards.isEmpty()) emptyList() else cards + nixieSeeAllKeys(content, row)
+
+    val rows = LinkedHashMap<String, List<String>?>()
+    rows[NixieRowIds.WATCHLIST] = extras?.let { keys(NixieRowIds.WATCHLIST, it.watchlist.map(::nixieWatchlistKey)) }
+    NixieHoliday.entries.forEach { holiday ->
+        val id = NixieRowIds.seasonal(holiday)
+        rows[id] = extras?.let { e ->
+            val row = e.seasonal.firstOrNull { it.holiday == holiday }
+            keys(id, row?.items.orEmpty().map { nixieSeasonalKey(holiday, it) })
+        }
+    }
+    return rows
+}
+
 /** The test tags of the rows past the first two. */
 object NixieExtrasTags {
     const val WATCHLIST = "nixie-home-watchlist"
@@ -106,7 +136,7 @@ fun nixieRowTitle(row: String): Int? = when (row) {
 /**
  * The watchlist row, then each seasonal row, after Up next (from [firstIndex] on the page, for a theme's numbered
  * headers and [view]'s place). OK on a card opens its page ([onOpen]); a row holding more ends with See all
- * ([onSeeAll]).
+ * ([onSeeAll]). Each row tells [rowsFocus] whether it has the focus (NixieKeepRowsFocus).
  */
 @Composable
 fun NixieExtraRows(
@@ -117,6 +147,7 @@ fun NixieExtraRows(
     cardModifier: (MediaItem, String) -> Modifier,
     seeAllModifier: (String) -> Modifier,
     firstIndex: Int = 2,
+    rowsFocus: NixieRowsFocus? = null,
 ) {
     var index = firstIndex
     if (extras.watchlist.isNotEmpty()) {
@@ -128,7 +159,11 @@ fun NixieExtraRows(
                 items = extras.watchlist,
                 extras = extras,
                 index = at,
-                modifier = Modifier.testTag(NixieExtrasTags.WATCHLIST).nixieRowAt(view, at),
+                modifier = Modifier
+                    .testTag(NixieExtrasTags.WATCHLIST)
+                    .nixieRowAt(view, at)
+                    .onFocusChanged { rowsFocus?.report(NixieRowIds.WATCHLIST, it.hasFocus) },
+                view = view,
                 onOpen = onOpen,
                 onSeeAll = onSeeAll,
                 cardModifier = { cardModifier(it, nixieWatchlistKey(it)) },
@@ -146,7 +181,11 @@ fun NixieExtraRows(
                 items = row.items,
                 extras = extras,
                 index = at,
-                modifier = Modifier.testTag(NixieExtrasTags.seasonal(row.holiday)).nixieRowAt(view, at),
+                modifier = Modifier
+                    .testTag(NixieExtrasTags.seasonal(row.holiday))
+                    .nixieRowAt(view, at)
+                    .onFocusChanged { rowsFocus?.report(id, it.hasFocus) },
+                view = view,
                 onOpen = onOpen,
                 onSeeAll = onSeeAll,
                 cardModifier = { cardModifier(it, nixieSeasonalKey(row.holiday, it)) },
@@ -164,12 +203,19 @@ private fun NixieExtraRow(
     extras: NixieHomeExtras,
     index: Int,
     modifier: Modifier,
+    view: NixieRowsView,
     onOpen: (MediaItem) -> Unit,
     onSeeAll: (String) -> Unit,
     cardModifier: (MediaItem) -> Modifier,
     seeAllModifier: (String) -> Modifier,
 ) {
-    MediaRow(title = title, index = index, state = rememberLazyListState(), modifier = modifier) {
+    // Back and the top bar's Home bring the row back to its first card, as Continue watching's and Up next's
+    val state = rememberLazyListState()
+    DisposableEffect(row, state) {
+        view.register(row, state)
+        onDispose { view.register(row, null) }
+    }
+    MediaRow(title = title, index = index, state = state, modifier = modifier) {
         items(items, key = { it.id }) { item ->
             NixieTitleCard(item, onClick = { onOpen(item) }, modifier = cardModifier(item))
         }

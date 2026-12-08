@@ -54,6 +54,7 @@ import io.github.glacier_jellyfin.androidtv.ui.LocalCardSizes
 import io.github.glacier_jellyfin.androidtv.ui.ProgressBar
 import io.github.glacier_jellyfin.androidtv.ui.yearText
 import io.github.mbustos27.nixie.tv.data.ContinueWatchingRemovals
+import io.github.mbustos27.nixie.tv.data.NixieRowIds
 import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
 import java.util.UUID
 
@@ -247,7 +248,8 @@ fun NixieRemoveSheet(
  * A row whose titles changed (an Undo card running out, a live update, back from the player) keeps the
  * focus on the same title while it is there, else on its neighbour, the next one or else the one before.
  * The row is never scrolled back: the focus, kept or moved, brings its card into view. [keys] are the
- * row's focus keys in order; [lastFocus] is the key the screen restores on its way back.
+ * row's focus keys in order; [lastFocus] is the key the screen restores on its way back. TV 1.2 (rows): a row left with
+ * no card hands the focus to [elsewhere]'s (another row's), not to the top bar.
  */
 @Composable
 fun NixieKeepRowFocus(
@@ -256,6 +258,7 @@ fun NixieKeepRowFocus(
     lastFocus: () -> String?,
     setLastFocus: (String?) -> Unit,
     requester: (String) -> FocusRequester?,
+    elsewhere: () -> String? = { null },
 ) {
     var before by rememberSaveable { mutableStateOf<String?>(null) }
     // Where the focus was as the titles changed: a card that goes takes the focus with it, somewhere.
@@ -266,7 +269,7 @@ fun NixieKeepRowFocus(
         val was = before?.split(KEY_SEPARATOR)
         before = after.joinToString(KEY_SEPARATOR)
         val last = focusedThen?.takeIf { was != null && was != after && it in was } ?: return@LaunchedEffect
-        val target = focusAfterChange(was.orEmpty(), after, last)
+        val target = focusAfterChange(was.orEmpty(), after, last) ?: elsewhere()
         setLastFocus(target)
         val moved = target != null && target != last
         if (moved && (inRow || hadFocus)) {
@@ -282,7 +285,7 @@ fun NixieKeepRowFocus(
 }
 
 /** How many frames [NixieKeepRowFocus] asks for the neighbour's focus at most. */
-private const val KEEP_FRAMES = 4
+internal const val KEEP_FRAMES = 4
 
 /**
  * TV 1.1.1: a lazy row keeps its scroll by the first card it showed. When that card went while the next one had the
@@ -327,7 +330,7 @@ fun focusAfterChange(
     return next ?: previous ?: after.firstOrNull()
 }
 
-private const val KEY_SEPARATOR = "\n"
+internal const val KEY_SEPARATOR = "\n"
 
 /** Home's own rows; each is kept by [NixieKeepRowFocus] through [NixieKeepRowsFocus]. */
 enum class NixieRow { ContinueWatching, UpNext }
@@ -338,29 +341,43 @@ fun nixieRowKey(row: NixieRow, id: UUID): String = when (row) {
     NixieRow.UpNext -> "nixie-up-next-$id"
 }
 
-/** Every Nixie row of [content] with its cards' focus keys, in order; null before the content. */
+/**
+ * Every Nixie row of [content] with its cards' focus keys, in order, and TV 1.2's See all card's last when the row
+ * holds more; null before the content.
+ */
 fun nixieRows(content: HomeContent?): Map<NixieRow, List<String>?> = NixieRow.entries.associateWith { row ->
-    val items = when (row) {
-        NixieRow.ContinueWatching -> content?.continueWatching
-        NixieRow.UpNext -> content?.upNext
+    val (items, id) = when (row) {
+        NixieRow.ContinueWatching -> content?.continueWatching to NixieRowIds.CONTINUE
+        NixieRow.UpNext -> content?.upNext to NixieRowIds.UP_NEXT
     }
-    items?.map { nixieRowKey(row, it.id) }
+    items?.map { nixieRowKey(row, it.id) }?.let { it + nixieSeeAllKeys(content, id) }
 }
 
 /** Which of Home's own rows has the focus, as the rows report it. */
 class NixieRowsFocus {
     private val focused = mutableStateMapOf<NixieRow, Boolean>()
+    private val extras = mutableStateMapOf<String, Boolean>()
 
     fun report(row: NixieRow, hasFocus: Boolean) {
         focused[row] = hasFocus
     }
 
     fun has(row: NixieRow): Boolean = focused[row] == true
+
+    /** TV 1.2 (rows): the watchlist's row or a holiday's ([NixieRowIds]) has the focus, or not. */
+    fun report(row: String, hasFocus: Boolean) {
+        extras[row] = hasFocus
+    }
+
+    /** TV 1.2 (rows): whether the watchlist's row or a holiday's ([NixieRowIds]) has the focus. */
+    fun hasRow(row: String): Boolean = extras[row] == true
 }
 
 /**
  * [NixieKeepRowFocus] for every Nixie row of [content]: a card that goes, in any of them, hands the focus to its
- * neighbour, never to the top bar. [inRow] says whether a row has the focus.
+ * neighbour, never to the top bar; a row left with no card hands it to the next row's first card, else the one
+ * before's. [inRow] says whether a row has the focus; TV 1.2 (rows): the watchlist's and the holidays' rows are kept
+ * too ([nixieExtraRows]), [inExtraRow] saying whether one has the focus.
  */
 @Composable
 fun NixieKeepRowsFocus(
@@ -369,8 +386,23 @@ fun NixieKeepRowsFocus(
     lastFocus: () -> String?,
     setLastFocus: (String?) -> Unit,
     requester: (String) -> FocusRequester?,
+    inExtraRow: (String) -> Boolean = { false },
 ) {
-    nixieRows(content).forEach { (row, keys) ->
-        key(row) { NixieKeepRowFocus(keys, inRow(row), lastFocus, setLastFocus, requester) }
+    val rows = nixieRows(content)
+    val extras = nixieExtraRows(content)
+    // every row's keys in the page's order: where the focus goes when its own row has no card left
+    val order = rows.values.toList() + extras.values.toList()
+    rows.entries.forEachIndexed { index, (row, keys) ->
+        val elsewhere = { focusOnRowGone(order, index) }
+        key(row) { NixieKeepRowFocus(keys, inRow(row), lastFocus, setLastFocus, requester, elsewhere) }
+    }
+    extras.entries.forEachIndexed { at, (row, keys) ->
+        val elsewhere = { focusOnRowGone(order, rows.size + at) }
+        key(row) { NixieKeepRowFocus(keys, inExtraRow(row), lastFocus, setLastFocus, requester, elsewhere) }
     }
 }
+
+/** Where the focus goes when Home's row [index] of [rows] (focus keys, the page's order) has no card left. */
+fun focusOnRowGone(rows: List<List<String>?>, index: Int): String? =
+    rows.drop(index + 1).firstNotNullOfOrNull { it?.firstOrNull() }
+        ?: rows.take(index).asReversed().firstNotNullOfOrNull { it?.firstOrNull() }
