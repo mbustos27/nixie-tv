@@ -1,5 +1,6 @@
 package io.github.glacier_jellyfin.androidtv.core.data.media
 
+import io.github.mbustos27.nixie.tv.data.NixieHomeExtras
 import java.util.UUID
 
 /** Library types Glacier shows; everything else is hidden. Home videos are browsed by folder. */
@@ -91,4 +92,6 @@ data class HomeContent(
     val favoriteSongs: List<MusicTrack> = emptyList(),
     /** Live TV channels (no radio stations), favorites first, each with what runs on it now. */
     val liveChannels: List<LiveChannel> = emptyList(),
+    // Nixie (TV 1.2, rows): a Silo profile's watchlist and seasonal rows, and which rows hold more (See all).
+    val nixieExtras: NixieHomeExtras = NixieHomeExtras(),
 )
