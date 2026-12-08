@@ -24,6 +24,7 @@ import io.github.mbustos27.nixie.tv.data.StartLine
 import io.github.mbustos27.nixie.tv.library.NixieImageRequests
 import io.github.mbustos27.nixie.tv.library.NixieImageWatch
 import io.github.mbustos27.nixie.tv.play.NixieClock
+import io.github.mbustos27.nixie.tv.start.NixieFontWarmUp
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -75,6 +76,7 @@ class GlacierApplication :
         )
         // The playback check's own process only plays its samples.
         if (!PlaybackCheckActivity.isCheckProcess(getProcessName())) {
+            NixieFontWarmUp.start(this) // Nixie (TV 1.2, queue 3): the font file read off the main thread
             // Nixie (tv-home-start): read once now; the first screen and the profile then find it in memory.
             CoroutineScope(Dispatchers.IO).launch {
                 runCatching { nixieAccounts.current() }

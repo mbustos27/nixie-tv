@@ -81,6 +81,9 @@ class FakeSiloCatalog(override val owner: String = "acct|p-main") : SiloCatalogR
     /** How many server collections `collections/server` shows of a library (a shelf); the tab has them all. */
     var shelfMost = Int.MAX_VALUE
 
+    /** A collection picture's signature, made at each answer: as the QA server's, good for a day from now. */
+    var collectionSignature: () -> String = { "exp=${System.currentTimeMillis() / 1_000 + 86_400}&sig=x" }
+
     /** The next N requests carrying a cursor answer 400 invalid_cursor (as after the server's restart). */
     var refuseCursors = 0
 
@@ -337,7 +340,7 @@ class FakeSiloCatalog(override val owner: String = "acct|p-main") : SiloCatalogR
         put("id", id)
         put(titleField, c.first)
         put("item_count", c.third.size)
-        put("poster_url", "/api/v2/artwork/collection-images/$id/collage/w300.webp?exp=1&sig=x")
+        put("poster_url", "/api/v2/artwork/collection-images/$id/collage/w300.webp?${collectionSignature()}")
         put("poster_is_collage", true)
         if (c.second == null) put("creator_profile_id", "p-main")
     }

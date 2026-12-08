@@ -41,8 +41,17 @@ versions, Glacier's release notes up to that version are kept as the base.
 - Hide show, on Silo: hold OK on an episode in Continue watching or Up next and pick Hide show. The whole show leaves
   both rows until you watch it again, and Undo puts it back. If a watch service is connected to Silo, Silo may tell it
   you dropped the show; the menu says so before you pick it.
+- Search opens on the system keyboard's key: press OK and type, or speak where the TV's keyboard has a microphone
+  key. Back from the results comes back to that key
+- The TV can open Nixie's search with words: Android's search and Google's "search in an app" open the search page
+  with them. The remote's search key opens it while Nixie is in front, except in a film, a trailer or Live TV and on
+  the search page itself, where the key does what the TV does with it
 
 ### Improved
+- On Silo, the Collections page opens at once when it was opened a little earlier (it is read again behind it, and
+  what changed shows in place), and its first open reads the libraries' collections side by side
+- Less work waits on the screen at a start: the app's font is read beside the start, and on Silo Home's rows are read
+  and made into cards in the background. The first screen itself still takes as long to draw as before
 - A Skip button hidden with its X (or Back) stays hidden when you go back into that part of the title; the next part
   shows its own button, and another title shows them all again
 
