@@ -220,7 +220,7 @@ class SiloAuth(val client: SiloClient) {
         return items.orEmpty().mapNotNull { item ->
             val o = item as? JsonObject ?: return@mapNotNull null
             val id = o.text("id")?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
-            SiloProfileInfo(id, o.text("name").orEmpty(), o.flag("has_pin"), o.flag("is_primary"), o.text("avatar_url"))
+            SiloProfileInfo(id, o.text("name").orEmpty(), o.flag("has_pin"), o.flag("is_primary"), avatarOf(o))
         }
     }
 
@@ -270,6 +270,18 @@ internal fun segment(id: String): String = java.net.URLEncoder.encode(id, "UTF-8
 internal fun JsonElement.obj(): JsonObject = this as? JsonObject ?: throw SiloError(SiloFailure.Malformed, 200)
 
 internal fun JsonObject.long(name: String): Long? = (this[name] as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull
+
+/**
+ * TV 1.1.1: the profile's picture as Silo lists it, an address (absolute, or a root path on Silo): `avatar_url`, else
+ * `avatar` unless `avatar_source` says "none". A preset's bare name is no address, and neither is a `//host` path:
+ * null, and "Who's watching" shows the initial.
+ */
+internal fun avatarOf(o: JsonObject): String? {
+    val value = (o.text("avatar_url") ?: o.text("avatar").takeUnless { o.text("avatar_source") == "none" })
+        ?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    val web = value.startsWith("http://", ignoreCase = true) || value.startsWith("https://", ignoreCase = true)
+    return value.takeIf { web || (value.startsWith("/") && !value.startsWith("//")) }
+}
 
 internal fun JsonObject.flag(name: String): Boolean =
     (this[name] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull == true

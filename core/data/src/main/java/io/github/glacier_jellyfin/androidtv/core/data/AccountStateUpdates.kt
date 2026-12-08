@@ -113,6 +113,8 @@ data class Profile(
     val pinLocked: Boolean,
     // Nixie (TV 1.1, E): a Silo profile with Silo's own PIN: Silo checks it (verify-pin), not this device.
     val nixieSiloPin: Boolean = false,
+    // Nixie (TV 1.1.1): a Silo profile's picture, the address Silo listed (Jellyfin's comes from primaryImageTag).
+    val nixieImageUrl: String? = null,
 )
 
 /**

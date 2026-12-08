@@ -183,7 +183,8 @@ fun AccountState.nixieProfilesFor(
     publicUsers: List<PublicUser>?,
     silo: List<SiloListed>?,
 ): List<Profile> {
-    if (servers.firstOrNull { it.id == serverId }?.nixieIsSilo != true) return profilesFor(serverId, publicUsers)
+    val server = servers.firstOrNull { it.id == serverId }
+    if (server?.nixieIsSilo != true) return profilesFor(serverId, publicUsers)
     val local = users.filter { it.serverId == serverId }.associateBy { it.userId }
     val sessionsHere = nixieSilo.filter { it.serverId == serverId }.mapTo(HashSet()) { it.accountId }
     val listed = silo.orEmpty().filter { it.serverId == serverId && it.accountId in sessionsHere }
@@ -197,6 +198,7 @@ fun AccountState.nixieProfilesFor(
                 isSignedIn = true,
                 pinLocked = stored?.pinLocked == true || needsPin(entry, stored),
                 nixieSiloPin = needsPin(entry, stored),
+                nixieImageUrl = server.siloUrl?.let { SiloImages.resolve(it, entry.profile.avatarUrl) }, // TV 1.1.1
             )
         }
     val shown = listed.mapTo(HashSet()) { it.userId }
