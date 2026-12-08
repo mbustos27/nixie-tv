@@ -24,6 +24,46 @@ versions, Glacier's release notes up to that version are kept as the base.
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-08
+
+### Install
+- On the TV: type `is.gd/nixietv` into Downloader or a similar downloader app, or enter the code `6673217` in
+  Downloader. Either way you get the newest release. Nixie 1.1.0 also offers this update by itself when you come back
+  to it, unless its update check is off in Settings › System
+- Or download `Nixie-TV-1.1.1.apk` below and install it over 1.1.0 with a file manager on the box, or from a computer
+  with `adb install -r Nixie-TV-1.1.1.apk`. `Nixie-TV-1.1.1.apk.sha256` is its checksum (SECURITY.md shows how to
+  compare). Your sign-ins and settings stay
+
+### New
+- OK on a Continue watching or Up next card plays it, episodes too. Holding OK (or the menu key) opens the card's menu:
+  Details opens its page, and on Continue watching Remove takes it out of the row
+- An episode's page has "Go to show", and the show's season chips sit above its episodes: a chip lists that season's
+  episodes
+- An X beside Skip intro, Skip recap and Skip credits hides the button for the rest of that part without skipping.
+  Back over the button does the same
+- Subtitles on or off are kept for each profile when Nixie or the TV restarts, with the language last turned on. A
+  show or film with its own kept choice keeps that one
+- "Who's watching" shows a Silo profile's picture when Silo has one; the initial stands in otherwise
+- On Silo, a quality that stepped down because the stream stalled steps back up when the connection is better again
+
+### Improved
+- Back from a library's titles, Live TV or a folder goes up to the top bar first, on the page you are on; Back there
+  goes Home
+- The player's info menu opens on the tab you used last
+- The Silo sign-in page says plainly where to go and what to enter there
+- Settings: the spotlight rows, the subtitle language and the start profile say what they change
+- The clocks in the music player and in Live TV follow the TV's 12- or 24-hour setting
+- A new launcher icon and banner
+
+### Fixed
+- A show paused on Silo for a long time no longer starts playing by itself when Silo ends the paused play: it stays
+  paused, and Play goes on from that spot
+
+### Known issues
+- On Silo there is no theme music, no Seerr requests, no music, live TV or home videos, and no log upload: Silo has
+  none of them
+- A Silo profile picture that Silo names only as one of its presets shows the initial
+
 ## [1.1.0] - 2026-12-04
 
 ### Install

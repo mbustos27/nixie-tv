@@ -664,3 +664,34 @@ server) and in review of the merged tree. Nixie's own files: `app/.../nixie/tv/s
 | `core/data/.../nixie/tv/silo/SiloBrowse.kt` (A's) | A scope whose ratings can't be read sends no rules | E's "a failed check hides nothing": the grid failed instead |
 | `core/data/.../nixie/tv/silo/SiloDetails.kt`, `SiloPlayModels.kt` (C's, D's) | One set of track and marker models (D's, a marker's start and end nullable) | C and D both declared them: the merged tree didn't compile |
 | `testing/fakeserver/tvserver.py` | Lays `tv_native_more.py` over the pinned desktop fake for `--profile silo-native` | The desktop fake has no `catalog/letters`, library or server collections, box sets, facet search, `groups` rules or `sort=rating_tmdb` |
+
+## TV 1.1.1 (tv111, 2026-12-08)
+
+Fewer clicks (F1, F3, F4), the Skip pills' X, subtitles kept per profile, the second QOL pass and the feature review's
+TV rows. Nixie's own files: `app/.../nixie/tv/play/SkipHide.kt` (the X and its focus), `NixieInfoTab.kt` (the info
+menu's last tab), `EndsAtClock.kt`'s `NixieClock` (clocks off composables in the TV's 12 or 24 hours),
+`core/data/.../nixie/tv/data/play/KeptSubtitles.kt`, `app/.../nixie/tv/library/NixieGrid.kt`'s `nixieBackToBar` and
+`nixieFocusFirst`, `res/values*/nixie_tv111_strings.xml`, `app/src/nixie/res/values*/nixie_settings_subs.xml` (the
+flavor's lines for five Settings rows, under Glacier's names), and in Silo's files `SiloAuth.avatarOf`,
+`SiloProfiles.nixieProfilesFor`'s picture, `SiloPlayback.steppedDown`, `stepUpTo` and `rungAbove`. Tests
+`HomeCardMenuTest`, `EpisodeWayUpTest`, `NixieBackToBarTest`, `SkipHideTest`, `KeptSubtitlesTest`,
+`KeptSubtitlesPlayerTest`, `SubtitleModeForgetsTest`, `InfoTabTest`, `SiloCodePageTest`, `SettingsLinesTest`,
+`NixieClockTest`, `SiloAvatarTest`, `SiloStepUpTest`, more cases in `HomeFocusTest`, `NixieRemoveSheetTest` and
+`SiloPlayerHooksTest`; the gate's `FewerClicksGate` and `MenusGate`'s card menu line.
+
+| File | Change | Why |
+|---|---|---|
+| `app/.../home/HomeViewModel.kt`, `HomeScreen.kt` | OK on a Continue watching or Up next card plays it (`openContinueWatching`); holding OK or the menu key opens the card's menu (`nixieMenuRow`, `nixieAskUpNextMenu`, `nixieMenuDetails`) | F1: one click to play; the title's page moves into the menu |
+| `app/.../detail/DetailViewModel.kt`, `DetailScreen.kt` | An episode's page has "Go to show" (`nixieGoToShow`, on the season looked at) and the show's season chips (`nixieEpisodeSeasons`, `nixieShowSeason`); picking a subtitle keeps it for the profile (`nixieKeepSubtitles`) and the selection reads the kept one | F3: a way up from an episode; subtitles kept between restarts |
+| `app/.../library/LibraryScreen.kt`, `FolderScreen.kt`, `livetv/LiveTvScreen.kt` | The first Back from the content goes to the top bar on the page's entry (`nixieBackToBar`, `nixieFocusFirst`); `BackFromTop` gets `backHome = false` at the call | F4: Back from the bar then goes home; never trapped. `TopNav.kt` unchanged |
+| `app/.../player/PlayerScreen.kt` | The Skip pill sits in `NixieSkipRow` with its X; Back over a pill (key path and `BackHandler`) hides it; Left and Right move between the pill and the X | The owner: "skip intro button needs an x" |
+| `app/.../player/PlayerViewModel.kt` | `nixieHideSkip` and the ticker's `SkipClosed` check; a paused Silo stream that fails opens again paused (`nixieStartPaused`); the open takes the profile's kept subtitles (`nixieSubtitles`) when nothing is kept for the title; `pickSubtitle` keeps the choice; `watchRecovery` first asks `nixieSiloWatchUp` (a Silo rung back up by a quality replan, measured from the player's own downloads) | The X; desktop 1.12.2's paused-show fix; subtitles kept; a Silo quality steps back up |
+| `app/.../player/PlayerInfo.kt` | `InfoPanelFrame` takes `initialTab` and `onTab` (defaulted); the player's info menu passes `NixieInfoTab` | The menu opens on the tab used last |
+| `app/.../settings/SettingsScreen.kt`, `SettingsViewModel.kt` | Changing the subtitle mode forgets the kept subtitles (`nixieForgetSubtitles`) | The mode the viewer picks wins over the kept choice |
+| `core/data/.../settings/ProfileSettings.kt` | `nixieSubtitles: KeptSubtitles?` (defaulted) | Subtitles on or off, with the last language, per profile |
+| `app/.../setup/SiloSignInScreen.kt` | The code page: where to go, then "Sign in there and enter this code:", then the code | The QOL pass: the code and where to enter it, plainly |
+| `app/.../GlacierApplication.kt` | `NixieClock.install` (one line) | The clocks below read the TV's setting |
+| `app/.../livetv/LiveTvComponents.kt`, `LiveTvPlayerScreen.kt`, `music/MusicPlayerScreen.kt` | `ClockFormat` and `SecondsClock` are getters on `NixieClock` (one line each, an import) | Live TV's and music's clocks were always 24-hour |
+| `core/data/.../core/data/AccountStateUpdates.kt` | `Profile.nixieImageUrl` (defaulted) | A Silo profile's picture |
+| `app/.../profiles/ProfilesViewModel.kt` | `imageUrl` takes `nixieImageUrl` first (one line) | "Who's watching" shows Silo's pictures; Jellyfin's unchanged |
+| `core/data/.../playback/PlaybackRepository.kt` | `nixieKeepBudget` | A Silo step up's replan is held to the link's new budget, not the stall's |
