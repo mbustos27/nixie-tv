@@ -270,7 +270,7 @@ fun LibraryScreen(
             if (nixieBackToBar(state.inFolders, state.folderPath.size)) {
                 nixieFocusFirst(navFocus, activeChip, sortButtonFocus)
             } else {
-                runCatching { activeChip.requestFocus() }.onFailure { runCatching { sortButtonFocus.requestFocus() } }
+                nixieFocusFirst(activeChip, sortButtonFocus)
             }
         }
     }

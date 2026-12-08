@@ -134,6 +134,7 @@ import io.github.glacier_jellyfin.androidtv.ui.LocalCardSizes
 import io.github.glacier_jellyfin.androidtv.ui.PageEdge
 import io.github.glacier_jellyfin.androidtv.ui.UiEvent
 import io.github.glacier_jellyfin.androidtv.ui.runtimeText
+import io.github.mbustos27.nixie.tv.library.nixieFocusFirst
 import java.time.LocalDateTime
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -201,12 +202,9 @@ fun FolderScreen(onNavigate: (UiEvent.Navigate) -> Unit, viewModel: FolderViewMo
             if (!gallery) gridState.scrollToItem(0)
             withFrameNanos { }
             // Nixie (TV 1.1.1, F4): at the top folder, the first Back from the content goes up to the bar; in a folder,
-            // to its toolbar as before (Back there goes up a folder).
-            if (viewModel.inNavBar) {
-                runCatching { navFocus.requestFocus() }.onFailure { runCatching { activeView.requestFocus() } }
-            } else {
-                runCatching { activeView.requestFocus() }
-            }
+            // to its toolbar as before (Back there goes up a folder). In the gallery's row the bar is hidden and its
+            // request answers false (no throw): the toolbar then, which brings the bar back (the review, 1.1.1).
+            if (viewModel.inNavBar) nixieFocusFirst(navFocus, activeView) else nixieFocusFirst(activeView)
         }
     }
     LaunchedEffect(content != null) {
