@@ -102,6 +102,8 @@ data class PlaybackSetup(
     val dolbyVisionProfile7: DolbyVisionProfile7 = DolbyVisionProfile7.AsIs,
     /** TrueHD and DTS-HD go to HDMI as IEC 61937 bursts that Glacier packs itself. */
     val iec61937: Boolean = false,
+    /** Nixie (TV 1.1.1): when the app read the device's capabilities (SystemClock.elapsedRealtime), for the log's audio path. */
+    val capabilitiesReadAtMs: Long? = null,
 )
 
 data class SideloadedSubtitle(
@@ -147,6 +149,12 @@ class GlacierPlayback(
     private val decodeSwitch: (Boolean) -> Unit = {},
     /** Nixie (TV 1.1, D): sets the stream's request headers anew, for every request from now on. */
     private val nixieHeaders: (Map<String, String>) -> Unit = {},
+    /** Nixie (TV 1.1.1): what the HDMI device lists right now, for the log's audio path. */
+    private val hdmi: () -> HdmiSink = { HdmiSink.NONE },
+    /** Nixie (TV 1.1.1): whether the sound output opened last carries IEC 61937 bursts packed here. */
+    private val packing: () -> Boolean = { false },
+    /** Nixie (TV 1.1.1): see [PlaybackSetup.capabilitiesReadAtMs]. */
+    private val capabilitiesReadAtMs: Long? = null,
 ) {
 
     /**
@@ -163,13 +171,31 @@ class GlacierPlayback(
     var fileAudioDecoded: Boolean? = titleAudio?.decoded
         private set
 
-    /** Records how the file's sound leaves the device and sets the audio sink to match; once per title, see [AudioPath]. */
-    internal fun setFileDecoded(decoded: Boolean, announce: Boolean = true) {
+    /**
+     * Records how the file's sound leaves the device and sets the audio sink to match; once per title, see [AudioPath].
+     * Nixie (TV 1.1.1): logged with the track ([cause]) that decided it.
+     */
+    internal fun setFileDecoded(
+        decoded: Boolean,
+        announce: Boolean = true,
+        cause: String,
+    ) {
         val decode = AudioPath.decodeOtherStreams(titleAudio != null, decoded)
         fileAudioDecoded = decoded
         decodeSwitch(decode)
+        Log.i(
+            TAG,
+            "Audio: the file's sound ${if (decoded) "is decoded here" else "leaves as a bitstream"}, " +
+                "decodeCompressed ${if (decode) "on" else "off"}, from $cause",
+        )
         if (decode && announce) Log.i(TAG, "Audio of other streams is decoded like the file's (PCM)")
     }
+
+    /** Nixie (TV 1.1.1): the audio input format last given to the renderer, for the audio path. */
+    private var audioInput: Format? = null
+
+    /** Nixie (TV 1.1.1): the audio path last logged, without the capabilities' age; logged again only when it changes. */
+    private var loggedPath: String? = null
 
     /** The stream waiting to take over. */
     private var pending: MediaItem? = null
@@ -417,6 +443,9 @@ class GlacierPlayback(
     var audioChannelMask: Int = 0
         private set
 
+    /** Nixie (TV 1.1.1): the sound leaves as IEC 61937 bursts packed here (TrueHD or DTS-HD), not through Android's output. */
+    val audioPacked: Boolean get() = packing()
+
     init {
         addDecoderListener()
     }
@@ -433,6 +462,31 @@ class GlacierPlayback(
     private fun audioStartReset(what: String) {
         audioStartAt = SystemClock.elapsedRealtime()
         audioStart(what)
+    }
+
+    /**
+     * Nixie (TV 1.1.1): the play's audio path in one line ([AudioPath.line]); a seek opens a new output on the same path,
+     * which is not logged again.
+     */
+    private fun logAudioPath(
+        input: Format?,
+        encoding: Int,
+        channels: Int,
+    ) {
+        val line = AudioPath.line(
+            inputMime = input?.sampleMimeType,
+            inputChannels = input?.channelCount ?: 0,
+            decoder = audioDecoder,
+            packed = packing(),
+            encoding = encoding,
+            channels = channels,
+            hdmi = hdmi(),
+            capabilitiesAgeMs = capabilitiesReadAtMs?.let { SystemClock.elapsedRealtime() - it },
+        )
+        val path = line.substringBefore("; capabilities read")
+        if (path == loggedPath) return
+        loggedPath = path
+        Log.i(TAG, line)
     }
 
     @OptIn(UnstableApi::class)
@@ -499,6 +553,7 @@ class GlacierPlayback(
                 format: Format,
                 decoderReuseEvaluation: DecoderReuseEvaluation?,
             ) {
+                audioInput = format
                 audioStart(
                     "input ${format.codecs?.let {
                         "$it "
@@ -540,16 +595,35 @@ class GlacierPlayback(
             ) {
                 audioEncoding = audioTrackConfig.encoding
                 audioChannelMask = audioTrackConfig.channelConfig
-                // The first output of a title that starts as the file is the file's own: it tells which way the sound goes.
-                if (titleAudio != null && startsAsFile && fileAudioDecoded == null) {
-                    setFileDecoded(AudioPath.isDecoded(audioTrackConfig.encoding))
-                }
                 val channels = Integer.bitCount(audioTrackConfig.channelConfig)
+                val input = audioInput
+                // The output of the chosen track of a title that starts as the file tells which way the file's sound goes.
+                // Nixie (TV 1.1.1): the chosen track's, not whichever track Media3 started with (AudioPath.isChosenTrack).
+                val decided = AudioPath.fileDecodedFrom(
+                    titleAudio,
+                    startsAsFile,
+                    fileAudioDecoded,
+                    input?.sampleMimeType,
+                    audioTrackConfig.encoding,
+                )
+                val track = "${AudioPath.codecName(input?.sampleMimeType)} ${input?.channelCount ?: 0} ch track"
+                if (decided != null) {
+                    setFileDecoded(
+                        decided,
+                        cause = "the file's $track, out as ${encodingName(audioTrackConfig.encoding)} $channels ch",
+                    )
+                } else if (titleAudio != null && startsAsFile && fileAudioDecoded == null) {
+                    Log.i(
+                        TAG,
+                        "Audio: the $track is not the chosen ${titleAudio.codec} track, the file's way waits for it",
+                    )
+                }
                 Log.i(
                     TAG,
                     "Audio output: ${encodingName(audioTrackConfig.encoding)}, " +
                         "$channels channels, ${audioTrackConfig.sampleRate} Hz",
                 )
+                logAudioPath(input, audioTrackConfig.encoding, channels)
                 audioStart("track ${encodingName(audioTrackConfig.encoding)} ${audioTrackConfig.sampleRate} Hz")
             }
         })
@@ -998,7 +1072,12 @@ object GlacierPlayer {
         var predicted: Boolean? = titleAudio?.decoded
         if (titleAudio != null && predicted == null && !startsAsFile) {
             // The file has not played yet: predict from what the output takes as it is.
-            predicted = predictFileDecoded(context, titleAudio, request.setup.iec61937)
+            // Nixie (TV 1.1.1): packed only where the HDMI device lists the format, as Iec61937OutputProvider does.
+            val packs = request.setup.iec61937 && AudioPath.packedEncoding(
+                AudioPath.mimeOf(titleAudio.codec, titleAudio.profile),
+            )
+                ?.let { HdmiSink.packs(it, mediaDirect = true, hdmi = HdmiSink.read(context).encodings) } == true
+            predicted = predictFileDecoded(context, titleAudio, packs)
             Log.i(
                 "Player",
                 "The file's audio is ${when (predicted) {
@@ -1018,9 +1097,22 @@ object GlacierPlayer {
             decodeSwitch = decodeSwitch,
             // Nixie (TV 1.1, D): the factory's headers are shared by every data source it made
             nixieHeaders = { dataSource.setDefaultRequestProperties(it) },
+            hdmi = { HdmiSink.read(context.applicationContext) },
+            packing = { guarded.iec?.packing == true },
+            capabilitiesReadAtMs = request.setup.capabilitiesReadAtMs,
         )
         playback.maxBufferMs = bufferMs
-        if (predicted != null) playback.setFileDecoded(predicted, announce = titleAudio?.decoded == null)
+        if (predicted != null) {
+            playback.setFileDecoded(
+                predicted,
+                announce = titleAudio?.decoded == null,
+                cause = if (titleAudio?.decoded != null) {
+                    "an earlier stream of the title"
+                } else {
+                    "the file's ${titleAudio?.codec} track (predicted)"
+                },
+            )
+        }
         return playback
     }
 
@@ -1029,6 +1121,7 @@ object GlacierPlayer {
     private fun predictFileDecoded(
         context: Context,
         audio: TitleAudio,
+        // Nixie (TV 1.1.1): Glacier packs the file's TrueHD or DTS-HD, where HDMI lists it.
         iec61937: Boolean,
     ): Boolean? {
         val mime = AudioPath.mimeOf(audio.codec, audio.profile)
@@ -1113,6 +1206,10 @@ object GlacierPlayer {
         var sink: GuardedAudioSink? = null
             private set
 
+        /** Nixie (TV 1.1.1): the output that packs bursts, with [iec61937]; it tells whether it does, for the audio path. */
+        var iec: Iec61937OutputProvider? = null
+            private set
+
         init {
             // Media3 asks for the decoders at every track selection (also for the period of a stream handed over to), so
             // the answer follows the sink's switch: while compressed sound is decoded here, FFmpeg takes it, not a platform
@@ -1138,7 +1235,9 @@ object GlacierPlayer {
             DefaultAudioSink.Builder(context)
                 .setEnableFloatOutput(enableFloatOutput)
                 .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
-                .apply { if (iec61937) setAudioOutputProvider(Iec61937OutputProvider.create(context)) }
+                .apply {
+                    if (iec61937) setAudioOutputProvider(Iec61937OutputProvider.create(context).also { iec = it })
+                }
                 .build(),
             onStall,
         ).also { sink = it }

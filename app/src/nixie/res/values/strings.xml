@@ -11,7 +11,7 @@
     <string name="home_exit_title">Quit Nixie?</string>
     <string name="address_hint">Nixie tries HTTPS first, then HTTP, each on the default port and on %1$s. For another port, append %2$s.</string>
     <string name="settings_accent_sub">Nine Nixie accents across the rainbow. They also tint the gradient in the background.</string>
-    <string name="settings_hd_audio_sub">How lossless sound reaches the receiver. Nixie sends the whole stream, also where Android sends only the DTS core. E-AC-3 also has the server convert what cannot go out as a bitstream: no Atmos, but surround where the device sends PCM in stereo only</string>
+    <string name="settings_hd_audio_sub">How lossless sound reaches the receiver. Nixie sends the whole stream when the TV or receiver lists the format, also where Android sends only the DTS core; otherwise Android\'s own output takes it. E-AC-3 also has the server convert what cannot go out as a bitstream: no Atmos, but surround where the device sends PCM in stereo only</string>
     <string name="settings_hd_audio_glacier">Nixie</string>
     <string name="settings_sub_style_custom_sub">Nixie draws subtitles with the settings below</string>
     <string name="settings_sub_font_sub">Default uses the Nixie font</string>

@@ -61,6 +61,7 @@ class SiloPlayRepositoryTest {
         val detector = mockk<MediaCapabilityDetector> {
             every { capabilities } returns SiloPlayRig.DEVICE
             every { iec61937() } returns false
+            every { hdmiEncodings() } returns emptySet()
         }
         return PlaybackRepository(
             rig.manager,

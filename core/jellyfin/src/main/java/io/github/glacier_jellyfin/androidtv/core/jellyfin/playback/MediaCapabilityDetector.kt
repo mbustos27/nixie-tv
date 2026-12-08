@@ -12,6 +12,7 @@ import android.media.MediaCodecInfo
 import android.media.MediaCodecInfo.CodecProfileLevel
 import android.media.MediaCodecList
 import android.os.Build
+import android.os.SystemClock
 import android.view.Display
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -24,7 +25,20 @@ class MediaCapabilityDetector @Inject constructor(
     private val softwareAudio: SoftwareAudioCodecs,
 ) {
 
-    val capabilities: DeviceCapabilities by lazy { detect() }
+    // Nixie (TV 1.1.1): stamped with the time of the read, for the log's audio path (a read kept for days, report cause 5).
+    val capabilities: DeviceCapabilities by lazy { detect().copy(readAtMs = SystemClock.elapsedRealtime()) }
+
+    /**
+     * Nixie (TV 1.1.1): the encodings the HDMI outputs (HDMI, ARC, eARC) list right now, read live unlike [capabilities];
+     * see [LosslessBitstreams].
+     */
+    fun hdmiEncodings(): Set<Int> {
+        val audioManager = context.getSystemService(AudioManager::class.java) ?: return emptySet()
+        return runCatching { audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS) }.getOrNull()
+            ?.filter { it.type in HDMI_OUTPUTS }
+            ?.flatMapTo(HashSet()) { it.encodings.toList() }
+            .orEmpty()
+    }
 
     // Newer profile constants are plain numbers compiled in; older devices simply never report them.
     @SuppressLint("InlinedApi")

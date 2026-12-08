@@ -1,5 +1,6 @@
 package io.github.glacier_jellyfin.androidtv.core.player
 
+import androidx.media3.common.C
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
@@ -58,7 +59,18 @@ internal object AudioPath {
         mime: String?,
         decodeCompressed: Boolean,
         ffmpegDecodes: Boolean,
-    ): Boolean = !(decodeCompressed && mime != null && mime in COMPRESSED && ffmpegDecodes)
+    ): Boolean = when {
+        mime == null || mime !in COMPRESSED || !ffmpegDecodes -> true
+
+        // Nixie (TV 1.1.1, the no-sound report's cause 4): DTS always to FFmpeg where it decodes it. Boxes declare a
+        // platform DTS decoder that is only a stub (the onn 4K Plus: a 22 KB library), which may play silence.
+        mime in FFMPEG_FIRST -> false
+
+        else -> !decodeCompressed
+    }
+
+    /** Nixie (TV 1.1.1): the formats FFmpeg decodes ahead of a platform decoder, see [platformMayDecode]. */
+    private val FFMPEG_FIRST = setOf(MimeTypes.AUDIO_DTS, MimeTypes.AUDIO_DTS_HD, MimeTypes.AUDIO_DTS_EXPRESS)
 
     /** What the audio track reports: any linear PCM is decoded sound, a compressed encoding is a bitstream. */
     fun isDecoded(encoding: Int): Boolean = Util.isEncodingLinearPcm(encoding)
@@ -104,4 +116,110 @@ internal object AudioPath {
         iec61937 && mime in PACKED -> false
         else -> !passthrough
     }
+
+    /** Nixie (TV 1.1.1): the bitstream Glacier would pack for [mime] (Media3 sends plain DTS as DTS-HD too), else null. */
+    fun packedEncoding(mime: String?): Int? = when (mime) {
+        MimeTypes.AUDIO_TRUEHD -> C.ENCODING_DOLBY_TRUEHD
+        MimeTypes.AUDIO_DTS, MimeTypes.AUDIO_DTS_HD -> C.ENCODING_DTS_HD
+        else -> null
+    }
+
+    /**
+     * Nixie (TV 1.1.1, the no-sound report's cause 3): whether an audio output whose input is [inputMime] is the chosen
+     * track's ([chosen]), so that it tells how the file's sound leaves the device. Media3 may first play the file's default
+     * track (a stereo AAC, a commentary) before the app's choice is applied; that output said "decoded", and every later
+     * E-AC-3 track of the title was decoded to PCM. Judged by the kind of sound: the E-AC-3 and the DTS families each take
+     * one way. Unknown on either side: the output counts, as before.
+     */
+    fun isChosenTrack(chosen: TitleAudio, inputMime: String?): Boolean {
+        val chosenMime = mimeOf(chosen.codec, chosen.profile) ?: return true
+        if (inputMime == null) return true
+        return family(chosenMime) == family(inputMime)
+    }
+
+    /**
+     * Nixie (TV 1.1.1): what an audio output (its [encoding], for the input [inputMime]) tells of the file's sound of a title
+     * whose first stream is the file: decoded (true) or a bitstream (false); null when it tells nothing, because the title's
+     * way is [known] already, it does not start as the file, or the output is not the chosen track's ([isChosenTrack]).
+     */
+    fun fileDecodedFrom(
+        chosen: TitleAudio?,
+        startsAsFile: Boolean,
+        known: Boolean?,
+        inputMime: String?,
+        encoding: Int,
+    ): Boolean? = when {
+        chosen == null || !startsAsFile || known != null -> null
+        !isChosenTrack(chosen, inputMime) -> null
+        else -> isDecoded(encoding)
+    }
+
+    private fun family(mime: String): String = when (mime) {
+        MimeTypes.AUDIO_E_AC3, MimeTypes.AUDIO_E_AC3_JOC -> MimeTypes.AUDIO_E_AC3
+        MimeTypes.AUDIO_DTS, MimeTypes.AUDIO_DTS_HD, MimeTypes.AUDIO_DTS_EXPRESS -> MimeTypes.AUDIO_DTS
+        in COMPRESSED -> mime
+        else -> MimeTypes.AUDIO_RAW
+    }
+
+    /** Nixie (TV 1.1.1): a sound format's name for the log, "E-AC-3", "TrueHD", "AAC". */
+    fun codecName(mime: String?): String =
+        if (mime == null) "unknown sound" else CODEC_NAMES[mime] ?: mime.removePrefix("audio/")
+
+    private val CODEC_NAMES = mapOf(
+        MimeTypes.AUDIO_AC3 to "AC-3",
+        MimeTypes.AUDIO_E_AC3 to "E-AC-3",
+        MimeTypes.AUDIO_E_AC3_JOC to "E-AC-3 JOC",
+        MimeTypes.AUDIO_AC4 to "AC-4",
+        MimeTypes.AUDIO_TRUEHD to "TrueHD",
+        MimeTypes.AUDIO_DTS to "DTS",
+        MimeTypes.AUDIO_DTS_HD to "DTS-HD",
+        MimeTypes.AUDIO_DTS_EXPRESS to "DTS Express",
+        MimeTypes.AUDIO_AAC to "AAC",
+        MimeTypes.AUDIO_RAW to "PCM",
+        MimeTypes.AUDIO_FLAC to "FLAC",
+        MimeTypes.AUDIO_OPUS to "Opus",
+        MimeTypes.AUDIO_MPEG to "MP3",
+        MimeTypes.AUDIO_VORBIS to "Vorbis",
+    )
+
+    /**
+     * Nixie (TV 1.1.1, the owner's "TV sometimes has no audio"): one log line with the play's whole audio path, so the next
+     * report is decided by one log: the input ([inputMime], [inputChannels]), the way it takes (passed through, packed here as
+     * IEC 61937, or decoded by FFmpeg or a platform [decoder]), what leaves ([encoding], [channels]), what the HDMI device
+     * lists ([hdmi]) and how old the app's reading of the device's capabilities is ([capabilitiesAgeMs], null if unknown).
+     */
+    @Suppress("LongParameterList") // one line of everything a report needs
+    fun line(
+        inputMime: String?,
+        inputChannels: Int,
+        decoder: String?,
+        packed: Boolean,
+        encoding: Int,
+        channels: Int,
+        hdmi: HdmiSink,
+        capabilitiesAgeMs: Long?,
+    ): String {
+        val route = when {
+            !isDecoded(encoding) -> if (packed) "IEC 61937" else "passthrough"
+            inputMime == MimeTypes.AUDIO_RAW -> "PCM as it is"
+            decoder == null -> "decoder not known"
+            decoder.startsWith("ffmpeg", ignoreCase = true) -> "ffmpeg"
+            else -> "platform $decoder"
+        }
+        val age = capabilitiesAgeMs?.let { "capabilities read ${age(it)} ago" } ?: "capabilities read: not known"
+        return "Audio path: ${codecName(inputMime)} $inputChannels ch -> $route -> " +
+            "${GlacierPlayback.encodingName(encoding)} $channels ch; ${hdmi.describe()}; $age"
+    }
+
+    private fun age(ms: Long): String = when {
+        ms < MINUTE_MS -> "${ms / SECOND_MS} s"
+        ms < HOUR_MS -> "${ms / MINUTE_MS} min"
+        ms < DAY_MS -> "${ms / HOUR_MS} h ${ms % HOUR_MS / MINUTE_MS} min"
+        else -> "${ms / DAY_MS} d ${ms % DAY_MS / HOUR_MS} h"
+    }
+
+    private const val SECOND_MS = 1_000L
+    private const val MINUTE_MS = 60 * SECOND_MS
+    private const val HOUR_MS = 60 * MINUTE_MS
+    private const val DAY_MS = 24 * HOUR_MS
 }

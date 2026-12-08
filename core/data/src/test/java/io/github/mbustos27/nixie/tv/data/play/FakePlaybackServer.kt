@@ -135,6 +135,9 @@ internal class FakePlaybackServer(
         maxBitrate: io.github.glacier_jellyfin.androidtv.core.data.settings.MaxBitrate =
             io.github.glacier_jellyfin.androidtv.core.data.settings.MaxBitrate.M120,
         deviceId: String = "d",
+        // Nixie (TV 1.1.1): HDMI takes IEC 61937 bursts, and the encodings the HDMI device lists
+        iec61937: Boolean = false,
+        hdmi: Set<Int> = emptySet(),
     ): PlaybackRepository {
         val server = StoredServer("s1", "Home", address, "12.4.0", lastUsedAt = 0)
         val user = StoredUser("s1", USER.toString(), "anna", null, "t", lastUsedAt = 0, deviceId = deviceId)
@@ -166,7 +169,8 @@ internal class FakePlaybackServer(
         val settings = SettingsRepository(store, sessions)
         val detector = mockk<MediaCapabilityDetector> {
             every { this@mockk.capabilities } returns capabilities
-            every { iec61937() } returns false
+            every { iec61937() } returns iec61937
+            every { hdmiEncodings() } returns hdmi
         }
         return PlaybackRepository(
             sessions,

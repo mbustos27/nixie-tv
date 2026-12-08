@@ -15,6 +15,7 @@ import io.github.glacier_jellyfin.androidtv.core.data.settings.SubtitleMode
 import io.github.glacier_jellyfin.androidtv.core.jellyfin.playback.DeviceCapabilities
 import io.github.glacier_jellyfin.androidtv.core.jellyfin.playback.DeviceProfiles
 import io.github.glacier_jellyfin.androidtv.core.jellyfin.playback.HlsSegments
+import io.github.glacier_jellyfin.androidtv.core.jellyfin.playback.LosslessBitstreams
 import io.github.glacier_jellyfin.androidtv.core.jellyfin.playback.MediaCapabilityDetector
 import io.github.glacier_jellyfin.androidtv.core.jellyfin.playback.VideoCodecSupport
 import io.github.glacier_jellyfin.androidtv.core.jellyfin.runSuspendCatching
@@ -310,14 +311,17 @@ class PlaybackRepository @Inject constructor(
      * DTS-HD each convert only when no bitstream leaves for it: Android takes
      * TrueHD only with its own encoding, DTS-HD likewise, and Glacier packs
      * both where HDMI takes IEC 61937.
+     *
+     * Nixie (TV 1.1.1): a real bitstream path is one the HDMI device itself lists, read now ([LosslessBitstreams]).
+     * Glacier's packing alone turned the conversion off, also for a TV that takes no TrueHD: the bursts were silent.
      */
     private fun DeviceCapabilities.forSettings(playback: PlaybackSettings): DeviceCapabilities {
         val convert = playback.hdAudio == HdAudioOutput.ServerEac3
-        val glacierPacks = convert && capabilities.iec61937()
+        val hdmi = if (convert) capabilities.hdmiEncodings() else emptySet()
         return copy(
             maxAudioChannels = playback.audioChannels.max?.let { minOf(maxAudioChannels, it) } ?: maxAudioChannels,
-            convertTrueHd = convert && !glacierPacks && "truehd" !in passthroughAudio,
-            convertDtsHd = convert && !glacierPacks && !dtsHdPassthrough,
+            convertTrueHd = LosslessBitstreams.convertTrueHd(convert, hdmi),
+            convertDtsHd = LosslessBitstreams.convertDtsHd(convert, hdmi),
         )
     }
 

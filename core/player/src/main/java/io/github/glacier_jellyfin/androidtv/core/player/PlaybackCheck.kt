@@ -76,7 +76,7 @@ class PlaybackCheck(private val context: Context, private val setup: PlaybackSet
             ),
         )
         show(playback)
-        val watch = Watch(sample, playback)
+        val watch = Watch(sample, playback) { HdmiSink.read(context) }
         try {
             val result = withTimeoutOrNull(TIMEOUT_MS) { suspendCancellableCoroutine { watch.start(it) } }
                 ?: watch.result(CheckResult.Outcome.Fails, "no end within ${TIMEOUT_MS / 1000} s")
@@ -90,7 +90,12 @@ class PlaybackCheck(private val context: Context, private val setup: PlaybackSet
 
     /** Follows one sample from start to end, error or a sound output that dies. */
     @OptIn(UnstableApi::class)
-    private class Watch(private val sample: CheckSample, private val playback: GlacierPlayback) {
+    private class Watch(
+        private val sample: CheckSample,
+        private val playback: GlacierPlayback,
+        /** Nixie (TV 1.1.1): what the HDMI device lists, see [sinkVerdict]. */
+        private val hdmi: () -> HdmiSink,
+    ) {
         private var done: CancellableContinuation<CheckResult>? = null
         private var beyondDeclared = false
         private var firstFrame = false
@@ -149,15 +154,24 @@ class PlaybackCheck(private val context: Context, private val setup: PlaybackSet
             player.play()
         }
 
-        fun result(outcome: CheckResult.Outcome, error: String? = null) = CheckResult(
-            sample = sample,
-            outcome = outcome,
-            decoder = if (sample.audio) playback.audioDecoder else playback.videoDecoder,
-            audioOutput = playback.audioEncoding?.let { GlacierPlayback.encodingName(it) },
-            error = error,
-            beyondDeclared = beyondDeclared,
-            droppedFrames = dropped,
-        )
+        fun result(outcome: CheckResult.Outcome, error: String? = null): CheckResult {
+            // Nixie (TV 1.1.1): a sample that "plays" as a bitstream the HDMI device does not list may be silent.
+            val verdict = if (sample.audio && outcome == CheckResult.Outcome.Plays) {
+                sinkVerdict(playback.audioEncoding, playback.audioPacked, hdmi())
+            } else {
+                SinkVerdict()
+            }
+            val output = listOfNotNull(playback.audioEncoding?.let { GlacierPlayback.encodingName(it) }, verdict.note)
+            return CheckResult(
+                sample = sample,
+                outcome = if (verdict.fails != null) CheckResult.Outcome.Fails else outcome,
+                decoder = if (sample.audio) playback.audioDecoder else playback.videoDecoder,
+                audioOutput = output.joinToString(", ").ifEmpty { null },
+                error = verdict.fails ?: error,
+                beyondDeclared = beyondDeclared,
+                droppedFrames = dropped,
+            )
+        }
 
         private fun finish(result: CheckResult) {
             val continuation = done ?: return
@@ -169,9 +183,40 @@ class PlaybackCheck(private val context: Context, private val setup: PlaybackSet
             errorCodeName + (cause?.let { ": ${it.javaClass.simpleName} ${it.message.orEmpty()}" } ?: "")
     }
 
+    /** Nixie (TV 1.1.1): what the HDMI device's list says of a sample's bitstream: a failure, a note, or nothing. */
+    internal data class SinkVerdict(val fails: String? = null, val note: String? = null)
+
     companion object {
         private const val TAG = "PlaybackCheck"
         private const val TIMEOUT_MS = 15_000L
+
+        /**
+         * Nixie (TV 1.1.1, the owner's "TV sometimes has no audio"): the check passed as soon as a sound output opened, also
+         * for bursts the TV cannot decode. Bursts packed here ([packed]) of a format the HDMI device does not list fail; a
+         * bitstream that goes to Android's own output unlisted gets a note (the device's own decoder converts it, as MS12
+         * does on the onn 4K Plus). PCM, no HDMI, or an HDMI device that lists nothing at all: nothing to say.
+         */
+        @OptIn(UnstableApi::class)
+        internal fun sinkVerdict(
+            encoding: Int?,
+            packed: Boolean,
+            hdmi: HdmiSink,
+        ): SinkVerdict {
+            val listsNothing = !hdmi.present || hdmi.encodings.isEmpty()
+            if (encoding == null || AudioPath.isDecoded(encoding) || listsNothing) return SinkVerdict()
+            val listedName = HdmiSink.bitstreams(setOf(encoding)).takeIf { it != "none" }
+            val name = listedName ?: GlacierPlayback.encodingName(encoding)
+            if (packed) {
+                return if (HdmiSink.packs(encoding, mediaDirect = true, hdmi = hdmi.encodings)) {
+                    SinkVerdict()
+                } else {
+                    SinkVerdict(fails = "IEC 61937 bursts of $name, which the HDMI device does not list")
+                }
+            }
+            val listed = encoding in hdmi.encodings ||
+                HdmiSink.packs(encoding, mediaDirect = true, hdmi = hdmi.encodings)
+            return if (listed) SinkVerdict() else SinkVerdict(note = "converted by the device (HDMI lists no $name)")
+        }
 
         /** In the order they play: video first, then the sound formats a receiver may take as a bitstream. */
         val SAMPLES = listOf(

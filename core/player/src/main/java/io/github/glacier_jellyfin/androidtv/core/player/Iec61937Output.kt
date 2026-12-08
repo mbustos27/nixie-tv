@@ -28,13 +28,25 @@ import java.nio.ByteBuffer
  * The sink still sees a TrueHD or DTS-HD output at the stream's sample rate
  * and counts its frames as for any bitstream; only the AudioTrack underneath
  * carries the bursts, as 8 channels at 192 kHz.
+ *
+ * Nixie (TV 1.1.1): only where the HDMI device itself lists the format ([HdmiSink.packs]), read as each output
+ * opens. Media3's answer alone also comes from a box's own decoder (Dolby MS12 says TrueHD is direct), and bursts
+ * bypass it: a TV that takes no TrueHD or MAT got them and stayed silent. There the format goes to Android's own
+ * output, whose decoder sends the TV what it takes.
  */
 @OptIn(UnstableApi::class)
-internal class Iec61937OutputProvider private constructor(
+internal class Iec61937OutputProvider internal constructor(
     /** Media3's output, with [iecTrack] set while it builds the AudioTrack for bursts. */
-    private val inner: AudioTrackAudioOutputProvider,
+    private val inner: AudioOutputProvider,
     private val iecTrack: BooleanArray,
+    /** Nixie (TV 1.1.1): the encodings the HDMI device lists right now (AudioFormat.ENCODING_*). */
+    private val hdmiEncodings: () -> Set<Int>,
 ) : AudioOutputProvider by inner {
+
+    /** Nixie (TV 1.1.1): whether the output opened last carries the bursts packed here, for the log's audio path. */
+    @Volatile
+    var packing = false
+        private set
 
     override fun getFormatSupport(formatConfig: FormatConfig): FormatSupport = if (encodingOf(formatConfig) != null) {
         FormatSupport.Builder().setFormatSupportLevel(AudioOutputProvider.FORMAT_SUPPORTED_DIRECTLY).build()
@@ -60,7 +72,20 @@ internal class Iec61937OutputProvider private constructor(
         val packer = when (config.encoding) {
             C.ENCODING_DOLBY_TRUEHD -> Iec61937Packer.TrueHd()
             C.ENCODING_DTS_HD -> Iec61937Packer.DtsHd()
-            else -> return inner.getAudioOutput(config)
+            else -> null
+        }
+        // Nixie (TV 1.1.1): Media3's own TrueHD or DTS-HD output where the HDMI device does not list it.
+        val hdmi = if (packer != null) hdmiEncodings() else emptySet()
+        if (packer == null || !HdmiSink.packs(config.encoding, mediaDirect = true, hdmi = hdmi)) {
+            if (packer != null) {
+                Log.i(
+                    TAG,
+                    "Audio output: ${GlacierPlayback.encodingName(config.encoding)} to Android's own output, " +
+                        "the HDMI device does not list it (HDMI bitstreams ${HdmiSink.bitstreams(hdmi)})",
+                )
+            }
+            packing = false
+            return inner.getAudioOutput(config)
         }
         // To Media3 a 16-bit PCM track of the bursts' size; the builder modifier makes it IEC 61937.
         val burstConfig = config.buildUpon()
@@ -76,6 +101,7 @@ internal class Iec61937OutputProvider private constructor(
             iecTrack[0] = false
         }
         Log.i(TAG, "Audio output: IEC 61937 bursts of ${GlacierPlayback.encodingName(config.encoding)}")
+        packing = true
         return Iec61937Output(output, packer, config.sampleRate)
     }
 
@@ -88,6 +114,7 @@ internal class Iec61937OutputProvider private constructor(
      * Media3's own output. Only where Android would send TrueHD or DTS-HD as
      * a bitstream, so the receiver takes them: Media3 also picks DTS-HD for a
      * plain DTS track (audio/vnd.dts) when the receiver supports it.
+     * Nixie (TV 1.1.1): and only where the HDMI device itself lists it, see [HdmiSink.packs].
      */
     private fun encodingOf(formatConfig: FormatConfig): Int? {
         val format = formatConfig.format
@@ -96,7 +123,7 @@ internal class Iec61937OutputProvider private constructor(
             return null
         }
         val encoding = runCatching { inner.getOutputConfig(formatConfig).encoding }.getOrNull()
-        return encoding?.takeIf { it == C.ENCODING_DOLBY_TRUEHD || it == C.ENCODING_DTS_HD }
+        return encoding?.takeIf { HdmiSink.packs(it, mediaDirect = true, hdmi = hdmiEncodings()) }
     }
 
     companion object {
@@ -132,7 +159,7 @@ internal class Iec61937OutputProvider private constructor(
                     }
                 }
                 .build()
-            return Iec61937OutputProvider(inner, iecTrack)
+            return Iec61937OutputProvider(inner, iecTrack) { HdmiSink.read(context).encodings }
         }
     }
 }
