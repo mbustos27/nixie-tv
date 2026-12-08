@@ -59,6 +59,7 @@ import io.github.mbustos27.nixie.tv.data.NixieSeasonalRow
 import io.github.mbustos27.nixie.tv.data.NixieWatchlistRow
 import io.github.mbustos27.nixie.tv.data.RemovalServer
 import io.github.mbustos27.nixie.tv.data.ResumeSnapshot
+import io.github.mbustos27.nixie.tv.data.ShowHides
 import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
 import io.github.mbustos27.nixie.tv.designsystem.NixieThemeId
 import io.github.mbustos27.nixie.tv.theme.cinematic.CinematicTheme
@@ -174,6 +175,7 @@ class HomeExtraRowsTest(private val theme: NixieThemeId) {
         every { events } returns emptyFlow()
         every { pin } returns PinGate(scope, mockk<ParentalControl>(relaxed = true)) { }
         every { nixieRemovals } returns ContinueWatchingRemovals(scope, removalServer, { "s1/ana" })
+        every { nixieHides } returns ShowHides(scope, mockk(relaxed = true), { "s1/ana" }) // TV 1.2 (B8)
         every { nixieRemoveAsk } returns MutableStateFlow(null)
     }
 

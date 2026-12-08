@@ -767,7 +767,7 @@ and `HomeStart.kt`'s `continueWatchingAnswered`/`upNextAnswered` (which row's ow
 stamp of the load that answered it). The hide and Undo requests run in a scope that outlives Home's view model
 (`HomeViewModel.nixieHideCalls`), so a profile switch or Quit doesn't cancel an Undo shown working; a hide that never
 reached Silo says nothing was sent (`HideFailure.NotSent`, as on desktop). Tests `ShowHidesTest`, `SiloHidesTest` (the fake `HomeSilo` takes dismissals as the contract has them), `HomeHideTest`,
-`NixieHideMenuFitTest`, `HomeHideFocusTest` (the real HomeScreen: the focus after Hide show and Undo in either row),
+`NixieHideMenuFitTest`, `HomeHideFocusTest` (the real HomeScreen: the focus after Hide show and Undo in either row, in every theme),
 more cases in `NixieRemoveSheetTest` and two shots in `NixieHomeShotsTest`.
 
 | File | Change | Why |
