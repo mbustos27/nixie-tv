@@ -37,8 +37,8 @@
     <string name="nixie_silo_settings_remove_body_copy">Sign-in, PIN, parental control and settings of %1$s are deleted on this device. The Silo account stays. Kept on the server, these settings are offered again at the next sign-in.</string>
     <string name="nixie_silo_report_server">Silo server</string>
     <string name="nixie_silo_intro">This is a Silo server. Sign in with a code, or with your name and password.</string>
-    <string name="nixie_silo_code_open">Open this page on a phone or computer, sign in, and enter the code:</string>
-    <string name="nixie_silo_code_waiting">Waiting for the code to be entered …</string>
+    <string name="nixie_silo_code_open">On a phone or computer, go to:</string>
+    <string name="nixie_silo_code_waiting">This TV signs in by itself once the code is entered.</string>
     <string name="nixie_silo_use_password">Use a password</string>
     <string name="nixie_silo_use_code">Use a code</string>
     <string name="nixie_silo_new_code">New code</string>

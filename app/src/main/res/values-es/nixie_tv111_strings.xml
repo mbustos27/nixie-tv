@@ -7,4 +7,5 @@
     <string name="nixie_cw_menu_body">Quitar lo saca de Seguir viendo, y su punto de reanudación también, en todos los dispositivos.</string>
     <string name="nixie_go_to_show">Ir a la serie</string>
     <string name="nixie_skip_hide">Ocultar</string>
+    <string name="nixie_silo_code_enter">Inicia sesión allí e introduce este código:</string>
 </resources>

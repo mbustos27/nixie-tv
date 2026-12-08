@@ -144,7 +144,14 @@ private fun CodeStage(
                 style = GlacierText.body(20),
                 color = GlacierColors.Mist,
             )
-            Text(state.verificationUri, style = GlacierText.mono(26), color = GlacierColors.Ice)
+            Text(state.verificationUri, style = GlacierText.mono(30), color = GlacierColors.Ice)
+            // TV 1.1.1 (QOL pass 2): where the code goes, said plainly, then the code.
+            Text(
+                stringResource(R.string.nixie_silo_code_enter),
+                style = GlacierText.body(20),
+                color = GlacierColors.Mist,
+                modifier = Modifier.padding(top = 8.dp),
+            )
             Text(state.userCode, style = GlacierText.mono(72), color = GlacierColors.Ice)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 PulseDot()

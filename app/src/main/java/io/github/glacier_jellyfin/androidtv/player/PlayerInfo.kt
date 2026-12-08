@@ -87,6 +87,7 @@ import io.github.glacier_jellyfin.androidtv.ui.FactBadge
 import io.github.glacier_jellyfin.androidtv.ui.FactsRow
 import io.github.glacier_jellyfin.androidtv.ui.episodeText
 import io.github.glacier_jellyfin.androidtv.ui.runtimeText
+import io.github.mbustos27.nixie.tv.play.NixieInfoTab
 import io.github.mbustos27.nixie.tv.play.SiloPlayNotes
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -141,6 +142,9 @@ fun InfoPanel(
         ),
         onDismiss = onDismiss,
         growsWithContent = { it == TAB_TECHNICAL },
+        // Nixie (TV 1.1.1, QOL pass 2): it opens on the tab last looked at (NixieInfoTab).
+        initialTab = remember { NixieInfoTab.read(context) },
+        onTab = { NixieInfoTab.write(context, it) },
     ) { tab ->
         when (tab) {
             TAB_TITLE -> TitleTab(details, progress, details.cast.ifEmpty { state.seriesCast })
@@ -163,12 +167,15 @@ internal fun InfoPanelFrame(
     tabs: List<String>,
     onDismiss: () -> Unit,
     growsWithContent: (tab: Int) -> Boolean = { false },
+    // Nixie (TV 1.1.1, QOL pass 2): the tab it opens on, and each tab switched to (the player's keeps its last one).
+    initialTab: Int = 0,
+    onTab: (Int) -> Unit = {},
     content: @Composable (tab: Int) -> Unit,
 ) {
     val direction = LocalLayoutDirection.current
     BackHandler(onBack = onDismiss)
     val focus = remember { FocusRequester() }
-    var tab by remember { mutableIntStateOf(0) }
+    var tab by remember { mutableIntStateOf(initialTab.coerceIn(0, tabs.lastIndex)) } // Nixie (TV 1.1.1): initialTab
     val shape = RoundedCornerShape(GlacierShapes.RadiusLg)
     // Focus stays in the panel: Up/Down must not reach the OSD behind it, and with nowhere to go the first
     // Back reaches the BackHandler instead of being spent on moving focus out.
@@ -200,6 +207,7 @@ internal fun InfoPanelFrame(
                         Key.DirectionLeft, Key.DirectionRight -> {
                             if (event.type == KeyEventType.KeyDown) {
                                 tab = (tab + (direction.horizontalStep(event.key) ?: 0)).coerceIn(0, tabs.lastIndex)
+                                onTab(tab) // Nixie (TV 1.1.1)
                             }
                             true
                         }

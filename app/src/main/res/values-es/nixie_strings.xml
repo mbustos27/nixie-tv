@@ -34,8 +34,8 @@
     <string name="nixie_silo_settings_remove_body_copy">La sesión, el PIN, el control parental y los ajustes de %1$s se borran en este dispositivo. La cuenta de Silo se mantiene. Si se quedan en el servidor, estos ajustes se ofrecen de nuevo al volver a iniciar sesión.</string>
     <string name="nixie_silo_report_server">Servidor Silo</string>
     <string name="nixie_silo_intro">Este es un servidor Silo. Inicia sesión con un código, o con tu nombre y contraseña.</string>
-    <string name="nixie_silo_code_open">Abre esta página en un teléfono u ordenador, inicia sesión e introduce el código:</string>
-    <string name="nixie_silo_code_waiting">Esperando a que se introduzca el código …</string>
+    <string name="nixie_silo_code_open">En un teléfono u ordenador, abre:</string>
+    <string name="nixie_silo_code_waiting">Este televisor inicia sesión solo en cuanto se introduzca el código.</string>
     <string name="nixie_silo_use_password">Usar contraseña</string>
     <string name="nixie_silo_use_code">Usar un código</string>
     <string name="nixie_silo_new_code">Código nuevo</string>

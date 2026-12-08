@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
@@ -183,6 +184,28 @@ class HomeFocusTest {
         settle()
     }
 
+    /** TV 1.1.1: off to the player (Home not composed, its saved state kept as the navigation keeps it), then Back. */
+    private var inPlayer by mutableStateOf(false)
+
+    private fun playerHome() {
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            val pages = rememberSaveableStateHolder()
+            CompositionLocalProvider(LocalInputModeManager provides DpadMode) {
+                GlacierTheme {
+                    if (!inPlayer) {
+                        pages.SaveableStateProvider("home") {
+                            HomeScreen(onNavigate = {}, viewModel = viewModel, updates = updates, restore = restore)
+                        }
+                    } else {
+                        Box(Modifier.fillMaxSize().testTag("player").focusable())
+                    }
+                }
+            }
+        }
+        settle()
+    }
+
     /** Off to a title's page and Back: Home is composed anew from its saved state. */
     private fun pageAndBack() {
         pages.emulateSavedInstanceStateRestore()
@@ -246,6 +269,39 @@ class HomeFocusTest {
         // Watched on its page: the show leaves Up next meanwhile.
         upNext(signal, paper)
         pageAndBack()
+        compose.onNodeWithText("Paper Moons").assertIsFocused()
+    }
+
+    @Test
+    fun `TV 1_1_1 - back from the player with the card left gone meanwhile, the focus stays in its row`() {
+        playerHome()
+        focus("Forest of Port Ellery")
+        // The clock moves by hand: a change is drawn on the second step (the first only sends it).
+        inPlayer = true
+        repeat(2) { settle() }
+        // Played from Up next (F1): while the player was up, the show moved on and Home was not composed.
+        state.value = state.value.copy(content = state.value.content!!.copy(upNext = listOf(signal, paper)))
+        repeat(2) { settle() }
+        inPlayer = false
+        repeat(2) { settle() }
+        val upNextCard = listOf("A Signal in Winter", "Paper Moons").count {
+            runCatching { compose.onNodeWithText(it).assertIsFocused() }.isSuccess
+        }
+        assertEquals("the focus is on an Up next card, not Continue watching's first", 1, upNextCard)
+    }
+
+    @Test
+    fun `TV 1_1_1 - back from the player with the whole row changed meanwhile, the focus stays in that row`() {
+        state.value = state.value.copy(content = state.value.content!!.copy(upNext = listOf(forest)))
+        playerHome()
+        focus("Forest of Port Ellery")
+        inPlayer = true
+        repeat(2) { settle() }
+        // Played on from Up next: its one show finished, another show came in its place.
+        state.value = state.value.copy(content = state.value.content!!.copy(upNext = listOf(paper)))
+        repeat(2) { settle() }
+        inPlayer = false
+        repeat(2) { settle() }
         compose.onNodeWithText("Paper Moons").assertIsFocused()
     }
 

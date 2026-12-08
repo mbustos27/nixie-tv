@@ -34,8 +34,8 @@
     <string name="nixie_silo_settings_remove_body_copy">Anmeldung, PIN, Jugendschutz und Einstellungen von %1$s werden auf diesem Gerät gelöscht. Das Silo-Konto bleibt bestehen. Bleiben die Einstellungen auf dem Server, werden sie bei der nächsten Anmeldung wieder angeboten.</string>
     <string name="nixie_silo_report_server">Silo-Server</string>
     <string name="nixie_silo_intro">Das ist ein Silo-Server. Melde dich mit einem Code oder mit Name und Passwort an.</string>
-    <string name="nixie_silo_code_open">Öffne diese Seite auf einem Handy oder Computer, melde dich an und gib den Code ein:</string>
-    <string name="nixie_silo_code_waiting">Warte auf die Eingabe des Codes …</string>
+    <string name="nixie_silo_code_open">Auf einem Handy oder Computer öffnen:</string>
+    <string name="nixie_silo_code_waiting">Dieser Fernseher meldet sich von selbst an, sobald der Code eingegeben ist.</string>
     <string name="nixie_silo_use_password">Passwort verwenden</string>
     <string name="nixie_silo_use_code">Code verwenden</string>
     <string name="nixie_silo_new_code">Neuer Code</string>
