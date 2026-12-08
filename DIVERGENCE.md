@@ -697,3 +697,30 @@ names), and in Silo's files `SiloAuth.avatarOf`,
 | `core/data/.../core/data/AccountStateUpdates.kt` | `Profile.nixieImageUrl` (defaulted) | A Silo profile's picture |
 | `app/.../profiles/ProfilesViewModel.kt` | `imageUrl` takes `nixieImageUrl` first (one line) | "Who's watching" shows Silo's pictures; Jellyfin's unchanged |
 | `core/data/.../playback/PlaybackRepository.kt` | `nixieKeepBudget` | A Silo step up's replan is held to the link's new budget, not the stall's |
+
+### TV 1.1.1's fix round (the review, and no sound on TrueHD)
+
+Nixie's own files: `core/player/.../HdmiSink.kt` (the HDMI device's own formats, read live, and `packs`),
+`core/jellyfin/.../playback/LosslessBitstreams.kt` (when E-AC-3 converts), `SiloImages.pictureKey`,
+`SiloPlayback.steppedDownBy`, `KeptSubtitles.keepsSubtitles`/`ifKept`, `SiloPreferences.refresh`'s `failed`. Tests
+`HdmiSinkTest`, `Iec61937OutputProviderTest`, more cases in `AudioPathTest`, `LosslessBitstreamsTest`,
+`LosslessConversionTest`, `FolderGalleryBackTest`, `SiloPictureKeyTest`, `PreferencesRefusedTest`, more cases in
+`SiloStepUpTest`, `SiloPlayerHooksTest`, `KeptSubtitlesTest`, `KeptSubtitlesPlayerTest`, `SettingsLinesTest` and
+`SiloEdgesTest`; the gate's `FolderGalleryGate` (`tools/gate/Add-SecondHomeVideos.ps1` gives the second server its
+Home videos); the fake Silo's `settings/values` routes.
+
+| File | Change | Why |
+|---|---|---|
+| `core/player/.../Iec61937Output.kt` | `Iec61937OutputProvider` packs TrueHD or DTS-HD as IEC 61937 only when `HdmiSink.packs` finds it in the HDMI device's own list (TrueHD or MAT; DTS-HD or DTS-HD MA); otherwise Android's own output takes it, and the log says so; `packing` for the path line | The owner's "no sound": the onn's Dolby MS12 says TrueHD is direct, the TV takes no MAT, and the packed bursts played as silence |
+| `core/player/.../AudioPath.kt` | `fileDecodedFrom` judges from the chosen track (`isChosenTrack`); the DTS family goes to FFmpeg first (`FFMPEG_FIRST`); `line` writes the audio path line | The switch followed whichever track started first; a platform DTS decoder may be a stub; one log line decides the next report |
+| `core/player/.../GlacierPlayer.kt` | One "Audio path:" line per play (`logAudioPath`), `decodeCompressed` changes logged with their cause, `PlaybackSetup.capabilitiesReadAtMs`, the start's prediction packs only where HDMI lists it, `GuardedRenderersFactory.iec` | The same |
+| `core/player/.../PlaybackCheck.kt` | `sinkVerdict`: a TrueHD sample packed for an HDMI device that does not list it fails; Media3's own bitstream that HDMI does not list gets a note | The check passed a silent TrueHD sample |
+| `core/jellyfin/.../MediaCapabilityDetector.kt`, `DeviceCapabilities.kt` | `hdmiEncodings()` read live; `readAtMs` | The packing rule and the path line's capabilities age |
+| `core/data/.../playback/PlaybackRepository.kt` | `forSettings`: E-AC-3 converts TrueHD and DTS-HD unless HDMI lists them (`LosslessBitstreams`) | E-AC-3 converted nothing wherever packing was possible |
+| `app/src/nixie/res/values*/strings.xml` | `settings_hd_audio_sub` says the whole stream goes out only when the TV or receiver lists the format | The setting's line follows the rule |
+| `core/data/.../settings/ServerPreferences.kt` | `PreferencesFailure`, `ServerPreferencesRepository.lastFailure` (a refusal or an unreachable server) | Settings told a refusal as "cannot be reached" |
+| `app/.../settings/SettingsViewModel.kt`, `SettingsScreen.kt` | `serverRefused`; the language rows' line through `serverUnavailable` | The same |
+| `app/.../library/FolderScreen.kt`, `LibraryScreen.kt` | The first Back's focus through `nixieFocusFirst` (the request's answer, not a throw) | Back did nothing in the folder gallery's row (Compose answers false, it does not throw) |
+| `app/.../profiles/ProfilesScreen.kt` | The initial's state keyed by `SiloImages.pictureKey` | Silo signs a picture's URL anew at every answer: the initial flashed over it |
+| `core/data/.../playback/StreamBudget.kt` | `withRoom` (one function) | A Silo step up only with 15 percent room |
+| `app/.../player/PlayerViewModel.kt`, `detail/DetailViewModel.kt` | Kept subtitles through `ifKept` | "Use the subtitles of the last title" off: nothing kept is used or kept |

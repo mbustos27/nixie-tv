@@ -42,24 +42,40 @@ versions, Glacier's release notes up to that version are kept as the base.
 - An X beside Skip intro, Skip recap and Skip credits hides the button for the rest of that part without skipping.
   Back over the button does the same
 - Subtitles on or off are kept for each profile when Nixie or the TV restarts, with the language last turned on. A
-  show or film with its own kept choice keeps that one
+  show or film with its own kept choice keeps that one. With Settings' "Use the subtitles of the last title" off,
+  nothing is kept
 - "Who's watching" shows a Silo profile's picture when Silo has one; the initial stands in otherwise
-- On Silo, a quality that stepped down because the stream stalled steps back up when the connection is better again
+- On Silo, a quality that stepped down because the stream stalled steps back up when the connection has room to spare
+  again. A play that never stepped down stays as it is
 
 ### Improved
-- Back from a library's titles, Live TV or a folder goes up to the top bar first, on the page you are on; Back there
-  goes Home
+- Back from a library's titles, Live TV or a folder (in the gallery view too) goes up to the top bar first, on the page
+  you are on; Back there goes Home
 - The player's info menu opens on the tab you used last
 - The Silo sign-in page says plainly where to go and what to enter there
-- Settings: the subtitle language and the fixed start profile say what they change
+- Settings: the subtitle language, the fixed start profile and Home's rows say what they change
 - The clocks in the music player and in Live TV follow the TV's 12- or 24-hour setting
 - A new launcher icon and banner
+- Nixie's log names how each play's sound reaches the TV: the track, where it is decoded or sent whole, and which
+  formats the TV or receiver lists
 
 ### Fixed
+- No sound on some films and shows with TrueHD sound (as on many Blu-ray copies) when the TV or receiver does not take
+  TrueHD. With Settings › Audio › "TrueHD and DTS-HD" on Nixie (the default), Nixie now sends the whole stream only
+  when the TV or receiver lists that format, and otherwise lets the box's own sound output play it. DTS-HD the same
 - A show paused on Silo for a long time no longer starts playing by itself when Silo ends the paused play: it stays
   paused, and Play goes on from that spot
 - On Home, a card that kept the focus while the title before it left its row (a show that moved on while you
   watched) could sit mostly off the screen; it comes back into view
+- With "TrueHD and DTS-HD" on E-AC-3, the server now converts TrueHD and DTS-HD whenever the TV or receiver does not
+  list them, so the sound arrives as surround the TV takes
+- Whether a title's sound is decoded on the box or sent on whole is now decided from the sound track that plays, not
+  from whichever track started first
+- DTS sound that the box has to decode goes to Nixie's own decoder first, not the box's
+- The playback check (Settings › Diagnostics) no longer passes TrueHD that would reach a TV that does not list it: it
+  says the TV does not take it, or that the box converts it
+- When the server does not give the audio and subtitle language settings, Settings says so instead of saying the
+  server cannot be reached
 
 ### Known issues
 - On Silo there is no theme music, no Seerr requests, no music, live TV or home videos, and no log upload: Silo has
@@ -67,9 +83,13 @@ versions, Glacier's release notes up to that version are kept as the base.
 - A Silo profile picture that Silo names only as one of its presets shows the initial
 
 ### Checked before release
-- Every test passes (app, data, player, updater, design system, themes and the Jellyfin client, with the Jellyfin
-  tests unchanged), and the code checks are clean
-- The basics checks for menus, Back and fewer clicks on the Android TV emulator: 17 of 17, after the fixes below
+- Every test passes (app, data, player, updater, design system, themes and the Jellyfin client), and the code checks
+  are clean
+- The basics checks for menus, Back, fewer clicks and the Photos & videos gallery on the Android TV emulator, in all
+  three themes: 53 of 54 at first; the one that failed (Continue watching's Undo, in Drive-in) passed in the other two
+  themes and when run again
+- On the emulator, the playback check's TrueHD sample and the other sound samples play, and the log names each one's
+  sound path
 - On the emulator against a local fake Silo: the sign-in code page, "Who's watching" with each profile's initial,
   Continue watching's menu on a held OK (opening on Cancel), Up next playing on OK, the Skip intro pill's X and Back
   over the pill (the intro not skipped), the info menu opening on its last tab, the player's clock in 12 hours, and
@@ -77,6 +97,9 @@ versions, Glacier's release notes up to that version are kept as the base.
   address after the server check. Two problems found there were fixed before release: the menu's Remove was cut
   short, and the focused card could sit off the screen
 - Against the local test Silo: sign-in by code, and a profile picture uploaded there shown in "Who's watching"
+- Against both Silos: Settings' audio and subtitle language rows show Silo's own settings
+- Not seen with a real TV or receiver, one that takes TrueHD or one that does not: the emulator has no HDMI output.
+  Unit tests cover sending the whole stream only when the TV or receiver lists the format
 - Not seen on a screen: a quality stepping back up (the test Silo offered only the original), and the music and Live
   TV clocks (Silo has neither); unit tests cover them
 
