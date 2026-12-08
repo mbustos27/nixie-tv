@@ -290,6 +290,10 @@ both rows are in, each part on its own (a failed part keeps what Home showed of 
   `catalog?source=section&scope=home&section_id=` pages (4 at most, stopping at a page that adds nothing new), to 200.
   Continue watching or Up next holds more when Silo's section had a card for it past Home's 16, or was left unread
   (`has_more`) with that row full (`SiloRowCards.moreInProgress`, `moreNextUp`).
+- **On the QA server** (`LiveSiloRowsTest`, opt-in, read only, 2026-12-08): all three routes answer (`watchlist`,
+  `sections/seasonal-themes`, `profile/sections/settings`); the QA profile's watchlist is empty and it shows no
+  holiday row on 8 December, so Home there is Continue watching and Up next only, and See all of each row holds Home's
+  titles, in Home's order. Zero requests reached Glacier's Jellyfin client.
 
 ## Learned live (the QA server, 2026-12-04)
 
