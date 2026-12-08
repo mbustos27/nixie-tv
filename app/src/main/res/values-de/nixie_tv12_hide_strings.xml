@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Nixie contributors -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- TV 1.2 (B8): Hide show from Continue watching and Up next, on Silo (its home dismissals), with an Undo. -->
+<resources>
+    <string name="nixie_hide_show">Serie ausblenden</string>
+    <string name="nixie_hide_menu_body">Serie ausblenden nimmt %1$s aus „Weiter schauen“ und „Als Nächstes“, bis du sie wieder schaust. Ist ein Dienst verbunden, der festhält, was du schaust, kann Silo ihm melden, dass du die Serie abgebrochen hast.</string>
+    <string name="nixie_hide_undo_card">Serie ausgeblendet</string>
+    <string name="nixie_hide_hidden">%1$s ist aus „Weiter schauen“ und „Als Nächstes“ ausgeblendet, bis du sie wieder schaust. Ist ein Dienst verbunden, der festhält, was du schaust, kann Silo ihm melden, dass du die Serie abgebrochen hast.</string>
+    <string name="nixie_hide_not_hidden_refused">%1$s konnte nicht ausgeblendet werden: Silo hat es abgelehnt.</string>
+    <string name="nixie_hide_not_hidden_busy">%1$s konnte nicht ausgeblendet werden: Silo bittet um eine Pause. Versuch es in einer Minute noch einmal.</string>
+    <string name="nixie_hide_not_hidden_unreachable">%1$s konnte nicht ausgeblendet werden: Silo hat nicht geantwortet.</string>
+    <string name="nixie_hide_not_hidden_problem">%1$s konnte nicht ausgeblendet werden: Silo hatte gerade ein Problem damit. Versuch es in einer Minute noch einmal.</string>
+    <string name="nixie_hide_not_hidden_not_sent">%1$s konnte nicht ausgeblendet werden: Nixie konnte es nicht an Silo senden, es hat sich nichts geändert.</string>
+    <string name="nixie_hide_not_back_refused">%1$s konnte nicht zurückgeholt werden: Silo hat es abgelehnt. Die Serie bleibt ausgeblendet, bis du sie wieder schaust.</string>
+    <string name="nixie_hide_not_back_busy">%1$s konnte nicht zurückgeholt werden: Silo bittet um eine Pause. Die Serie bleibt ausgeblendet, bis du sie wieder schaust.</string>
+    <string name="nixie_hide_not_back_unreachable">%1$s konnte nicht zurückgeholt werden: Silo hat nicht geantwortet. Die Serie bleibt ausgeblendet, bis du sie wieder schaust.</string>
+    <string name="nixie_hide_not_back_problem">%1$s konnte nicht zurückgeholt werden: Silo hatte gerade ein Problem damit. Die Serie bleibt ausgeblendet, bis du sie wieder schaust.</string>
+    <string name="nixie_hide_not_back_not_sent">%1$s konnte nicht zurückgeholt werden: Nixie konnte es nicht an Silo senden. Die Serie bleibt ausgeblendet, bis du sie wieder schaust.</string>
+</resources>

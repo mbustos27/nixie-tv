@@ -30,6 +30,9 @@ import kotlinx.serialization.json.putJsonObject
  * then [nextUp]), `item_limit` and `has_more`, the catalog's `source=section` pages, a title's page, the progress
  * list, favourites, watched marks (a show or season marks its episodes), a resume point's removal (which Silo dates
  * now, as it does) and `sync/progress`. Any bearer is taken. Every request is kept in [seen] with its query and body.
+ * TV 1.2 (B8): home dismissals as the contract has them (`HomeDismissal`: no other members; `progress_updated_at` for
+ * Continue watching, `series_id` for Up next): an episode's hides its whole show from both rows ([hiddenShows]), its
+ * DELETE shows it again.
  */
 class HomeSilo : AutoCloseable {
     data class Req(
@@ -82,8 +85,15 @@ class HomeSilo : AutoCloseable {
     /** The profile's home has no Continue watching section. */
     @Volatile var noContinueSection = false
 
-    /** The most cards the section sends whatever item_limit asks (a section that says has_more). */
+    /**
+     * The section's own item_limit (a setting on the server or the profile; null: the QA server's 100). TV 1.2 (checks):
+     * as the QA server answers it (2026-12-08), it caps the cards and `total_count`, and a section cut by it says no
+     * `has_more`; the catalog's `source=section` pages go past it.
+     */
     @Volatile var sectionCap: Int? = null
+
+    /** TV 1.2 (B8): the shows the profile hid from Home's rows (home dismissals), by their content id. */
+    val hiddenShows: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     private var stamp = 100
 
@@ -262,7 +272,7 @@ class HomeSilo : AutoCloseable {
                 204 to ""
             }
 
-            r.method == "PUT" && parts.firstOrNull() == "home" && parts.getOrNull(1) == "dismissals" -> 204 to ""
+            parts.size == 4 && parts[0] == "home" && parts[1] == "dismissals" -> dismissal(r, parts[2], parts[3])
 
             else -> problem(404, "not_found")
         }
@@ -273,24 +283,53 @@ class HomeSilo : AutoCloseable {
     private fun finished() = titles.values.filter { it.played && it.position <= 0 && it.type != "series" }
         .sortedByDescending { it.finishedAt ?: time(it.updated) }
 
-    private fun cards(): List<JsonObject> =
-        underWay().map { card(it, "in_progress") } + nextUp.mapNotNull { titles[it] }.map { card(it, "next_up") }
+    private fun cards(): List<JsonObject> = underWay().filter(::shown).map { card(it, "in_progress") } +
+        nextUp.mapNotNull { titles[it] }.filter(::shown).map { card(it, "next_up") }
+
+    // TV 1.2 (B8): a hidden show's cards leave both rows (a film is never hidden: the set takes no null)
+    private fun shown(t: Title) = t.seriesId == null || t.seriesId !in hiddenShows
+
+    // TV 1.2 (B8): PUT and DELETE home/dismissals/{surface}/{id}, as the contract and desktop's fake have them
+    private fun dismissal(
+        r: Req,
+        surface: String,
+        id: String,
+    ): Pair<Int, String> {
+        if (surface != "continue_watching" && surface != "next_up") return problem(422, "invalid_enum")
+        val t = titles[id] ?: return problem(404, "not_found")
+        val show = t.seriesId ?: t.id
+        if (r.method == "DELETE") {
+            hiddenShows -= show
+            return 204 to ""
+        }
+        if (r.method != "PUT") return problem(405, "method_not_allowed")
+        val body = runCatching { SiloJson.parseToJsonElement(r.body).jsonObject }.getOrNull()
+            ?: return problem(400, "invalid_json")
+        if (body.keys.any { it != "progress_updated_at" && it != "series_id" }) return problem(422, "unknown_field")
+        val asked = if (surface == "next_up") body["series_id"] else body["progress_updated_at"]
+        if (asked?.jsonPrimitive?.content.isNullOrBlank()) return problem(422, "validation_failed")
+        hiddenShows += if (surface == "next_up") body.getValue("series_id").jsonPrimitive.content else show
+        return 204 to ""
+    }
 
     private fun section(itemLimit: Int?): Pair<Int, String> {
         val all = cards()
-        val most = listOfNotNull(itemLimit, sectionCap).minOrNull()
-        val shown = if (most != null) all.take(most) else all
+        // item_limit only lowers the section's own limit; has_more: reading it again with no item_limit answers more
+        val own = sectionCap ?: OWN_LIMIT
+        val most = minOf(own, itemLimit ?: own)
+        val shown = all.take(most)
+        val total = minOf(all.size, own)
         return 200 to buildJsonObject {
             put("id", sectionId)
             put("section_type", "continue_watching")
             put("title", "Continue Watching")
             put("featured", false)
-            put("item_limit", itemLimit ?: 0)
-            put("total_count", all.size)
+            put("item_limit", most)
+            put("total_count", total)
             put("is_custom", false)
             put("customized", false)
             put("items", JsonArray(shown))
-            if (all.size > shown.size) put("has_more", true)
+            if (total > shown.size) put("has_more", true)
         }.toString()
     }
 
@@ -422,6 +461,9 @@ class HomeSilo : AutoCloseable {
     companion object {
         const val DURATION = 3600.0
         const val SYNC_MOST = 100
+
+        /** The Continue watching section's own item_limit on the QA server (2026-12-08). */
+        const val OWN_LIMIT = 100
 
         /** The fake's pictures' end (epoch seconds). */
         const val EXP = 1_900_000_000L

@@ -73,7 +73,8 @@ import org.robolectric.annotation.GraphicsMode
 /**
  * Home and the Collections page in every theme, on the JVM at 1920 x 1080 (as ThemeShotsTest, whose setup this
  * copies), with the top bar: Home as Continue watching (with an Undo card) and then Up next under the hero (the
- * focused card's picture and facts); Continue watching empty; Up next empty; both empty; the Remove sheet; the
+ * focused card's picture and facts); Continue watching empty; Up next empty; both empty; the Remove sheet; TV 1.2's
+ * hidden show's Undo card in Up next and the four-button menu with Hide show; the
  * Collections page, every collection A to Z (and Z to A by its order button, tv-1.0-r1), and its line when the server
  * has none. Run it with
  * `.\gradlew.bat :app:testNixieDebugUnitTest --tests "*NixieHomeShotsTest*"`; the images land in
@@ -138,6 +139,29 @@ class NixieHomeShotsTest(private val theme: NixieThemeId) {
         }
     }
 
+    // TV 1.2 (B8): a show hidden from Up next on Silo: its Undo card in its place, with the focus.
+    @Test
+    fun hidden() = shot("home-hidden", focusOn = "Show hidden") {
+        Home(listOf(harbour, salt), upNext, hidden = setOf(upNext[1].id))
+    }
+
+    // TV 1.2 (B8): a Silo episode's menu with its four buttons and the words about Hide show; the focus on Hide show.
+    @Test
+    fun hideMenu() = shot("home-hide-menu", focusOn = "Hide show") {
+        Box(Modifier.fillMaxSize()) {
+            Column { MediaRow(title = "Continue watching", index = 0) { item { NixieUndoCard("Night Ferry", {}) } } }
+            NixieRemoveSheet(
+                "Iron Lighthouses",
+                onRemove = {},
+                onCancel = {},
+                onDetails = {},
+                removable = true,
+                hideable = true,
+                onHide = {},
+            )
+        }
+    }
+
     @Test
     fun collections() = shot("collections", focusOn = "Archive of Light Collection") { Collections(SETS.size) }
 
@@ -172,6 +196,7 @@ class NixieHomeShotsTest(private val theme: NixieThemeId) {
         continueWatching: List<MediaItem>,
         upNext: List<MediaItem>,
         pending: Set<UUID> = emptySet(),
+        hidden: Set<UUID> = emptySet(),
     ) = Box(Modifier.fillMaxSize()) {
         NixieHomePage(
             continueWatching = continueWatching,
@@ -182,6 +207,7 @@ class NixieHomeShotsTest(private val theme: NixieThemeId) {
             onAskRemove = {},
             onUndo = {},
             pending = pending,
+            hidden = hidden,
         )
         TopNav(
             active = NavTarget.Home,

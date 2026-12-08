@@ -27,16 +27,36 @@ versions, Glacier's release notes up to that version are kept as the base.
 ## Unreleased (1.2)
 
 ### New
+- Your watchlist, on Silo: Home has a row of the newest titles on the profile's watchlist, after Up next. OK on one
+  opens its page
+- Holiday rows, on Silo: Silo's seasonal picks come to Home in Nixie's own rows and order: Halloween in October,
+  Thanksgiving from 1 November to Thanksgiving Day, Christmas from 20 November to the end of December. A holiday's row
+  shows only once Silo's own seasonal row is on that holiday, and out of season there is no row
+- See all, on Silo: a row that holds more than Home shows ends with See all, which opens the whole row on its own page
+  (Continue watching and Up next go past their 16 titles there, up to 200; a longer row says "200+"). On that page OK
+  on a Continue watching or Up next card plays it and holding OK opens its menu with Details, as on Home
+- Home keeps its look with these rows: they come up a row at a time as you go down to them, and Home goes back to
+  Continue watching, each row at its first title, when you leave the rows. A title or a whole row that goes while you
+  are on it hands its place to the one beside it
+- Hide show, on Silo: hold OK on an episode in Continue watching or Up next and pick Hide show. The whole show leaves
+  both rows until you watch it again, and Undo puts it back. If a watch service is connected to Silo, Silo may tell it
+  you dropped the show; the menu says so before you pick it.
 - Search opens on the system keyboard's key: press OK and type, or speak where the TV's keyboard has a microphone
   key. Back from the results comes back to that key
 - The TV can open Nixie's search with words: Android's search and Google's "search in an app" open the search page
-  with them, and the remote's search key opens it while Nixie is in front
+  with them. The remote's search key opens it while Nixie is in front, except in a film, a trailer or Live TV and on
+  the search page itself, where the key does what the TV does with it
 
 ### Improved
-- On Silo, the Collections page opens at once when it was opened before (it is read again behind it, and what
-  changed shows in place), and its first open reads the libraries' collections side by side
-- On Silo, Home's first moments after a start are smoother: its rows are read and made into cards in the
-  background, and the app's font is read beside the start instead of while the first screen is drawn
+- On Silo, the Collections page opens at once when it was opened a little earlier (it is read again behind it, and
+  what changed shows in place), and its first open reads the libraries' collections side by side
+- Less work waits on the screen at a start: the app's font is read beside the start, and on Silo Home's rows are read
+  and made into cards in the background. The first screen itself still takes as long to draw as before
+
+### Fixed
+- On Silo, Continue watching and Up next list everything again, on Home and in the TV's own Continue watching row:
+  since 1.1, together they stopped at the number of titles Silo's own Continue watching row is set to show, so the
+  TV's row could drop from 34 titles to 20
 
 ## [1.1.1] - 2026-12-08
 

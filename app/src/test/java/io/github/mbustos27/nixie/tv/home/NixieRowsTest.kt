@@ -5,11 +5,18 @@ package io.github.mbustos27.nixie.tv.home
 import io.github.glacier_jellyfin.androidtv.core.data.media.HomeContent
 import io.github.glacier_jellyfin.androidtv.core.data.media.ItemKind
 import io.github.glacier_jellyfin.androidtv.core.data.media.MediaItem
+import io.github.mbustos27.nixie.tv.data.NixieHoliday
+import io.github.mbustos27.nixie.tv.data.NixieHomeExtras
+import io.github.mbustos27.nixie.tv.data.NixieRowIds
+import io.github.mbustos27.nixie.tv.data.NixieSeasonalRow
 import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** Nixie: every row Home builds from its own lists is kept by the one keep-focus hook. */
+/**
+ * Nixie: every row Home builds from its own lists is kept by the one keep-focus hook; TV 1.2 (rows): the watchlist's
+ * and every holiday's row too, See all's card last, and a row left with no card hands the focus to another row.
+ */
 class NixieRowsTest {
 
     private fun item(n: Long) = MediaItem(
@@ -53,5 +60,47 @@ class NixieRowsTest {
             ),
             nixieRows(content),
         )
+    }
+
+    @Test
+    fun `the watchlist's and every holiday's rows are kept too, with See all's card last`() {
+        val content = HomeContent(
+            libraries = emptyList(),
+            continueWatching = listOf(item(1)),
+            upNext = emptyList(),
+            latest = emptyList(),
+            nixieExtras = NixieHomeExtras(
+                watchlist = listOf(item(5), item(6)),
+                seasonal = listOf(NixieSeasonalRow(NixieHoliday.Christmas, listOf(item(7)))),
+                more = setOf(NixieRowIds.CONTINUE, NixieRowIds.WATCHLIST),
+            ),
+        )
+        assertEquals(
+            listOf("continue-${UUID(4, 1)}", "nixie-see-all-continue"),
+            nixieRows(content)[NixieRow.ContinueWatching],
+        )
+        assertEquals(
+            mapOf(
+                NixieRowIds.WATCHLIST to listOf(
+                    "nixie-watchlist-${UUID(4, 5)}",
+                    "nixie-watchlist-${UUID(4, 6)}",
+                    "nixie-see-all-watchlist",
+                ),
+                "seasonal-thanksgiving" to emptyList(),
+                "seasonal-christmas" to listOf("nixie-seasonal-christmas-${UUID(4, 7)}"),
+                "seasonal-halloween" to emptyList(),
+            ),
+            nixieExtraRows(content),
+        )
+        assertEquals("before the content, none", setOf(null), nixieExtraRows(null).values.toSet())
+    }
+
+    @Test
+    fun `a row left with no card hands the focus to the next row's first card, else the one before's`() {
+        val rows = listOf(listOf("cw1"), emptyList(), listOf("w1", "w2"), null, listOf("x1"))
+        assertEquals("w1", focusOnRowGone(rows, 0))
+        assertEquals("x1", focusOnRowGone(rows, 2))
+        assertEquals("the last row: the one before", "w1", focusOnRowGone(rows, 4))
+        assertEquals(null, focusOnRowGone(listOf(emptyList(), null), 0))
     }
 }
