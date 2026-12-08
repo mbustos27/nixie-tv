@@ -67,6 +67,8 @@ class FewerClicksGate {
         Remote.menu()
         Screen.waitFor(DETAILS, SHEET_MS, "the card's menu (Details) on Up next's $card")
         check(!Screen.shows(REMOVE_CW)) { "Up next's menu offers '$REMOVE_CW'" }
+        // TV 1.2 (B8): Hide show is Silo's (its home dismissals); a Jellyfin server's menu has none.
+        check(!Screen.shows(HIDE_SHOW)) { "Up next's menu on Jellyfin offers '$HIDE_SHOW'" }
         check(Screen.focusedText().contains(CANCEL)) { "Up next's menu opened on '${Screen.focusedText()}', not Cancel" }
         Remote.focusOn(DETAILS, { Remote.right() }, max = 2, keyName = "Right")
         Remote.ok()
@@ -138,5 +140,6 @@ class FewerClicksGate {
         const val DETAILS = "Details"
         const val CANCEL = "Cancel"
         const val REMOVE_CW = "Remove"
+        const val HIDE_SHOW = "Hide show"
     }
 }

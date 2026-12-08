@@ -724,3 +724,19 @@ Home videos); the fake Silo's `settings/values` routes.
 | `app/.../profiles/ProfilesScreen.kt` | The initial's state keyed by `SiloImages.pictureKey` | Silo signs a picture's URL anew at every answer: the initial flashed over it |
 | `core/data/.../playback/StreamBudget.kt` | `withRoom` (one function) | A Silo step up only with 15 percent room |
 | `app/.../player/PlayerViewModel.kt`, `detail/DetailViewModel.kt` | Kept subtitles through `ifKept` | "Use the subtitles of the last title" off: nothing kept is used or kept |
+
+## TV 1.2, B8: Hide show on Silo (tv12-hide, 2026-12-08)
+
+Desktop 1.12's "Hide show from Continue watching and Next up" on the TV, Silo profiles only (Silo's home dismissals).
+Nixie's own files: `core/data/.../nixie/tv/data/ShowHides.kt` (every card of the show out of both rows, the Undo, a
+failed hide that puts back only its own cards), `core/data/.../nixie/tv/silo/SiloHides.kt` (`PUT`/`DELETE
+home/dismissals/{surface}/{id}`, the card's `progress_updated_at` noted from `SiloHome.rowCards`; `SiloHideServer`),
+`home/NixieHomeRows.kt` (the menu's Hide show and its words, a wider sheet with it, `NixieUndoCard`'s `said`),
+`home/NixieHomePage.kt` (`hidden`, `onUndoHide`: the Undo card in either row), `res/values*/nixie_tv12_hide_strings.xml`.
+Tests `ShowHidesTest`, `SiloHidesTest` (the fake `HomeSilo` takes dismissals as the contract has them), `HomeHideTest`,
+`NixieHideMenuFitTest`, more cases in `NixieRemoveSheetTest` and two shots in `NixieHomeShotsTest`.
+
+| File | Change | Why |
+|---|---|---|
+| `app/.../home/HomeViewModel.kt` | `nixieHides` (`ShowHides` over `SiloHideServer`), `nixieHideMenu` (`offered`, `confirm`: an inner class, so Glacier's class keeps its function count); Up next's own answer kept (`nixieUpNextAnswer`, `nixieHidesAsked`) and both rows drawn through `nixieShown`; the hides' changes, Undo (a quiet reload), the launcher's rows and the toasts followed (`nixieFollowHides`, `nixieHideWords`) | Hide show: both rows at once, cards back in their places after a failure or an Undo, no request on Jellyfin |
+| `app/.../home/HomeScreen.kt` | `hidden` and `onUndoHide` to the page (Undo gives the card back the focus); the menu's `hideable` and `onHide`; a hide Silo didn't take gives its card the focus its Undo card had (`returned`) | Desktop 1.12's lessons: the focus after Undo and after a failure |

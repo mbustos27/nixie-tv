@@ -237,6 +237,7 @@ object SiloHome {
         rows.add(found.section.items)
         if (found.section.hasMore && !rows.full) moreOfSection(silo, found.id, rows)
         val cards = SiloRowCards(rows.inProgress, rows.nextUp)
+        SiloHides.note(silo, cards.inProgress) // TV 1.2 (B8): each card's progress_updated_at, for its hide
         return rules?.let { withRules(silo, cards, it, nextUpMost) } ?: cards
     }
 

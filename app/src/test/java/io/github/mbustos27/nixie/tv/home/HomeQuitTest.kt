@@ -39,6 +39,7 @@ import io.github.glacier_jellyfin.androidtv.update.UpdateViewModel
 import io.github.mbustos27.nixie.tv.data.ContinueWatchingRemovals
 import io.github.mbustos27.nixie.tv.data.RemovalServer
 import io.github.mbustos27.nixie.tv.data.ResumeSnapshot
+import io.github.mbustos27.nixie.tv.data.ShowHides
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -87,6 +88,8 @@ class HomeQuitTest {
         every { events } returns emptyFlow()
         every { pin } returns PinGate(scope, mockk<ParentalControl>(relaxed = true)) { }
         every { nixieRemovals } returns ContinueWatchingRemovals(scope, removalServer, { "s1/ana" })
+        // TV 1.2 (B8): Home follows its hides too (nothing hidden here)
+        every { nixieHides } returns ShowHides(scope, mockk(relaxed = true), { "s1/ana" })
         every { nixieRemoveAsk } returns MutableStateFlow(null)
     }
 

@@ -44,6 +44,8 @@ class MenusGate {
         check(
             Screen.focusedText().contains(CANCEL),
         ) { "the card's menu opened with the focus on '${Screen.focusedText()}', not Cancel" }
+        // TV 1.2 (B8): Hide show is Silo's (its home dismissals); a Jellyfin server's menu has none.
+        check(!Screen.shows(HIDE_SHOW)) { "the card's menu on Jellyfin offers '$HIDE_SHOW'" }
         Remote.back()
         check(waitUntil(SHEET_MS) { !Screen.shows(CW_SHEET) }) { "Back did not close the card's menu" }
         check(
@@ -245,6 +247,7 @@ class MenusGate {
         const val CONTINUE_ROW = "Continue watching"
         const val CANCEL = "Cancel"
         const val REMOVE = "Remove"
+        const val HIDE_SHOW = "Hide show"
         const val UNDO = "Select to undo"
         const val QUIT_TITLE = "Quit Nixie?"
         const val QUIT = "Quit"

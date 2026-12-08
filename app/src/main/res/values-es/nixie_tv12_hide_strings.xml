@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Nixie contributors -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- TV 1.2 (B8): Hide show from Continue watching and Up next, on Silo (its home dismissals), with an Undo. -->
+<resources>
+    <string name="nixie_hide_show">Ocultar serie</string>
+    <string name="nixie_hide_menu_body">Ocultar serie quita %1$s de Seguir viendo y A continuación hasta que la vuelvas a ver. Si hay un servicio de seguimiento conectado, Silo puede avisarle de que dejaste la serie.</string>
+    <string name="nixie_hide_undo_card">Serie oculta</string>
+    <string name="nixie_hide_hidden">%1$s queda oculta en Seguir viendo y A continuación hasta que la vuelvas a ver. Si hay un servicio de seguimiento conectado, Silo puede avisarle de que dejaste la serie.</string>
+    <string name="nixie_hide_not_hidden_refused">No se pudo ocultar %1$s: Silo lo rechazó.</string>
+    <string name="nixie_hide_not_hidden_busy">No se pudo ocultar %1$s: Silo pidió esperar. Vuelve a intentarlo en un minuto.</string>
+    <string name="nixie_hide_not_hidden_unreachable">No se pudo ocultar %1$s: Silo no respondió.</string>
+    <string name="nixie_hide_not_hidden_problem">No se pudo ocultar %1$s: Silo tuvo un problema con eso ahora mismo. Vuelve a intentarlo en un minuto.</string>
+    <string name="nixie_hide_not_back_refused">No se pudo volver a mostrar %1$s: Silo lo rechazó. Sigue oculta hasta que la vuelvas a ver.</string>
+    <string name="nixie_hide_not_back_busy">No se pudo volver a mostrar %1$s: Silo pidió esperar. Sigue oculta hasta que la vuelvas a ver.</string>
+    <string name="nixie_hide_not_back_unreachable">No se pudo volver a mostrar %1$s: Silo no respondió. Sigue oculta hasta que la vuelvas a ver.</string>
+    <string name="nixie_hide_not_back_problem">No se pudo volver a mostrar %1$s: Silo tuvo un problema con eso ahora mismo. Sigue oculta hasta que la vuelvas a ver.</string>
+</resources>

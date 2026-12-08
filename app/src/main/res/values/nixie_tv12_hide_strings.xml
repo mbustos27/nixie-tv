@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Nixie contributors -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- TV 1.2 (B8): Hide show from Continue watching and Up next, on Silo (its home dismissals), with an Undo. -->
+<resources>
+    <string name="nixie_hide_show">Hide show</string>
+    <string name="nixie_hide_menu_body">Hide show takes %1$s out of Continue watching and Up next until you watch it again. If a watch service is connected, Silo may tell it you dropped the show.</string>
+    <string name="nixie_hide_undo_card">Show hidden</string>
+    <string name="nixie_hide_hidden">%1$s is hidden from Continue watching and Up next until you watch it again. If a watch service is connected, Silo may tell it you dropped the show.</string>
+    <string name="nixie_hide_not_hidden_refused">Couldn\'t hide %1$s: Silo refused it.</string>
+    <string name="nixie_hide_not_hidden_busy">Couldn\'t hide %1$s: Silo asked Nixie to wait. Try again in a minute.</string>
+    <string name="nixie_hide_not_hidden_unreachable">Couldn\'t hide %1$s: Silo didn\'t answer.</string>
+    <string name="nixie_hide_not_hidden_problem">Couldn\'t hide %1$s: Silo had a problem with it just now. Try again in a minute.</string>
+    <string name="nixie_hide_not_back_refused">Couldn\'t put %1$s back: Silo refused it. It stays hidden until you watch it again.</string>
+    <string name="nixie_hide_not_back_busy">Couldn\'t put %1$s back: Silo asked Nixie to wait. It stays hidden until you watch it again.</string>
+    <string name="nixie_hide_not_back_unreachable">Couldn\'t put %1$s back: Silo didn\'t answer. It stays hidden until you watch it again.</string>
+    <string name="nixie_hide_not_back_problem">Couldn\'t put %1$s back: Silo had a problem with it just now. It stays hidden until you watch it again.</string>
+</resources>
