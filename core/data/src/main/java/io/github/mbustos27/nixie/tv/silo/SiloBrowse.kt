@@ -23,6 +23,22 @@ import io.github.glacier_jellyfin.androidtv.core.log.Log
 import io.github.mbustos27.nixie.tv.data.library.NixieLibraryPaging
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
@@ -377,6 +393,10 @@ class SiloBrowse(ageFilter: AgeFilter? = null) {
     private val locals = LinkedHashMap<String, Kept<List<MediaItem>>>()
     private val filters = HashMap<String, Kept<SiloFilters>>()
 
+    // TV 1.2 (queue 1): the lists read again behind the one shown, and where those reads run (tests set their own)
+    private val behindKeys = HashSet<String>()
+    internal var behind: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     // each list's page ends: the grid's place after a page -> Silo's place after it (see fill)
     private val ends = HashMap<String, LinkedHashMap<Int, Int>>()
 
@@ -718,31 +738,78 @@ class SiloBrowse(ageFilter: AgeFilter? = null) {
     /**
      * [query]'s genres or collections by name, Z to A only when the list goes by name Z to A (a collection has no date,
      * year or length: another sort lists them A to Z). A list's first page reads it again unless it was just read.
+     *
+     * TV 1.2 (queue 1, the owner's box: the Collections page took 3.5 s from the server at every open): a list read
+     * before for this profile and age limit shows at once on its first page, and is read again behind it
+     * ([readBehind]); what changed then shows in place ([relisted]). A later page while that read runs takes what was
+     * kept too.
      */
     private suspend fun local(
         reader: SiloCatalogReader,
         query: LibraryQuery,
         fresh: Boolean,
     ): List<MediaItem> {
-        val key = localKey(reader.owner, query)
+        val key = localKey(reader.owner, query) + "\n" + age?.hidden() // TV 1.2 (queue 1): kept per age limit too
         val most = if (fresh) LOCAL_FRESH_MS else SiloPager.KEPT_FOR_MS
-        val kept = synchronized(lock) { locals[key] }?.takeIf { now() - it.at <= most }
-        val items = if (kept != null) {
-            kept.value
-        } else {
-            val read = when (SiloCatalogQuery.shape(query)) {
-                SiloCatalogQuery.Shape.Genres -> genres(reader, query)
-                else -> screen(collections(reader, query))
+        val kept = synchronized(lock) { locals[key] }
+        val items = when {
+            kept != null && now() - kept.at <= most -> kept.value
+
+            kept != null && (fresh || synchronized(lock) { key in behindKeys }) -> kept.value.also {
+                if (fresh) readBehind(reader, query, key, it)
             }
-            synchronized(lock) {
-                if (locals.size >= LOCALS_MOST) locals.remove(locals.keys.first())
-                locals[key] = Kept(now(), read)
-            }
-            read
+
+            else -> readLocal(reader, query, key)
         }
         val byName = items.sortedWith(compareBy(NameOrder) { it.title })
         return if (query.sort == LibrarySort.Title && query.orderDescending) byName.reversed() else byName
     }
+
+    /** [query]'s genres or collections read from Silo, and kept under [key]. */
+    private suspend fun readLocal(
+        reader: SiloCatalogReader,
+        query: LibraryQuery,
+        key: String,
+    ): List<MediaItem> {
+        val read = when (SiloCatalogQuery.shape(query)) {
+            SiloCatalogQuery.Shape.Genres -> genres(reader, query)
+            else -> screen(collections(reader, query))
+        }
+        synchronized(lock) {
+            if (locals.size >= LOCALS_MOST && key !in locals) locals.remove(locals.keys.first())
+            locals[key] = Kept(now(), read)
+        }
+        return read
+    }
+
+    /**
+     * TV 1.2 (queue 1): [query]'s list read again behind the one [shown] from what was kept (once at a time per list);
+     * when it differs, [relisted] tells the page. A failed read keeps what was shown.
+     */
+    @Suppress("TooGenericExceptionCaught") // whatever failed, what was shown stays; a log line, no screen change
+    private fun readBehind(
+        reader: SiloCatalogReader,
+        query: LibraryQuery,
+        key: String,
+        shown: List<MediaItem>,
+    ) {
+        if (!synchronized(lock) { behindKeys.add(key) }) return
+        behind.launch {
+            try {
+                val read = readLocal(reader, query, key)
+                if (read.map(::listed) != shown.map(::listed)) relistedFlow.tryEmit(query)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.i(TAG, "A list read again behind the one shown failed (${e.javaClass.simpleName}); it stays")
+            } finally {
+                synchronized(lock) { behindKeys.remove(key) }
+            }
+        }
+    }
+
+    // what a list shows of an entry: its title and its count (a picture's address changes at every read)
+    private fun listed(item: MediaItem) = Triple(item.id, item.title, item.childCount)
 
     private fun localPosition(
         items: List<MediaItem>,
@@ -770,45 +837,63 @@ class SiloBrowse(ageFilter: AgeFilter? = null) {
      * As desktop's: what was read is kept when one list, one tab or one card fails; it fails only when nothing could be
      * read. Collections can't be favourites on Silo: the heart toggle lists none.
      */
-    private suspend fun collections(reader: SiloCatalogReader, query: LibraryQuery): List<MediaItem> {
-        if (query.favoritesOnly) return emptyList()
+    private suspend fun collections(reader: SiloCatalogReader, query: LibraryQuery): List<MediaItem> = coroutineScope {
+        if (query.favoritesOnly) return@coroutineScope emptyList()
         val found = Found(reader)
-        val library = query.libraryId?.let { reader.mapper.ids.toNative(it, SiloIdKind.Library) ?: return emptyList() }
+        val library = query.libraryId?.let {
+            reader.mapper.ids.toNative(it, SiloIdKind.Library) ?: return@coroutineScope emptyList()
+        }
         if (library != null) {
             found.add(tab(reader, library), library)
-            return found.items
+            return@coroutineScope found.items
         }
+        // TV 1.2 (queue 1): the profile's own collections are read beside the server's, not after them
+        val own = if (query.nixieAllCollections) async { ownCollections(reader) } else null
         val shelves = shelves(reader, query, found)
-        if (!query.nixieAllCollections) return found.items.also { shelves.getOrThrow() }
-        try {
-            found.add(cardsOf(reader.get(OWN_COLLECTIONS).obj()["items"]), null, personal = true)
-        } catch (e: SiloError) {
+        if (own == null) return@coroutineScope found.items.also { shelves.getOrThrow() }
+        own.await().onSuccess { found.add(it, null, personal = true) }.onFailure { e ->
             shelves.getOrThrow() // nothing could be read: the server's failure
-            Log.i(TAG, "The profile's collections couldn't be read (${e.failure} ${e.status}); the server's are listed")
+            val error = e as SiloError
+            Log.i(TAG, "The profile's collections couldn't be read (${error.failure} ${error.status})")
         }
-        return found.items
+        found.items
+    }
+
+    // the profile's own collections; a refusal as a failure, anything else thrown
+    private suspend fun ownCollections(reader: SiloCatalogReader): Result<List<SiloCollectionCard>> = try {
+        Result.success(cardsOf(reader.get(OWN_COLLECTIONS).obj()["items"]))
+    } catch (e: SiloError) {
+        Result.failure(e)
     }
 
     /**
      * The server's collections into [found]: every library's on the top bar's page, a kind's own libraries' on its
-     * Collections tab; a shelf that shows fewer than it holds, its tab (failing that, what the shelf shows).
+     * Collections tab; a shelf that shows fewer than it holds, its tab (failing that, what the shelf shows). TV 1.2
+     * (queue 1): the tabs are read side by side, [TABS_AT_ONCE] at most, and added in the shelves' order.
      */
     private suspend fun shelves(
         reader: SiloCatalogReader,
         query: LibraryQuery,
         found: Found,
-    ): Result<Unit> {
-        val kinds = if (query.nixieAllCollections) null else libraryKinds(reader)
+    ): Result<Unit> = coroutineScope {
+        val kinds = if (query.nixieAllCollections) null else async { libraryKinds(reader) }
         val shelves = try {
             reader.get(SERVER_COLLECTIONS).obj()["libraries"].elements().mapNotNull(::shelfOf)
         } catch (e: SiloError) {
-            return Result.failure(e)
+            kinds?.cancel()
+            return@coroutineScope Result.failure(e)
         }
-        for (shelf in shelves.filter { kinds == null || kinds[it.libraryId] == query.kind }) {
-            val cards = if (shelf.total > shelf.collections.size) partial { tab(reader, shelf.libraryId) } else null
-            found.add(cards ?: shelf.collections, shelf.libraryId)
-        }
-        return Result.success(Unit)
+        val ofKind = kinds?.await()
+        val listed = shelves.filter { ofKind == null || ofKind[it.libraryId] == query.kind }
+        val gate = Semaphore(TABS_AT_ONCE)
+        val tabs = listed.map { shelf ->
+            async {
+                if (shelf.total <= shelf.collections.size) return@async null
+                gate.withPermit { partial { tab(reader, shelf.libraryId) } }
+            }
+        }.awaitAll()
+        listed.zip(tabs).forEach { (shelf, cards) -> found.add(cards ?: shelf.collections, shelf.libraryId) }
+        Result.success(Unit)
     }
 
     private suspend fun <T> partial(read: suspend () -> T): T? = try {
@@ -892,6 +977,29 @@ class SiloBrowse(ageFilter: AgeFilter? = null) {
         internal const val BOXSET = "boxset"
 
         private const val SEEN_MOST = 4_096
+
+        /** TV 1.2 (queue 1): the libraries' Collections tabs read at once for the Collections page. */
+        const val TABS_AT_ONCE = 4
+
+        // TV 1.2 (queue 1): see relisted
+        private val relistedFlow = MutableSharedFlow<LibraryQuery>(
+            extraBufferCapacity = 8,
+            onBufferOverflow = BufferOverflow.DROP_OLDEST,
+        )
+
+        /**
+         * TV 1.2 (queue 1): a list shown from what was kept and read again behind it ([local]) came back different: its
+         * query, so the page showing the same list ([sameList]) loads it again in place.
+         */
+        val relisted: SharedFlow<LibraryQuery> = relistedFlow.asSharedFlow()
+
+        /** [relisted], for the list a page shows now ([shown]: its query then) only. */
+        fun relistedAs(shown: () -> LibraryQuery): Flow<LibraryQuery> = relisted.filter { sameList(it, shown()) }
+
+        /** Whether [a] and [b] list the same genres or collections (as [localKey] keeps them), whatever their order. */
+        fun sameList(a: LibraryQuery, b: LibraryQuery): Boolean =
+            a.kind == b.kind && a.libraryId == b.libraryId && a.scope == b.scope &&
+                a.nixieAllCollections == b.nixieAllCollections && a.favoritesOnly == b.favoritesOnly
         private const val SERVER_COLLECTIONS = "/api/v2/collections/server"
         private const val OWN_COLLECTIONS = "/api/v2/collections"
 
