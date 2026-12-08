@@ -20,6 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.jellyfin.sdk.api.client.exception.InvalidStatusException
 import org.jellyfin.sdk.api.client.extensions.localizationApi
 import org.jellyfin.sdk.api.client.extensions.userApi
 import org.jellyfin.sdk.model.api.SubtitlePlaybackMode
@@ -56,6 +57,12 @@ data class ServerPreferences(
 /** A language the server knows, for the language pickers. */
 data class Language(val code: String, val name: String)
 
+/**
+ * Nixie (TV 1.1.1): why the last [ServerPreferencesRepository.refresh] got no preferences: the server wasn't reached, or
+ * it answered with a refusal (Silo's 404 for a settings route it lacks said "cannot be reached" in Settings before).
+ */
+enum class PreferencesFailure { Unreachable, Refused }
+
 @Singleton
 class ServerPreferencesRepository @Inject constructor(
     private val sessions: SessionManager,
@@ -83,22 +90,42 @@ class ServerPreferencesRepository @Inject constructor(
         }
     }
 
+    /** Nixie (TV 1.1.1): why the last [refresh] got nothing; null when it got the preferences. */
+    @Volatile
+    var lastFailure: PreferencesFailure? = null
+        private set
+
     /** Loads the preferences again; other clients may have changed them. */
     suspend fun refresh(): ServerPreferences? = withContext(Dispatchers.IO) {
         val session = sessions.session.value ?: return@withContext null
         session.silo?.let { silo ->
             // Nixie (TV 1.1, E): Silo's own resolved settings
-            val read = nixieSilo.refresh(silo)
+            var failure = PreferencesFailure.Unreachable
+            val read = nixieSilo.refresh(silo) { e ->
+                // Nixie (TV 1.1.1): Silo answered, with a refusal
+                if (e.failure !=
+                    io.github.mbustos27.nixie.tv.silo.SiloFailure.Unreachable
+                ) {
+                    failure = PreferencesFailure.Refused
+                }
+            }
+            lastFailure = failure.takeIf { read == null }
             if (read != null && sessions.session.value === session) _preferences.value = read
             return@withContext read
         }
         try {
             session.api.userApi.getCurrentUser().content.configuration?.toPreferences()
                 ?.also { if (sessions.session.value === session) _preferences.value = it }
+                .also { lastFailure = null }
         } catch (e: CancellationException) {
             throw e
+        } catch (e: InvalidStatusException) {
+            Log.w(TAG, "Loading the user configuration was refused (${e.status})")
+            lastFailure = PreferencesFailure.Refused // Nixie (TV 1.1.1): an answer, not an unreachable server
+            null
         } catch (e: Exception) {
             Log.w(TAG, "Loading the user configuration failed", e)
+            lastFailure = PreferencesFailure.Unreachable
             null
         }
     }

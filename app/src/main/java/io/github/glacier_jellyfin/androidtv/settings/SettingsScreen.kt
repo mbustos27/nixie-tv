@@ -1429,6 +1429,14 @@ private fun hdAudioRow(current: HdAudioOutput, viewModel: SettingsViewModel): Se
     )
 }
 
+/** Nixie (TV 1.1.1): the server's preferences couldn't be read: unreachable, or a refusal (never called unreachable). */
+@Composable
+private fun serverUnavailable(state: SettingsUiState): String? = when {
+    !state.serverFailed -> null
+    state.serverRefused -> stringResource(R.string.nixie_settings_server_refused)
+    else -> stringResource(R.string.settings_server_unavailable)
+}
+
 @Composable
 private fun audioRows(
     state: SettingsUiState,
@@ -1437,7 +1445,7 @@ private fun audioRows(
 ): List<SettingGroup> {
     val playback = state.profile.playback
     val server = state.server
-    val unavailable = stringResource(R.string.settings_server_unavailable).takeIf { state.serverFailed }
+    val unavailable = serverUnavailable(state)
     return listOf(
         SettingGroup(
             stringResource(R.string.settings_group_output),
@@ -1511,7 +1519,7 @@ private fun subtitleRows(
         }
     }
     val server = state.server
-    val unavailable = stringResource(R.string.settings_server_unavailable).takeIf { state.serverFailed }
+    val unavailable = serverUnavailable(state)
     val modes = listOf(
         Triple(SubtitleMode.Default, R.string.settings_sub_mode_default, R.string.settings_sub_mode_default_sub),
         Triple(SubtitleMode.Smart, R.string.settings_sub_mode_smart, R.string.settings_sub_mode_smart_sub),

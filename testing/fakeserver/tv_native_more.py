@@ -18,6 +18,8 @@ saw on the local QA server (docs/SILO-NATIVE.md):
   `sort=rating_tmdb` (the rating sort Silo takes).
 - A curated collection's titles list through GET /catalog?source=library_collection&collection_id=, as the personal ones and box
   sets do.
+- TV 1.1.1: GET /settings/values/effective?keys= (the profile's resolved playback preferences) and PUT/DELETE
+  /settings/values/{key}?scope=profile, as the QA server answers them: Settings' language rows read them on Silo.
 """
 import json
 import re
@@ -118,7 +120,64 @@ def _route(items_mod, sn, outer, h, method, r, sid):
         if profile is not None:
             _personal(items_mod, sn, outer, h, urllib.parse.unquote(m.group(1)))
         return True
+    if r == "/settings/values/effective" and method == "GET":
+        profile = sn.viewer(outer, h, sid)
+        if profile is not None:
+            _effective(outer, h, profile)
+        return True
+    m = re.fullmatch(r"/settings/values/([^/]+)", r)
+    if m and method in ("PUT", "DELETE"):
+        profile = sn.viewer(outer, h, sid)
+        if profile is not None:
+            _setting(sn, outer, h, method, profile, urllib.parse.unquote(m.group(1)))
+        return True
     return False
+
+
+# ---- settings (TV 1.1.1): the profile's playback preferences, as the QA server answers them
+
+SETTINGS_DEFAULTS = {
+    "playback.audio_language": None,
+    "playback.subtitle_language": None,
+    "playback.subtitle_mode": "auto",
+    "playback.show_forced_subtitles": True,
+    "playback.auto_play_next": True,
+}
+
+
+def _settings(outer, profile):
+    store = getattr(outer, "tv_settings", None)
+    if store is None:
+        store = outer.tv_settings = {}
+    return store.setdefault(profile, {})
+
+
+def _effective(outer, h, profile):
+    """GET /settings/values/effective?keys=..: each known key's resolved value (the profile's own, else the default)."""
+    asked = [k for k in (h.q_raw.get("keys") or []) if k in SETTINGS_DEFAULTS] or list(SETTINGS_DEFAULTS)
+    own = _settings(outer, profile)
+    items = [{"key": k, "value": own.get(k, SETTINGS_DEFAULTS[k]), "scope": "profile" if k in own else "default"}
+             for k in asked]
+    return h._json(200, {"items": items})
+
+
+def _setting(sn, outer, h, method, profile, key):
+    """PUT or DELETE /settings/values/{key}?scope=profile: the profile's own value set, or removed (404 when it has none)."""
+    if key not in SETTINGS_DEFAULTS:
+        return sn.problem(h, 404, "not_found", "Setting not found")
+    if (h._one("scope") or "") != "profile":
+        return sn.invalid(h, "query.scope", "invalid", "Only scope=profile is open to a profile.")
+    own = _settings(outer, profile)
+    if method == "DELETE":
+        if key not in own:
+            return sn.problem(h, 404, "not_found", "No value at this scope")
+        del own[key]
+        return h._send(204)
+    body = h._body()
+    if "value" not in body:
+        return sn.invalid(h, "body.value", "required", "The value is required.")
+    own[key] = body["value"]
+    return h._json(200, {"key": key, "value": own[key], "scope": "profile"})
 
 
 # ---- rules (groups)

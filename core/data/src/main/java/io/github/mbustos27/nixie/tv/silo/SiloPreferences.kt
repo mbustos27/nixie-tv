@@ -76,11 +76,15 @@ class SiloPreferences internal constructor(private val local: () -> SharedPrefer
         }?.apply()
     }
 
-    /** [read], or null (logged) when Silo couldn't be asked: ServerPreferencesRepository's refresh on Silo. */
-    suspend fun refresh(silo: SiloSession): ServerPreferences? = try {
+    /**
+     * [read], or null (logged) when Silo couldn't be asked: ServerPreferencesRepository's refresh on Silo.
+     * TV 1.1.1: [failed] hears why (Silo not reached, or Silo's refusal), so Settings doesn't call a refusal unreachable.
+     */
+    suspend fun refresh(silo: SiloSession, failed: (SiloError) -> Unit = {}): ServerPreferences? = try {
         read(silo)
     } catch (e: SiloError) {
-        Log.w(TAG, "Loading the profile's preferences from Silo failed (${e.failure} ${e.status})")
+        Log.w(TAG, "Loading the profile's preferences from Silo failed (${e.failure} ${e.status} ${e.code.orEmpty()})")
+        failed(e)
         null
     }
 

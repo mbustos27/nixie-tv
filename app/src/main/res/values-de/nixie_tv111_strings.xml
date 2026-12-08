@@ -8,4 +8,6 @@
     <string name="nixie_skip_hide">Ausblenden</string>
     <string name="nixie_silo_code_enter">Dort anmelden und diesen Code eingeben:</string>
     <string name="nixie_player_higher">Verbindung wieder besser · wechselt zu höherer Qualität</string>
+    <!-- TV 1.1.1: the server answered, with a refusal: never "cannot be reached" -->
+    <string name="nixie_settings_server_refused">Nicht verfügbar · der Server gibt diese Einstellungen nicht heraus</string>
 </resources>

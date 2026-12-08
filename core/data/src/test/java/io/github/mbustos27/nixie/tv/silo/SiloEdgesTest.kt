@@ -18,6 +18,7 @@ import io.github.glacier_jellyfin.androidtv.core.data.media.AgeFilter
 import io.github.glacier_jellyfin.androidtv.core.data.media.ItemKind
 import io.github.glacier_jellyfin.androidtv.core.data.media.MediaItem
 import io.github.glacier_jellyfin.androidtv.core.data.settings.DeviceSettings
+import io.github.glacier_jellyfin.androidtv.core.data.settings.PreferencesFailure
 import io.github.glacier_jellyfin.androidtv.core.data.settings.ProfileSettings
 import io.github.glacier_jellyfin.androidtv.core.data.settings.ServerPreferences
 import io.github.glacier_jellyfin.androidtv.core.data.settings.ServerPreferencesRepository
@@ -402,6 +403,19 @@ class SiloEdgesTest {
         val ages = ageLimited(AgeLimit.A12, blockUnrated = true)
         silo.routes["GET /api/v2/catalog/items/movie-tmdb-7"] = { FakeSilo.problem(500, "internal") }
         assertFalse(ages.isLocked(SiloIds.compat(SiloIdKind.Item, "movie-tmdb-7")))
+    }
+
+    @Test
+    fun `Silo's refusal of the preferences is told as a refusal, not an unreachable server`() = runBlocking {
+        // TV 1.1.1 (the review's B7): the fake Silo had no settings route; its 404 read "cannot be reached" in Settings.
+        silo.routes["GET /api/v2/settings/values/effective"] = { FakeSilo.problem(404, "not_found") }
+        val repository = ServerPreferencesRepository(manager, SiloPreferences.standalone())
+        open()
+        assertNull(repository.refresh())
+        assertEquals(PreferencesFailure.Refused, repository.lastFailure)
+        silo.routes["GET /api/v2/settings/values/effective"] = { FakeSilo.Answer(200, effective) }
+        assertEquals("jpn", repository.refresh()?.audioLanguage)
+        assertNull(repository.lastFailure)
     }
 
     @Test

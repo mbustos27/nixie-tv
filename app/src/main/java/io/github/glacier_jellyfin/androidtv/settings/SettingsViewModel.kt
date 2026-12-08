@@ -28,6 +28,7 @@ import io.github.glacier_jellyfin.androidtv.core.data.settings.HomeSettings
 import io.github.glacier_jellyfin.androidtv.core.data.settings.Language
 import io.github.glacier_jellyfin.androidtv.core.data.settings.NavigationSettings
 import io.github.glacier_jellyfin.androidtv.core.data.settings.PlaybackSettings
+import io.github.glacier_jellyfin.androidtv.core.data.settings.PreferencesFailure
 import io.github.glacier_jellyfin.androidtv.core.data.settings.ProfileSettings
 import io.github.glacier_jellyfin.androidtv.core.data.settings.ServerPreferences
 import io.github.glacier_jellyfin.androidtv.core.data.settings.ServerPreferencesRepository
@@ -91,6 +92,8 @@ data class SettingsUiState(
     /** Null while loading or when the server cannot be reached ([serverFailed]). */
     val server: ServerPreferences? = null,
     val serverFailed: Boolean = false,
+    /** Nixie (TV 1.1.1): [serverFailed] because the server answered with a refusal, not because it wasn't reached. */
+    val serverRefused: Boolean = false,
     val languages: List<Language> = emptyList(),
     val languagePicker: LanguageTarget? = null,
     val userName: String = "",
@@ -228,7 +231,14 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             // Another client may have changed them since the app started.
             val server = serverPreferences.refresh()
-            _state.update { it.copy(server = server ?: it.server, serverFailed = server == null && it.server == null) }
+            _state.update {
+                val failed = server == null && it.server == null
+                it.copy(
+                    server = server ?: it.server,
+                    serverFailed = failed,
+                    serverRefused = failed && serverPreferences.lastFailure == PreferencesFailure.Refused,
+                )
+            }
         }
         viewModelScope.launch {
             val languages = serverPreferences.languages()

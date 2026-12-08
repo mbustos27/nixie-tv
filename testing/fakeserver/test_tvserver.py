@@ -795,6 +795,26 @@ class SiloNativeProfileTests(unittest.TestCase):
         compat = s.call("/__harness/silo-compat")[1]
         self.assertEqual((0, 0, 0), (compat["layer"], compat["probe"], compat["handoff"]), compat)
 
+    def test_settings_effective_and_the_profiles_own_values(self):
+        """TV 1.1.1 (B7): Settings' language rows on Silo read the resolved settings; the fake had none, a 404 that
+        Settings called "the server cannot be reached"."""
+        s = self.server()
+        token = self.login(s)["access_token"]
+        keys = "?keys=playback.audio_language&keys=playback.subtitle_mode"
+        status, _, effective = self.profile_call(s, token, "/api/v2/settings/values/effective" + keys)
+        self.assertEqual(200, status)
+        self.assertEqual({"playback.audio_language": None, "playback.subtitle_mode": "auto"},
+                         {i["key"]: i["value"] for i in effective["items"]})
+        status, _, saved = self.profile_call(s, token, "/api/v2/settings/values/playback.audio_language?scope=profile", "PUT",
+                                             {"value": "ja"})
+        self.assertEqual((200, "ja"), (status, saved["value"]))
+        status, _, effective = self.profile_call(s, token, "/api/v2/settings/values/effective" + keys)
+        self.assertEqual("ja", {i["key"]: i["value"] for i in effective["items"]}["playback.audio_language"])
+        self.assertEqual(204, self.profile_call(s, token, "/api/v2/settings/values/playback.audio_language?scope=profile", "DELETE")[0])
+        self.assertEqual(404, self.profile_call(s, token, "/api/v2/settings/values/playback.audio_language?scope=profile", "DELETE")[0])
+        # without a profile, Silo's viewer gate
+        self.assertEqual(422, self.native(s, "/api/v2/settings/values/effective" + keys, token=token)[0])
+
 
 class PinTests(unittest.TestCase):
     def test_the_desktop_server_is_the_pinned_copy(self):
