@@ -8,6 +8,9 @@ import android.app.SearchManager
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -18,8 +21,11 @@ import io.github.glacier_jellyfin.androidtv.MainActivity
 import io.github.glacier_jellyfin.androidtv.R
 import io.github.glacier_jellyfin.androidtv.navigation.HomeRoute
 import io.github.glacier_jellyfin.androidtv.navigation.LibraryRoute
+import io.github.glacier_jellyfin.androidtv.navigation.LiveTvPlayerRoute
+import io.github.glacier_jellyfin.androidtv.navigation.PlayerRoute
 import io.github.glacier_jellyfin.androidtv.navigation.ProfilesRoute
 import io.github.glacier_jellyfin.androidtv.navigation.SearchRoute
+import io.github.glacier_jellyfin.androidtv.navigation.TrailerRoute
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -44,6 +50,7 @@ class NixieSearchLaunchTest {
 
     private lateinit var nav: NavHostController
     private val launches = SearchLaunches()
+    private var hooked by mutableStateOf(true)
 
     private fun host(start: Any = HomeRoute) {
         compose.setContent {
@@ -53,8 +60,11 @@ class NixieSearchLaunchTest {
                 composable<LibraryRoute> { }
                 composable<ProfilesRoute> { }
                 composable<SearchRoute> { }
+                composable<PlayerRoute> { }
+                composable<TrailerRoute> { }
+                composable<LiveTvPlayerRoute> { }
             }
-            NixieSearchLaunch(nav, launches)
+            if (hooked) NixieSearchLaunch(nav, launches)
         }
         compose.waitForIdle()
     }
@@ -97,7 +107,7 @@ class NixieSearchLaunchTest {
     }
 
     @Test
-    fun `the search key opens an empty search page, and on that page changes nothing`() {
+    fun `the search key opens an empty search page, and on that page it is the TV's (its voice search)`() {
         host()
         assertTrue(compose.runOnIdle { launches.keyPressed() })
         compose.waitForIdle()
@@ -105,11 +115,47 @@ class NixieSearchLaunchTest {
         assertNull(compose.runOnIdle { searchedFor() })
         val page = nav.currentBackStackEntry
 
-        assertTrue(compose.runOnIdle { launches.keyPressed() })
+        assertFalse("not taken: the TV does what it does with the key", compose.runOnIdle { launches.keyPressed() })
         compose.waitForIdle()
 
         assertEquals("the same search page", page, nav.currentBackStackEntry)
         assertEquals(listOf("HomeRoute", "SearchRoute"), stack())
+    }
+
+    @Test
+    fun `in a film, a trailer or Live TV the search key is the TV's, and what plays stays`() {
+        host()
+        val players = listOf(PlayerRoute("film"), TrailerRoute(itemId = "film"), LiveTvPlayerRoute("channel"))
+        for (player in players) {
+            compose.runOnIdle { nav.navigate(player) }
+            compose.waitForIdle()
+            val playing = stack()
+
+            assertFalse("$player: not taken", compose.runOnIdle { launches.keyPressed() })
+            compose.waitForIdle()
+
+            assertEquals("$player plays on", playing, stack())
+            assertNull(launches.pending.value)
+            compose.runOnIdle { nav.popBackStack() }
+            compose.waitForIdle()
+        }
+        assertTrue("back on Home the key opens Nixie's search", compose.runOnIdle { launches.keyPressed() })
+    }
+
+    @Test
+    fun `when the hook leaves the screen the key is the TV's, and a closed app's waiting search goes`() {
+        host()
+        assertTrue(compose.runOnIdle { launches.ready })
+
+        hooked = false
+        compose.waitForIdle()
+
+        assertFalse("the hook left: the key is the TV's", launches.keyPressed())
+        launches.ask("Heat")
+        launches.left(finished = false)
+        assertEquals("the app is still open: the search waits", "Heat", launches.pending.value)
+        launches.left(finished = true)
+        assertNull("the app closed: nothing waits", launches.pending.value)
     }
 
     @Test
@@ -134,6 +180,8 @@ class NixieSearchLaunchTest {
         assertEquals("no words: the page opens empty", "", NixieSearchIntent.queryOf(Intent(Intent.ACTION_SEARCH)))
         assertNull(NixieSearchIntent.queryOf(Intent(Intent.ACTION_MAIN).putExtra(SearchManager.QUERY, "Heat")))
         assertNull(NixieSearchIntent.queryOf(null))
+        val fromRecents = Intent(android).addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)
+        assertNull("Recents gives back the first intent: an old search", NixieSearchIntent.queryOf(fromRecents))
     }
 
     @Test

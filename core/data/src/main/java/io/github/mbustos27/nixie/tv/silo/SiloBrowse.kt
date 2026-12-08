@@ -387,10 +387,13 @@ class SiloBrowse(ageFilter: AgeFilter? = null) {
     /** The clock (ms, only forward); tests set their own. */
     internal var now: () -> Long = { System.nanoTime() / NANOS_PER_MS }
 
+    /** TV 1.2 (the review): the TV's date (ms since 1970), for when Silo's picture signatures run out; tests set their own. */
+    internal var wall: () -> Long = System::currentTimeMillis
+
     private val lock = Any()
     private val pagers = LinkedHashMap<String, SiloPager>()
     private val letters = HashMap<String, Kept<SiloLetters>>()
-    private val locals = LinkedHashMap<String, Kept<List<MediaItem>>>()
+    private val locals = LinkedHashMap<String, KeptList>()
     private val filters = HashMap<String, Kept<SiloFilters>>()
 
     // TV 1.2 (queue 1): the lists read again behind the one shown, and where those reads run (tests set their own)
@@ -401,6 +404,18 @@ class SiloBrowse(ageFilter: AgeFilter? = null) {
     private val ends = HashMap<String, LinkedHashMap<Int, Int>>()
 
     private class Kept<T>(val at: Long, val value: T)
+
+    /**
+     * TV 1.2 (the review of queue 1): a list read whole, and when the first of its pictures' signatures runs out
+     * ([picturesEnd], ms since 1970; [Long.MAX_VALUE] when none is signed), or that one is signed with no end to read
+     * ([endUnread]).
+     */
+    private class KeptList(
+        val at: Long,
+        val value: List<MediaItem>,
+        val picturesEnd: Long,
+        val endUnread: Boolean,
+    )
 
     /** What [SiloCatalogQuery] makes of a query now: its list and its letters' body (null: not in title order). */
     private class Scope(val path: String, val letters: JsonObject?)
@@ -742,7 +757,8 @@ class SiloBrowse(ageFilter: AgeFilter? = null) {
      * TV 1.2 (queue 1, the owner's box: the Collections page took 3.5 s from the server at every open): a list read
      * before for this profile and age limit shows at once on its first page, and is read again behind it
      * ([readBehind]); what changed then shows in place ([relisted]). A later page while that read runs takes what was
-     * kept too.
+     * kept too. Only while its pictures' addresses are still good ([showable]): a card shows the address it was read
+     * with, and Silo's are signed and run out.
      */
     private suspend fun local(
         reader: SiloCatalogReader,
@@ -755,7 +771,7 @@ class SiloBrowse(ageFilter: AgeFilter? = null) {
         val items = when {
             kept != null && now() - kept.at <= most -> kept.value
 
-            kept != null && (fresh || synchronized(lock) { key in behindKeys }) -> kept.value.also {
+            kept != null && (fresh || synchronized(lock) { key in behindKeys }) && showable(kept) -> kept.value.also {
                 if (fresh) readBehind(reader, query, key, it)
             }
 
@@ -775,11 +791,36 @@ class SiloBrowse(ageFilter: AgeFilter? = null) {
             SiloCatalogQuery.Shape.Genres -> genres(reader, query)
             else -> screen(collections(reader, query))
         }
+        val kept = keptList(read)
         synchronized(lock) {
             if (locals.size >= LOCALS_MOST && key !in locals) locals.remove(locals.keys.first())
-            locals[key] = Kept(now(), read)
+            locals[key] = kept
         }
         return read
+    }
+
+    // a list as kept: when its pictures' signatures run out (the first of them)
+    private fun keptList(read: List<MediaItem>): KeptList {
+        var end = Long.MAX_VALUE
+        var unread = false
+        for (item in read) {
+            for (url in listOfNotNull(item.posterUrl, item.thumbUrl, item.showThumbUrl, item.backdropUrl)) {
+                val at = SiloImages.runsOutAt(url)
+                if (at == null) unread = true else end = minOf(end, at)
+            }
+        }
+        return KeptList(now(), read, end, unread)
+    }
+
+    /**
+     * TV 1.2 (the review of queue 1): whether a kept list may show before Silo is read again: while each picture it
+     * names has [PICTURE_MARGIN_MS] to go before its signature runs out, on the TV's date (and so for the page's time on
+     * screen; the card's picture is asked by that address), and, when a signature's end can't be read, for
+     * [SIGNED_UNREAD_KEPT_MS] after it was read. A list of pictures with no signature has no end.
+     */
+    private fun showable(kept: KeptList): Boolean {
+        if (kept.endUnread && now() - kept.at > SIGNED_UNREAD_KEPT_MS) return false
+        return kept.picturesEnd == Long.MAX_VALUE || kept.picturesEnd - wall() > PICTURE_MARGIN_MS
     }
 
     /**
@@ -952,6 +993,12 @@ class SiloBrowse(ageFilter: AgeFilter? = null) {
 
         /** A list's first page reads its genres or collections again unless they were read this recently. */
         private const val LOCAL_FRESH_MS = 3_000L
+
+        /** TV 1.2 (the review): a kept list shows at once only while its pictures have this long to go ([showable]). */
+        internal const val PICTURE_MARGIN_MS = 15 * 60_000L
+
+        /** TV 1.2 (the review): a kept list whose pictures' signatures can't be read shows at once this long at most. */
+        internal const val SIGNED_UNREAD_KEPT_MS = 5 * 60_000L
 
         /** The most genres or collections listed (desktop's 5,000). */
         const val LOCAL_MOST = 5_000

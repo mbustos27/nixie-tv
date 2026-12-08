@@ -22,9 +22,9 @@ import kotlinx.coroutines.launch
  */
 object NixieFontWarmUp {
 
-    /** One typeface asked for, as a screen's text asks Compose's font resolver. */
+    /** One typeface asked for, as a screen's text asks Compose's font resolver; the typeface made. */
     fun interface Resolve {
-        fun resolve(family: FontFamily, weight: FontWeight)
+        fun resolve(family: FontFamily, weight: FontWeight): Any?
     }
 
     /** Starts the warm-up on [Dispatchers.Default]; [resolve] as the app's screens resolve theirs. */
@@ -44,7 +44,7 @@ object NixieFontWarmUp {
     /** Compose's own resolver for [context]: its typefaces land in the cache every screen's resolver reads. */
     fun resolverOf(context: Context): Resolve {
         val resolver = createFontFamilyResolver(context.applicationContext)
-        return Resolve { family, weight -> resolver.resolve(family, weight) }
+        return Resolve { family, weight -> resolver.resolve(family, weight).value }
     }
 
     private const val TAG = "Start"

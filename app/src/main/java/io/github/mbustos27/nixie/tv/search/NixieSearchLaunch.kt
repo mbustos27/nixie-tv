@@ -4,13 +4,19 @@ package io.github.mbustos27.nixie.tv.search
 
 import android.app.SearchManager
 import android.content.Intent
+import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
 import io.github.glacier_jellyfin.androidtv.core.log.Log
 import io.github.glacier_jellyfin.androidtv.navigation.HomeRoute
+import io.github.glacier_jellyfin.androidtv.navigation.LiveTvPlayerRoute
+import io.github.glacier_jellyfin.androidtv.navigation.PlayerRoute
 import io.github.glacier_jellyfin.androidtv.navigation.SearchRoute
+import io.github.glacier_jellyfin.androidtv.navigation.TrailerRoute
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,7 +37,11 @@ class SearchLaunches {
     /** The search waiting for the page: its words ("" opens the page with none); null when none waits. */
     val pending: StateFlow<String?> = _pending.asStateFlow()
 
-    /** Whether a profile is open (Home is on the back stack): the search key opens the page only then. */
+    /**
+     * Whether the search key opens the page: a profile is open (Home is on the back stack) and the page shown is not a
+     * player (a film, a trailer, Live TV: the page would end what plays) nor the search page itself (the TV's own
+     * search key, such as its voice search, stays the TV's there).
+     */
     @Volatile
     var ready: Boolean = false
         internal set
@@ -54,6 +64,15 @@ class SearchLaunches {
     /** The waiting search, taken: it is gone afterwards. */
     fun take(): String? = _pending.getAndUpdate { null }
 
+    /**
+     * TV 1.2 (the review): the app's navigation left (its activity closed, or the hook left the screen): the key is the
+     * TV's until it is back, and when the activity [finished] a search that waits goes with it.
+     */
+    fun left(finished: Boolean) {
+        ready = false
+        if (finished) take()
+    }
+
     companion object {
         /** The app's own (MainActivity's intents and key, and the hook beside its navigation). */
         val app = SearchLaunches()
@@ -68,10 +87,14 @@ object NixieSearchIntent {
     /** The most characters taken from outside: the search field's words, not a page of text. */
     const val MOST = 100
 
-    /** The words [intent] searches for (cleaned, "" for none), or null when it is not a search intent. */
+    /**
+     * The words [intent] searches for (cleaned, "" for none), or null when it is not a search intent, or when Recents
+     * handed back the intent the app was first opened with (an old search, not a new one).
+     */
     fun queryOf(intent: Intent?): String? {
         val action = intent?.action ?: return null
         if (action != Intent.ACTION_SEARCH && action != GMS_SEARCH_ACTION) return null
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return null
         return clean(runCatching { intent.getStringExtra(SearchManager.QUERY) }.getOrNull())
     }
 
@@ -94,17 +117,21 @@ object NixieSearchIntent {
 /**
  * TV 1.2 (F6): beside the app's navigation (MainActivity): a search asked for from outside opens the search page above
  * Home, the pages between them closed, once Home is on the back stack; Back from it goes to Home as it was. The search
- * key on the search page itself changes nothing.
+ * key opens it from any page but a player and the search page itself ([SearchLaunches.ready]).
  */
 @Composable
 fun NixieSearchLaunch(navController: NavHostController, launches: SearchLaunches = SearchLaunches.app) {
+    val activity = LocalActivity.current
+    DisposableEffect(launches) {
+        onDispose { launches.left(finished = activity?.isFinishing != false) }
+    }
     LaunchedEffect(navController, launches) {
         combine(launches.pending, navController.currentBackStackEntryFlow) { pending, entry -> pending to entry }
             .collect { (pending, entry) ->
                 // Home itself, or below the page shown (a Home that just opened may not be found as an entry yet)
                 val home = entry.destination.hasRoute<HomeRoute>() ||
                     runCatching { navController.getBackStackEntry<HomeRoute>() }.isSuccess
-                launches.ready = home
+                launches.ready = home && !entry.destination.keepsSearchKey()
                 if (pending == null || !home) return@collect
                 val query = launches.take() ?: return@collect
                 if (query.isEmpty() && entry.destination.hasRoute<SearchRoute>()) return@collect
@@ -113,5 +140,10 @@ fun NixieSearchLaunch(navController: NavHostController, launches: SearchLaunches
             }
     }
 }
+
+// TV 1.2 (the review): pages where the remote's search key stays the TV's: the players (opening the search page there
+// would end what plays) and the search page itself
+private fun NavDestination.keepsSearchKey(): Boolean =
+    hasRoute<PlayerRoute>() || hasRoute<TrailerRoute>() || hasRoute<LiveTvPlayerRoute>() || hasRoute<SearchRoute>()
 
 private const val TAG = "Search"
