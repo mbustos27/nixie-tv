@@ -8,4 +8,5 @@
     <string name="nixie_go_to_show">Go to show</string>
     <string name="nixie_skip_hide">Hide</string>
     <string name="nixie_silo_code_enter">Sign in there and enter this code:</string>
+    <string name="nixie_player_higher">Connection is better again · switching to a higher quality</string>
 </resources>

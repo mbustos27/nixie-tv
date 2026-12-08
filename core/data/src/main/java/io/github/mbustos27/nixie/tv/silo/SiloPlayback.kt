@@ -119,6 +119,19 @@ class SiloPlayback(
         return true
     }
 
+    /**
+     * TV 1.1.1: [source]'s play is held to a rung below Silo's own choice (a stall stepped it down, or the viewer's cap),
+     * so it may go back up. False for any other source.
+     */
+    fun steppedDown(source: PlaybackSource?): Boolean = play(source)?.let { it.quality != SiloPlay.AUTO } == true
+
+    /**
+     * TV 1.1.1: the rung [source]'s play may go back up to on a link that gives streams [budgetBps] ([rungAbove]); null
+     * when it isn't a Silo play or nothing higher fits.
+     */
+    fun stepUpTo(source: PlaybackSource?, budgetBps: Int): String? =
+        play(source)?.let { rungAbove(it.quality, it.plan, budgetBps) }
+
     /** The stream of [source] failed: the next open replans it as `failure_recovery`, once per session; false after. */
     fun recovers(source: PlaybackSource?): Boolean {
         val play = play(source) ?: return false
@@ -970,6 +983,24 @@ class SiloPlayback(
             val rated = plan.qualities.filter { it.bitrateKbps != null }
             val fits = rated.filter { it.bitrateKbps!! <= kbps }.maxByOrNull { it.bitrateKbps!! }
             return (fits ?: rated.minByOrNull { it.bitrateKbps!! } ?: plan.qualities.last()).label
+        }
+
+        /**
+         * TV 1.1.1: the rung above [quality] that a budget of [budgetBps] carries: the highest that fits ([qualityFor]),
+         * `auto` when it carries the file. Null when [quality] is `auto` already, the plan doesn't rate the rungs, or
+         * nothing higher than [quality] fits.
+         */
+        fun rungAbove(
+            quality: String,
+            plan: SiloPlan,
+            budgetBps: Int,
+        ): String? {
+            if (quality == SiloPlay.AUTO) return null
+            val next = qualityFor((budgetBps / 1000L).coerceAtLeast(1), plan)
+            if (next == SiloPlay.AUTO) return next
+            val now = plan.qualities.firstOrNull { it.label == quality }?.bitrateKbps ?: return null
+            val then = plan.qualities.firstOrNull { it.label == next }?.bitrateKbps ?: return null
+            return next.takeIf { then > now }
         }
 
         /** The lower of the viewer's cap and a stall's budget, in kbit/s; null when neither holds the stream. */

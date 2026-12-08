@@ -17,6 +17,7 @@ import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.source.LoadEventInfo
 import androidx.media3.exoplayer.source.MediaLoadData
+import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import androidx.navigation.toRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -83,6 +84,7 @@ import io.github.mbustos27.nixie.tv.play.SkipClosed
 import io.github.mbustos27.nixie.tv.play.Standby
 import io.github.mbustos27.nixie.tv.play.StandbyOpen
 import io.github.mbustos27.nixie.tv.play.StartTiming
+import io.github.mbustos27.nixie.tv.silo.SiloPlay
 import io.github.mbustos27.nixie.tv.silo.SiloPlayAsk
 import io.github.mbustos27.nixie.tv.silo.SiloPlayRefused
 import io.github.mbustos27.nixie.tv.start.NixieServerBusy
@@ -1151,6 +1153,7 @@ class PlayerViewModel @Inject constructor(
     private fun watchRecovery() {
         recovery?.cancel()
         val current = source ?: return
+        if (nixieSiloWatchUp(current)) return // Nixie (TV 1.1.1): a Silo rung goes back up by a replan
         // A ladder: every test moves the window of tiers, no new stream.
         if (current.ladder != null && !current.live) {
             recovery = viewModelScope.launch {
@@ -1228,6 +1231,37 @@ class PlayerViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    /**
+     * Nixie (TV 1.1.1): a Silo play held to a lower rung goes back up when the link has room again. Measured every few
+     * minutes while the buffer is full, from what the player's own segment downloads showed (no request of its own: a
+     * lower rung is always segments), and moved by a quality replan to the highest rung the link carries, or Silo's own
+     * choice when it carries the file. At most [MAX_RETURNS] times a title, like the way back to a file.
+     */
+    private fun nixieSiloWatchUp(current: PlaybackSource): Boolean {
+        if (!playback.nixieSilo.steppedDown(current)) return false
+        if (returns >= MAX_RETURNS) return true
+        recovery = viewModelScope.launch {
+            while (isActive) {
+                delay(RECOVERY_CHECK_MS)
+                val player = _state.value.player ?: return@launch
+                if (settings.settings.value.playback.maxBitrate != MaxBitrate.Auto || source !== current) return@launch
+                val ahead = player.bufferedPosition - player.currentPosition
+                if (!player.isPlaying || ahead < HandoverPlanner.RETURN_MIN_BUFFER_MS) continue
+                val measured = DefaultBandwidthMeter.getSingletonInstance(context).bitrateEstimate
+                val budget = StreamBudget.of(measured)
+                val rung = playback.nixieSilo.stepUpTo(current, budget) ?: continue
+                returns++
+                Log.i(TAG, "The link carries ${StreamBudget.describe(budget)} again, up to Silo's $rung")
+                playback.nixieKeepBudget(budget)
+                val words = if (rung == SiloPlay.AUTO) R.string.player_full_quality else R.string.nixie_player_higher
+                _events.send(UiEvent.Toast(words))
+                reopen(audio = _state.value.audioIndex, subtitle = _state.value.subtitleIndex)
+                return@launch
+            }
+        }
+        return true
     }
 
     /** The length of the title, whatever stream plays. */

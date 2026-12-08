@@ -281,6 +281,46 @@ class SiloPlayerHooksTest {
         verify(exactly = 0) { exo.playWhenReady = true }
     }
 
+    // TV 1.1.1 (feature review): a quality that stepped down on Silo goes back up, also from the lowest rung.
+    @Test
+    fun `a Silo play held to a lower rung goes back up by a replan once the link has room, while it plays full`() {
+        every { silo.steppedDown(any()) } returns true
+        every { silo.stepUpTo(any(), any()) } returns null
+        every { silo.carryOver(source, any()) } returns true
+        val model = player()
+        every { exo.isPlaying } returns true
+        every { exo.bufferedPosition } returns 20_000 + 60_000
+        scheduler.advanceTimeBy(RECOVERY_MS)
+        scheduler.runCurrent()
+        assertEquals("a link no better keeps the rung", 1, opens.size)
+        every { silo.stepUpTo(any(), any()) } returns "720p"
+        every { exo.bufferedPosition } returns 20_000 + 5_000
+        scheduler.advanceTimeBy(RECOVERY_MS)
+        scheduler.runCurrent()
+        assertEquals("not on a thin buffer", 1, opens.size)
+        every { exo.bufferedPosition } returns 20_000 + 60_000
+        scheduler.advanceTimeBy(RECOVERY_MS)
+        scheduler.runCurrent()
+        settle()
+        verify { playback.nixieKeepBudget(any()) }
+        verify { silo.carryOver(source, 20_000) }
+        assertEquals("opened again where it plays, to the higher rung", listOf(100_000L, 20_000L), opens.toList())
+        assertEquals(1, model.state.value.audioIndex)
+    }
+
+    @Test
+    fun `a play at Silo's own choice is not stepped up`() {
+        every { silo.steppedDown(any()) } returns false
+        every { silo.stepUpTo(any(), any()) } returns "720p"
+        player()
+        every { exo.isPlaying } returns true
+        every { exo.bufferedPosition } returns 20_000 + 60_000
+        scheduler.advanceTimeBy(RECOVERY_MS * 2)
+        scheduler.runCurrent()
+        assertEquals(1, opens.size)
+        verify(exactly = 0) { playback.nixieKeepBudget(any()) }
+    }
+
     @Test
     fun `a refusal is said in plain words`() {
         val model = player(open = { throw SiloPlayRefused(SiloRefusal.StreamLimit, "stream_limit_reached") })
@@ -289,5 +329,6 @@ class SiloPlayerHooksTest {
 
     private companion object {
         const val TICKS_MS = 1_000L
+        const val RECOVERY_MS = 120_000L
     }
 }

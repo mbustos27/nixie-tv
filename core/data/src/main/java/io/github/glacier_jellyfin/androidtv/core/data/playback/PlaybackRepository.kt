@@ -590,6 +590,12 @@ class PlaybackRepository @Inject constructor(
     /** What streams may use of the link by the latest measurement; null when there is none or it is out of date. */
     fun budget(): Int? = currentBudget()
 
+    /**
+     * Nixie (TV 1.1.1): a Silo play stepped back up because the link carries [value] again: the next open (its replan)
+     * is held to that instead of the stall's budget.
+     */
+    fun nixieKeepBudget(value: Int) = keepBudget(value, PROBE_VALID_MS)
+
     /** A new measurement for a reduced stream that may go back to the file; null when it fails. */
     // Nixie (TV 1.1, D): not on Silo (its link test is the Jellyfin layer's; Silo's own bandwidth probe isn't used yet).
     suspend fun probeBudget(): Int? = withContext(Dispatchers.IO) {
