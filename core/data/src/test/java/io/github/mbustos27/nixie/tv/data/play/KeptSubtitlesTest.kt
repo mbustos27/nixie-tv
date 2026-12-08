@@ -6,6 +6,7 @@ import io.github.glacier_jellyfin.androidtv.core.data.media.Track
 import io.github.glacier_jellyfin.androidtv.core.data.media.TrackChoices
 import io.github.glacier_jellyfin.androidtv.core.data.settings.ProfileSettings
 import io.github.glacier_jellyfin.androidtv.core.data.settings.RememberedTracks
+import io.github.glacier_jellyfin.androidtv.core.data.settings.ServerPreferences
 import io.github.glacier_jellyfin.androidtv.core.data.settings.SettingsSerializer
 import io.github.glacier_jellyfin.androidtv.core.data.settings.SettingsState
 import io.github.glacier_jellyfin.androidtv.core.data.settings.TrackKey
@@ -14,7 +15,9 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -88,5 +91,17 @@ class KeptSubtitlesTest {
         val before = """{"profiles":{"s1/u1":{"showTracks":{}}}}"""
         val old = SettingsSerializer.readFrom(ByteArrayInputStream(before.encodeToByteArray()))
         assertNull(old.profiles.getValue("s1/u1").nixieSubtitles)
+    }
+
+    @Test
+    fun `the kept choice follows Remember subtitle choice, on when not known`() {
+        // The review (1.1.1, Major): with the setting off the kept choice started titles all the same.
+        val kept = KeptSubtitles(on = false, track = english.toKey())
+        assertNull(kept.ifKept(ServerPreferences(rememberSubtitles = false)))
+        assertFalse(ServerPreferences(rememberSubtitles = false).keepsSubtitles())
+        assertEquals(kept, kept.ifKept(ServerPreferences()))
+        assertTrue(ServerPreferences().keepsSubtitles())
+        // Not loaded (or not reached): the setting's default, on.
+        assertEquals(kept, kept.ifKept(null))
     }
 }

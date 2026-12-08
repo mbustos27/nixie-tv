@@ -4,6 +4,7 @@ package io.github.mbustos27.nixie.tv.data.play
 
 import io.github.glacier_jellyfin.androidtv.core.data.media.TrackChoices
 import io.github.glacier_jellyfin.androidtv.core.data.settings.RememberedTracks
+import io.github.glacier_jellyfin.androidtv.core.data.settings.ServerPreferences
 import io.github.glacier_jellyfin.androidtv.core.data.settings.TrackKey
 import io.github.glacier_jellyfin.androidtv.core.data.settings.closestTrack
 import kotlinx.serialization.Serializable
@@ -32,3 +33,13 @@ fun KeptSubtitles?.subtitleIn(choices: TrackChoices?): Int? = when {
 /** The kept choice after the viewer picked subtitles [picked] (null: off); turning them off keeps the last language. */
 fun KeptSubtitles?.afterPick(picked: TrackKey?): KeptSubtitles =
     KeptSubtitles(on = picked != null, track = picked ?: this?.track)
+
+/**
+ * The review (1.1.1, Major): the profile's kept subtitles follow "Remember subtitle choice" (the server's preferences,
+ * Silo's own on a Silo profile) like a show's kept tracks: with it off, nothing kept is used and no pick is kept.
+ * [preferences] not known (not loaded, the server not reached): its default, on.
+ */
+fun ServerPreferences?.keepsSubtitles(): Boolean = this?.rememberSubtitles != false
+
+/** [this] kept choice while [preferences] keep subtitles ([keepsSubtitles]), else none. */
+fun KeptSubtitles?.ifKept(preferences: ServerPreferences?): KeptSubtitles? = takeIf { preferences.keepsSubtitles() }

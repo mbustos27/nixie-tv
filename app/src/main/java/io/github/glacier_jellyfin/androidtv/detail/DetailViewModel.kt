@@ -48,6 +48,8 @@ import io.github.mbustos27.nixie.tv.data.WatchedServer
 import io.github.mbustos27.nixie.tv.data.WatchedUndo
 import io.github.mbustos27.nixie.tv.data.WatchedUndoResult
 import io.github.mbustos27.nixie.tv.data.play.afterPick
+import io.github.mbustos27.nixie.tv.data.play.ifKept
+import io.github.mbustos27.nixie.tv.data.play.keepsSubtitles
 import io.github.mbustos27.nixie.tv.data.play.subtitleIn
 import java.util.UUID
 import javax.inject.Inject
@@ -255,7 +257,8 @@ class DetailViewModel @Inject constructor(
         }
         val audio = remembered?.audio ?: tracks.defaultAudio
         // Nixie (TV 1.1.1): nothing kept for the show: the profile's subtitles on or off, as the player (KeptSubtitles).
-        val subtitle = when (val index = remembered?.subtitle ?: settings.current().nixieSubtitles.subtitleIn(tracks)) {
+        val kept = settings.current().nixieSubtitles.ifKept(preferences) // only with "Remember subtitle choice" on
+        val subtitle = when (val index = remembered?.subtitle ?: kept.subtitleIn(tracks)) {
             // Under the last title's audio, not the server's default: a forced pick stays forced under its own language.
             null -> tracks.subtitleFor(audio)
 
@@ -892,6 +895,8 @@ class DetailViewModel @Inject constructor(
 
     /** Nixie (TV 1.1.1): a pick of subtitles here (null: off) is kept for the profile too (KeptSubtitles). */
     private fun nixieKeepSubtitles(index: Int?) {
+        // The review (1.1.1): "Remember subtitle choice" off keeps no pick.
+        if (!serverPreferences.preferences.value.keepsSubtitles()) return
         val picked = _state.value.details?.tracks?.subtitles?.firstOrNull { it.index == index }?.toKey()
         viewModelScope.launch { settings.update { it.copy(nixieSubtitles = it.nixieSubtitles.afterPick(picked)) } }
     }

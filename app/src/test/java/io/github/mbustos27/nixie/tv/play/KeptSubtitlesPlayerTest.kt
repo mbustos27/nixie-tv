@@ -92,6 +92,9 @@ class KeptSubtitlesPlayerTest {
     )
     private lateinit var playback: PlaybackRepository
     private var profile = ProfileSettings()
+
+    /** The profile's server preferences ("Remember subtitle choice" and the rest). */
+    private var preferences = ServerPreferences()
     private val asked = mutableListOf<Int?>()
 
     @Before
@@ -161,7 +164,7 @@ class KeptSubtitlesPlayerTest {
         val change = slot<(ProfileSettings) -> ProfileSettings>()
         coEvery { settings.update(capture(change)) } answers { profile = change.captured(profile) }
         val serverPreferences = mockk<ServerPreferencesRepository>(relaxed = true)
-        every { serverPreferences.preferences } returns MutableStateFlow(ServerPreferences())
+        every { serverPreferences.preferences } returns MutableStateFlow(preferences)
         val details = details()
         playback = mockk(relaxed = true)
         coEvery { playback.open(any(), any(), any(), any(), any(), any(), any()) } answers {
@@ -243,6 +246,25 @@ class KeptSubtitlesPlayerTest {
         model.pickSubtitle(null, "Off")
         scheduler.runCurrent()
         assertEquals(KeptSubtitles(on = false, track = spanish.toKey()), profile.nixieSubtitles)
+    }
+
+    @Test
+    fun `with Remember subtitle choice off, the kept choice is not used`() {
+        // The review (1.1.1, Major): kept subtitles started titles even with the setting off.
+        preferences = ServerPreferences(rememberSubtitles = false)
+        profile = ProfileSettings(nixieSubtitles = KeptSubtitles(on = false, track = spanish.toKey()))
+        player()
+        assertEquals("the Subtitles mode decides", listOf<Int?>(null), asked)
+    }
+
+    @Test
+    fun `with Remember subtitle choice off, a pick in the player is not kept`() {
+        preferences = ServerPreferences(rememberSubtitles = false)
+        profile = ProfileSettings(nixieSubtitles = KeptSubtitles(on = false, track = english.toKey()))
+        val model = player()
+        model.pickSubtitle(spanish.index, "Spanish")
+        scheduler.runCurrent()
+        assertEquals(KeptSubtitles(on = false, track = english.toKey()), profile.nixieSubtitles)
     }
 
     private companion object {

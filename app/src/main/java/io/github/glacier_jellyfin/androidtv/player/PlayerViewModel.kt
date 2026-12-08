@@ -74,6 +74,8 @@ import io.github.mbustos27.nixie.tv.data.play.CreditsRule
 import io.github.mbustos27.nixie.tv.data.play.NextEpisodeRule
 import io.github.mbustos27.nixie.tv.data.play.PlaybackUnavailableException
 import io.github.mbustos27.nixie.tv.data.play.afterPick
+import io.github.mbustos27.nixie.tv.data.play.ifKept
+import io.github.mbustos27.nixie.tv.data.play.keepsSubtitles
 import io.github.mbustos27.nixie.tv.data.play.subtitleIn
 import io.github.mbustos27.nixie.tv.data.skips.SkipChain
 import io.github.mbustos27.nixie.tv.data.skips.SkipSources
@@ -660,20 +662,23 @@ class PlayerViewModel @Inject constructor(
                 }
                 nixieTiming?.mark("details") // Nixie (rule 10)
                 val start = startMs ?: if (fromStart) 0 else item.item.resumePositionMs
-                val remembered = if (fromLastTitle) {
-                    val preferences = serverPreferences.preferences.value ?: serverPreferences.refresh()
-                    preferences?.let {
-                        rememberedTracks(
-                            settings.current().showTracks[item.showKey()],
-                            it,
-                            item.tracks,
-                        )
-                    }
+                val preferences = if (fromLastTitle) {
+                    serverPreferences.preferences.value ?: serverPreferences.refresh()
                 } else {
                     null
                 }
-                // Nixie (TV 1.1.1): nothing kept for the show: the profile's subtitles on or off (KeptSubtitles).
-                val kept = settings.current().nixieSubtitles.takeIf { fromLastTitle && remembered?.subtitle == null }
+                val remembered = preferences?.let {
+                    rememberedTracks(
+                        settings.current().showTracks[item.showKey()],
+                        it,
+                        item.tracks,
+                    )
+                }
+                // Nixie (TV 1.1.1): nothing kept for the show: the profile's subtitles on or off (KeptSubtitles), only
+                // while "Remember subtitle choice" is on (the review).
+                val kept = settings.current().nixieSubtitles
+                    .takeIf { fromLastTitle && remembered?.subtitle == null }
+                    .ifKept(preferences)
                 PlayerReturn.app.asked() // Nixie (TV-S12): counted on a way back
                 val opened = playback.open(
                     itemId,
@@ -1770,6 +1775,8 @@ class PlayerViewModel @Inject constructor(
 
     /** Nixie (TV 1.1.1): the viewer's pick of subtitles [picked] (null: off), kept for the profile (KeptSubtitles). */
     private fun nixieKeepSubtitles(picked: TrackKey?) {
+        // The review (1.1.1): "Remember subtitle choice" off keeps no pick.
+        if (!serverPreferences.preferences.value.keepsSubtitles()) return
         viewModelScope.launch { settings.update { it.copy(nixieSubtitles = it.nixieSubtitles.afterPick(picked)) } }
     }
 
