@@ -99,6 +99,13 @@ data class HomeProgress(
     val continueWatchingIn: Boolean,
     /** Up next answered (or failed). */
     val upNextIn: Boolean,
+    /**
+     * TV 1.2 (B8): Continue watching's own answer is in [content] (not one carried over from before this load, which a
+     * failed or slower request leaves): what was hidden or removed is checked against when it was asked.
+     */
+    val continueWatchingAnswered: Boolean = false,
+    /** TV 1.2 (B8): Up next's own answer is in [content]; see [continueWatchingAnswered]. */
+    val upNextAnswered: Boolean = false,
 )
 
 /**
@@ -190,7 +197,10 @@ object HomeStart {
                     val raw = titles.resume()
                     resumeAnswer.complete(raw)
                     titles.items(rows(raw, emptyList()).continueWatching)
-                }, always = { continueWatchingIn = true }) { content = content.copy(continueWatching = it) }
+                }, always = { continueWatchingIn = true }) {
+                    content = content.copy(continueWatching = it)
+                    continueWatchingAnswered = true // TV 1.2 (B8)
+                }
                 resumeAnswer.complete(null)
             }
             out.launch {
@@ -198,7 +208,10 @@ object HomeStart {
                     val next = titles.nextUp()
                     val resume = resumeAnswer.await().orEmpty()
                     titles.items(rows(resume, next).upNext)
-                }, always = { upNextIn = true }) { content = content.copy(upNext = it) }
+                }, always = { upNextIn = true }) {
+                    content = content.copy(upNext = it)
+                    upNextAnswered = true // TV 1.2 (B8)
+                }
             }
         }
 
@@ -256,6 +269,8 @@ object HomeStart {
         var successes = 0
         var continueWatchingIn = false
         var upNextIn = false
+        var continueWatchingAnswered = false // TV 1.2 (B8)
+        var upNextAnswered = false
         var graceOver = false
         var settled = false
         private var drawn = false
@@ -271,6 +286,8 @@ object HomeStart {
                 failed = settled && successes == 0,
                 continueWatchingIn = continueWatchingIn,
                 upNextIn = upNextIn,
+                continueWatchingAnswered = continueWatchingAnswered,
+                upNextAnswered = upNextAnswered,
             )
         }
     }

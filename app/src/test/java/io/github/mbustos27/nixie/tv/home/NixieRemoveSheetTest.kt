@@ -6,6 +6,7 @@ import android.app.Application
 import android.view.KeyEvent.ACTION_DOWN
 import android.view.KeyEvent.ACTION_UP
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
+import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +25,7 @@ import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -79,12 +81,17 @@ class NixieRemoveSheetTest {
     private var removed = 0
     private var cancelled = 0
     private var details = 0
+    private var hidden = 0
 
     /**
      * The card, focusable like a Continue watching card, and the sheet open for it. TV 1.1.1 (F1): [menu] makes it the
-     * card's menu, with Details; [removable] off is Up next's menu.
+     * card's menu, with Details; [removable] off is Up next's menu. TV 1.2 (B8): [hideable] is an episode's card on Silo.
      */
-    private fun sheet(menu: Boolean = false, removable: Boolean = true) {
+    private fun sheet(
+        menu: Boolean = false,
+        removable: Boolean = true,
+        hideable: Boolean = false,
+    ) {
         compose.setContent {
             CompositionLocalProvider(LocalInputModeManager provides DpadMode) {
                 GlacierTheme {
@@ -115,6 +122,11 @@ class NixieRemoveSheetTest {
                             null
                         },
                         removable = { removable },
+                        hideable = { hideable },
+                        onHide = {
+                            hidden++
+                            asked = null
+                        },
                     )
                 }
             }
@@ -122,8 +134,14 @@ class NixieRemoveSheetTest {
         compose.waitForIdle()
     }
 
-    private fun ok(action: Int, repeat: Int) {
-        compose.onRoot().performKeyPress(KeyEvent(android.view.KeyEvent(0, 0, action, KEYCODE_DPAD_CENTER, repeat)))
+    private fun ok(action: Int, repeat: Int) = key(KEYCODE_DPAD_CENTER, action, repeat)
+
+    private fun key(
+        code: Int,
+        action: Int = ACTION_DOWN,
+        repeat: Int = 0,
+    ) {
+        compose.onRoot().performKeyPress(KeyEvent(android.view.KeyEvent(0, 0, action, code, repeat)))
         compose.waitForIdle()
     }
 
@@ -182,6 +200,56 @@ class NixieRemoveSheetTest {
         compose.waitForIdle()
         assertEquals(Triple(0, 1, 0), Triple(details, removed, cancelled))
         compose.onNodeWithTag("card").assertIsFocused()
+    }
+
+    @Test
+    fun `TV 1_2 - on Silo an episode's menu has Hide show, says what it does first, and opens on Cancel`() {
+        sheet(menu = true, hideable = true)
+        compose.onNodeWithText("Hide show").assertExists()
+        compose.onNodeWithText(
+            "out of Continue watching and Up next until you watch it again",
+            substring = true,
+        ).assertExists()
+        compose.onNodeWithText("Silo may tell it you dropped the show", substring = true).assertExists()
+        compose.onNodeWithText("Cancel").assertIsFocused()
+        compose.onNodeWithText("Hide show").assertIsNotFocused()
+    }
+
+    @Test
+    fun `TV 1_2 - Hide show hides, removes nothing, and gives the focus back to the card's place`() {
+        sheet(menu = true, hideable = true)
+        compose.onNodeWithText("Hide show").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(1, 0, 0, 0), listOf(hidden, removed, cancelled, details))
+        compose.onNodeWithTag("card").assertIsFocused()
+    }
+
+    @Test
+    fun `TV 1_2 - the remote reaches Hide show from Cancel and presses it, the held OK pressing nothing`() {
+        sheet(menu = true, hideable = true)
+        ok(ACTION_DOWN, repeat = 4) // the hold that opened the menu
+        ok(ACTION_UP, repeat = 0)
+        repeat(3) { key(KEYCODE_DPAD_RIGHT) }
+        compose.onNodeWithText("Hide show").assertIsFocused()
+        ok(ACTION_DOWN, repeat = 0)
+        ok(ACTION_UP, repeat = 0)
+        assertEquals(listOf(1, 0, 0), listOf(hidden, removed, cancelled))
+        compose.onNodeWithTag("card").assertIsFocused()
+    }
+
+    @Test
+    fun `TV 1_2 - Up next's menu on Silo has Hide show and no Remove`() {
+        sheet(menu = true, removable = false, hideable = true)
+        compose.onNodeWithText("Hide show").assertExists()
+        compose.onNodeWithText("Remove").assertDoesNotExist()
+        compose.onNodeWithText("until you watch it again", substring = true).assertExists()
+    }
+
+    @Test
+    fun `TV 1_2 - no Hide show on a card that can't be hidden (Jellyfin, a film)`() {
+        sheet(menu = true)
+        compose.onNodeWithText("Hide show").assertDoesNotExist()
+        compose.onNodeWithText("dropped the show", substring = true).assertDoesNotExist()
     }
 
     private object DpadMode : InputModeManager {

@@ -26,6 +26,11 @@ versions, Glacier's release notes up to that version are kept as the base.
 
 ## Unreleased (1.2)
 
+### New
+- Hide show, on Silo: hold OK on an episode in Continue watching or Up next and pick Hide show. The whole show leaves
+  both rows until you watch it again, and Undo puts it back. If a watch service is connected to Silo, Silo may tell it
+  you dropped the show; the menu says so before you pick it.
+
 ### Fixed
 - On Silo, Continue watching and Up next list everything again, on Home and in the TV's own Continue watching row:
   since 1.1, together they stopped at the number of titles Silo's own Continue watching row is set to show, so the
