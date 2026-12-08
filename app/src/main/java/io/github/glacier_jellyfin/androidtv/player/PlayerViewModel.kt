@@ -833,7 +833,7 @@ class PlayerViewModel @Inject constructor(
     private fun titleAudio(opened: PlaybackSource): TitleAudio? {
         if (opened.live || !(opened.fileFitsDevice || opened.method == PlaybackMethod.DirectPlay)) return null
         val track = opened.audioTracks.firstOrNull { it.index == opened.audioIndex }
-        return TitleAudio(track?.codec, track?.profile, fileAudioDecoded)
+        return TitleAudio(track?.codec, track?.profile, fileAudioDecoded, channels = track?.channels) // Nixie: channels
     }
 
     /** Segments and the neighbouring episodes; playback does without them when they fail. */

@@ -98,6 +98,16 @@ class SiloPlayOfferTest {
         assertFalse("no OS version made up", "os_version" in offer.context.getValue("device").jsonObject)
     }
 
+    @Test
+    fun `E-AC-3 has Silo convert TrueHD only - its codec list keeps DTS, so DTS-HD comes as it is`() {
+        // TV 1.2 (the TV 1.1.1 sound review's Minor 4): 1.1.1's notes say so; Silo's list names codecs, not DTS-HD
+        val device = DEVICE.copy(audioCodecs = DEVICE.audioCodecs + "dts", convertTrueHd = true, convertDtsHd = true)
+        val codecs = SiloPlayOffers.of(device, SubtitleBurnIn.Auto, null, "1.2.0", null)
+            .capabilities.getValue("codecs_audio").strings()
+        assertFalse("truehd" in codecs)
+        assertTrue("dts" in codecs)
+    }
+
     private val version = SiloWatchVersion(
         fileId = "4242",
         videoTracks = listOf(SiloVideoTrack(codec = "h264")),

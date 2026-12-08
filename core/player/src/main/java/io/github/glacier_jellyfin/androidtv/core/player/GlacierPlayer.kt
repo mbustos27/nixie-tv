@@ -180,13 +180,21 @@ class GlacierPlayback(
         announce: Boolean = true,
         cause: String,
     ) {
-        val decode = AudioPath.decodeOtherStreams(titleAudio != null, decoded)
+        // Nixie (TV 1.2, the sound review's Minor 2): never decoded down to fewer channels than a bitstream keeps.
+        val source = titleAudio?.channels ?: audioInput?.channelCount
+        val hdmiPcm = if (decoded) hdmi().takeIf { it.present }?.pcmMaxChannels else null
+        val decode = AudioPath.decodeOtherStreams(titleAudio != null, decoded, source, hdmiPcm)
         fileAudioDecoded = decoded
         decodeSwitch(decode)
+        val kept = if (decoded && !decode && AudioPath.losesChannels(source, hdmiPcm)) {
+            " (HDMI takes $hdmiPcm PCM channels, the sound has $source: a bitstream keeps them)"
+        } else {
+            ""
+        }
         Log.i(
             TAG,
             "Audio: the file's sound ${if (decoded) "is decoded here" else "leaves as a bitstream"}, " +
-                "decodeCompressed ${if (decode) "on" else "off"}, from $cause",
+                "decodeCompressed ${if (decode) "on" else "off"}$kept, from $cause",
         )
         if (decode && announce) Log.i(TAG, "Audio of other streams is decoded like the file's (PCM)")
     }

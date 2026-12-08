@@ -43,6 +43,22 @@ class AudioPathTest {
         assertFalse("Music or Live TV", AudioPath.decodeOtherStreams(false, true))
     }
 
+    // Nixie (TV 1.2, the TV 1.1.1 sound review's Minor 2)
+    @Test
+    fun `never decodes other streams down to fewer channels than HDMI's PCM takes`() {
+        assertFalse(
+            "5.1 on stereo PCM",
+            AudioPath.decodeOtherStreams(true, true, sourceChannels = 6, hdmiPcmChannels = 2),
+        )
+        assertTrue("5.1 on 8-channel PCM", AudioPath.decodeOtherStreams(true, true, 6, 8))
+        assertTrue("stereo on stereo PCM", AudioPath.decodeOtherStreams(true, true, 2, 2))
+        // A server's E-AC-3 holds at most 5.1: a 7.1 file's transcode loses nothing on 6-channel PCM.
+        assertTrue("7.1 on 6-channel PCM", AudioPath.decodeOtherStreams(true, true, 8, 6))
+        assertTrue("HDMI does not say", AudioPath.decodeOtherStreams(true, true, 6, null))
+        assertTrue("the source does not say", AudioPath.decodeOtherStreams(true, true, null, 2))
+        assertTrue("Format.NO_VALUE", AudioPath.decodeOtherStreams(true, true, Format.NO_VALUE, 2))
+    }
+
     @Test
     fun `tells decoded sound from a bitstream by the encoding`() {
         assertTrue(AudioPath.isDecoded(C.ENCODING_PCM_16BIT))
