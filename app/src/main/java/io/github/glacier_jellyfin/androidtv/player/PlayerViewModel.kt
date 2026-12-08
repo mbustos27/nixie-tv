@@ -1239,6 +1239,7 @@ class PlayerViewModel @Inject constructor(
      * lower rung is always segments), and moved by a quality replan to the highest rung the link carries, or Silo's own
      * choice when it carries the file. At most [MAX_RETURNS] times a title, like the way back to a file.
      */
+    @OptIn(UnstableApi::class) // DefaultBandwidthMeter
     private fun nixieSiloWatchUp(current: PlaybackSource): Boolean {
         if (!playback.nixieSilo.steppedDown(current)) return false
         if (returns >= MAX_RETURNS) return true
