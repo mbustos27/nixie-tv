@@ -7,6 +7,7 @@ import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import com.sun.net.httpserver.HttpServer
 import io.github.glacier_jellyfin.androidtv.GlacierApplication
+import java.io.File
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.nio.file.Files
@@ -92,6 +93,17 @@ class SiloImageKeysTest {
         val three = again.execute(ImageRequest.Builder(context).data("$picture&exp=300&sig=CCC").size(200, 300).build())
         assertTrue(three is SuccessResult)
         assertEquals("still asked once: $asked", 1, asked.size)
+    }
+
+    @Test
+    fun `the disk cache these checks read is this build's own, not one every test run on the PC shares`() {
+        // TV 1.2 (checks): Coil's one disk cache per JVM sits under java.io.tmpdir. In the user's temp folder every
+        // worktree's test run shared it, and one run could wipe or lock it under another (the integration's failures
+        // of the test above and PosterOnceTest). app/build.gradle.kts gives the test JVM its own temp folder.
+        val loader = GlacierApplication().newImageLoader(RuntimeEnvironment.getApplication())
+        val cache = checkNotNull(loader.diskCache).directory.toFile().canonicalFile
+        val build = File("build").canonicalFile
+        assertTrue("the disk cache is under $build: $cache", cache.startsWith(build))
     }
 
     @Test
