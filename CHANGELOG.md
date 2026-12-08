@@ -52,11 +52,18 @@ versions, Glacier's release notes up to that version are kept as the base.
   what changed shows in place), and its first open reads the libraries' collections side by side
 - Less work waits on the screen at a start: the app's font is read beside the start, and on Silo Home's rows are read
   and made into cards in the background. The first screen itself still takes as long to draw as before
+- A Skip button hidden with its X (or Back) stays hidden when you go back into that part of the title; the next part
+  shows its own button, and another title shows them all again
 
 ### Fixed
 - On Silo, Continue watching and Up next list everything again, on Home and in the TV's own Continue watching row:
   since 1.1, together they stopped at the number of titles Silo's own Continue watching row is set to show, so the
   TV's row could drop from 34 titles to 20
+- Where the TV or receiver takes sound as PCM in fewer channels than a title has (many TVs take PCM in stereo only),
+  the surround sound the server converts during a title (after a quality change) now reaches it whole, with all its
+  channels, also when the box decodes the title's own sound
+- Settings › Audio and Subtitles: a server that is down behind its address says the server cannot be reached, not that
+  it gave no language settings; a server that answers without them says it gave none
 
 ## [1.1.1] - 2026-12-08
 
@@ -102,7 +109,8 @@ versions, Glacier's release notes up to that version are kept as the base.
 - On Home, a card that kept the focus while the title before it left its row (a show that moved on while you
   watched) could sit mostly off the screen; it comes back into view
 - With "TrueHD and DTS-HD" on E-AC-3, the server now converts TrueHD and DTS-HD whenever the TV or receiver does not
-  list them, so the sound arrives as surround the TV takes
+  list them, so the sound arrives as surround the TV takes. On Silo it converts TrueHD only: DTS-HD comes as it is, as
+  before
 - Whether a title's sound is decoded on the box or sent on whole is now decided from the sound track that plays, not
   from whichever track started first
 - DTS sound that the box has to decode goes to Nixie's own decoder first, not the box's
