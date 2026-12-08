@@ -97,6 +97,7 @@ import io.github.glacier_jellyfin.androidtv.player.OsdSecondary
 import io.github.glacier_jellyfin.androidtv.player.osdScrim
 import io.github.glacier_jellyfin.androidtv.ui.CollectEvents
 import io.github.glacier_jellyfin.androidtv.ui.UiEvent
+import io.github.mbustos27.nixie.tv.play.NixieClock
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -1089,7 +1090,7 @@ private fun TimeLabelButton(
     }
 }
 
-private val SecondsClock: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss")
+private val SecondsClock: DateTimeFormatter get() = NixieClock.seconds() // Nixie (TV 1.1.1): was always HH:mm:ss
 
 /** 18:58:40: a step of a few seconds still shows. */
 private fun secondsClockText(timeMs: Long): String = Instant.ofEpochMilli(timeMs)
