@@ -6,4 +6,5 @@
 <resources>
     <string name="settings_sub_lang_sub">Untertitel in dieser Sprache werden beim Start automatisch gewählt, wenn der Titel sie hat</string>
     <string name="settings_start_user_sub">Das Profil, das sich beim Start von Nixie von selbst öffnet. Gilt für dieses Gerät, für alle Profile</string>
+    <string name="settings_nav_home_sub">Weiter schauen, Als Nächstes und die Reihen deiner Bibliotheken</string>
 </resources>

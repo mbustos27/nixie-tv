@@ -6,4 +6,5 @@
 <resources>
     <string name="settings_sub_lang_sub">Los subtítulos en este idioma se eligen solos al empezar cuando el título los tiene</string>
     <string name="settings_start_user_sub">El perfil que se abre solo al iniciar Nixie. Se aplica a este dispositivo, para todos los perfiles</string>
+    <string name="settings_nav_home_sub">Seguir viendo, A continuación y las filas de tus bibliotecas</string>
 </resources>
