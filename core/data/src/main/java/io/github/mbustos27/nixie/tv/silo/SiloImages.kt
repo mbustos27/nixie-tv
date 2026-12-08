@@ -34,6 +34,13 @@ object SiloImages {
         return stable(parsed).toString()
     }
 
+    /**
+     * TV 1.1.1 (the review): what a picture is, for a screen that remembers whether it loaded (the profile tile's
+     * initial stands in until then): [cacheKey] for a signed Silo picture, so a new signature of the same picture is no
+     * new picture and the initial does not flash over it; the URL itself for any other, null for none.
+     */
+    fun pictureKey(url: String?): String? = url?.let { cacheKey(it) ?: it }
+
     private fun stable(url: HttpUrl): HttpUrl {
         val builder = url.newBuilder().query(null)
         for (i in 0 until url.querySize) {
