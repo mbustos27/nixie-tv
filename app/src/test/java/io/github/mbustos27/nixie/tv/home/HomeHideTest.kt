@@ -21,9 +21,15 @@ import io.github.glacier_jellyfin.androidtv.core.data.settings.SettingsRepositor
 import io.github.glacier_jellyfin.androidtv.home.HomeViewModel
 import io.github.glacier_jellyfin.androidtv.ui.UiEvent
 import io.github.mbustos27.nixie.tv.channels.NixieWatchNext
+import io.github.mbustos27.nixie.tv.data.ContinueWatchingRemovals
+import io.github.mbustos27.nixie.tv.data.ContinueWatchingServer
+import io.github.mbustos27.nixie.tv.data.HomeStart
 import io.github.mbustos27.nixie.tv.data.HomeViews
 import io.github.mbustos27.nixie.tv.data.LiveUpdates
+import io.github.mbustos27.nixie.tv.data.ResumeSnapshot
 import io.github.mbustos27.nixie.tv.data.SavedHome
+import io.github.mbustos27.nixie.tv.data.SavedHomePage
+import io.github.mbustos27.nixie.tv.data.UserDataChange
 import io.github.mbustos27.nixie.tv.silo.SiloError
 import io.github.mbustos27.nixie.tv.silo.SiloFailure
 import io.github.mbustos27.nixie.tv.silo.SiloIdKind
@@ -35,6 +41,7 @@ import io.mockk.unmockkAll
 import io.mockk.verify
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -74,12 +81,17 @@ class HomeHideTest {
     private val user = StoredUser("s1", "u1", "Ana", null, "token", lastUsedAt = 0)
     private val requests = mutableListOf<String>()
     private var refuse: SiloError? = null
+
+    // Silo's side: whether it has the Wire hidden (its PUT and DELETE), and the titles taken out of Continue watching.
+    private var wireHidden = false
+    private val removedOnServer = mutableSetOf<UUID>()
     private val silo = mockk<SiloSession>(relaxed = true) {
         val native = { id: UUID -> "episode-${id.leastSignificantBits}" }
         every { ids.toNative(any<UUID>(), any<SiloIdKind>()) } answers { native(firstArg()) }
         coEvery { send(any(), any(), any(), any()) } answers {
             requests += "${firstArg<String>()} ${secondArg<String>()}"
             refuse?.let { throw it }
+            wireHidden = firstArg<String>() == "PUT"
             JsonNull
         }
     }
@@ -90,6 +102,14 @@ class HomeHideTest {
     private val events = mutableListOf<UiEvent>()
     private val resumeAsked = AtomicInteger()
     private var collecting: Job? = null
+
+    // A slow row (or top bar) while set: its request waits for it.
+    private var resumeGate: CompletableDeferred<Unit>? = null
+    private var nextUpGate: CompletableDeferred<Unit>? = null
+    private var viewsGate: CompletableDeferred<Unit>? = null
+    private val liveChanges = MutableSharedFlow<UserDataChange>(extraBufferCapacity = 4)
+    private val stopped = MutableSharedFlow<UUID>(extraBufferCapacity = 4)
+    private val savedPages = mutableListOf<SavedHomePage>()
 
     @Before
     fun setUp() = Dispatchers.setMain(StandardTestDispatcher(scheduler))
@@ -144,13 +164,20 @@ class HomeHideTest {
 
     private fun model(): HomeViewModel {
         val repository = mockk<HomeRepository>(relaxed = true) {
-            coEvery { resume() } answers {
+            coEvery { resume() } coAnswers {
                 resumeAsked.incrementAndGet()
-                listOf(dto(film), dto(wire2))
+                resumeGate?.await()
+                listOf(film, wire2).filter { it.id !in removedOnServer && !(wireHidden && it == wire2) }.map(::dto)
             }
-            coEvery { nextUp() } returns listOf(dto(wire3), dto(dark1))
+            coEvery { nextUp() } coAnswers {
+                nextUpGate?.await()
+                listOf(wire3, dark1).filterNot { wireHidden && it == wire3 }.map(::dto)
+            }
             coEvery { items(any()) } answers { firstArg<List<BaseItemDto>>().mapNotNull { cards[it.id] } }
-            coEvery { views() } returns HomeViews(emptyList())
+            coEvery { views() } coAnswers {
+                viewsGate?.await()
+                HomeViews(emptyList())
+            }
             every { liveTv } returns MutableStateFlow(false)
         }
         val sessions = mockk<SessionManager>(relaxed = true) { every { session } returns this@HomeHideTest.session }
@@ -158,10 +185,16 @@ class HomeHideTest {
             every { settings } returns MutableStateFlow(ProfileSettings())
             coEvery { current() } returns ProfileSettings()
         }
-        val playback = mockk<PlaybackRepository>(relaxed = true) { every { stopped } returns MutableSharedFlow() }
+        val playback = mockk<PlaybackRepository>(relaxed = true) { every { stopped } returns this@HomeHideTest.stopped }
         val details = mockk<DetailRepository>(relaxed = true) { every { playedChanged } returns MutableSharedFlow() }
-        val live = mockk<LiveUpdates>(relaxed = true) { every { live.changes } returns MutableSharedFlow() }
-        val saved = mockk<SavedHome>(relaxed = true) { every { read(any()) } returns null }
+        val live = mockk<LiveUpdates>(relaxed = true) { every { live.changes } returns liveChanges }
+        val saved = mockk<SavedHome>(relaxed = true) {
+            every { read(any()) } returns null
+            every { write(any(), any()) } answers { savedPages += secondArg<SavedHomePage>() }
+        }
+        val removalServer = mockk<ContinueWatchingServer>(relaxed = true) {
+            coEvery { snapshot(any()) } returns ResumeSnapshot(1_000, false, 1, null)
+        }
         val accounts = mockk<AccountRepository>(relaxed = true) {
             coEvery { current() } returns AccountState(servers = listOf(server), users = listOf(user))
         }
@@ -174,7 +207,7 @@ class HomeHideTest {
             playback = playback,
             details = details,
             launches = HomeLaunches(),
-            continueWatchingServer = mockk(relaxed = true),
+            continueWatchingServer = removalServer,
             nixieLive = live,
             nixieWatchNext = watchNext,
             nixieSaved = saved,
@@ -274,5 +307,76 @@ class HomeHideTest {
         assertTrue("asked again", resumeAsked.get() > asked)
         assertEquals(listOf(film, wire2) to listOf(wire3, dark1), model.rows())
         verify { watchNext.restored(wire2.id) }
+    }
+
+    // ---- the review of wip/tv12-hide, Major: a row keeps the stamp of its own answer ----
+
+    @Test
+    fun `an Undo after the socket's reload keeps the show's card in Up next while Up next is asked again`() {
+        val model = model().loaded()
+        model.hideFromMenu(wire3, upNext = true)
+        assertEquals(listOf(film) to listOf(wire3, dark1), model.rows())
+        // Silo's socket says home_dismissal: a quiet reload, whose answers lack the Wire.
+        liveChanges.tryEmit(UserDataChange.quietReload())
+        step()
+        scheduler.advanceTimeBy(RELOAD_MS)
+        step()
+        assertEquals("its Undo card still stands", listOf(film) to listOf(wire3, dark1), model.rows())
+        // Undo, with Up next slow to answer this time.
+        nextUpGate = CompletableDeferred()
+        model.nixieHides.undo(wire3.seriesId!!)
+        step()
+        assertEquals("DELETE /api/v2/home/dismissals/next_up/episode-3", requests.last())
+        // Continue watching answered, Up next not yet: Up next as the reload answered it, the Wire's card put back.
+        assertEquals(listOf(film, wire2) to listOf(wire3, dark1), model.rows())
+        nextUpGate!!.complete(Unit)
+        step()
+        assertEquals(listOf(film, wire2) to listOf(wire3, dark1), model.rows())
+    }
+
+    @Test
+    fun `a removed card doesn't come back while a slow reload still shows the last answer`() {
+        val model = model().loaded()
+        model.nixieAskRemove(wire2)
+        model.nixieConfirmRemove()
+        step()
+        removedOnServer += wire2.id
+        scheduler.advanceTimeBy(ContinueWatchingRemovals.UNDO_MS + 100)
+        step()
+        assertEquals(listOf(film) to listOf(wire3, dark1), model.rows())
+        // Back from the player: a reload whose Continue watching is slow; Home draws Up next's answer meanwhile.
+        resumeGate = CompletableDeferred()
+        stopped.tryEmit(film.id)
+        step()
+        scheduler.advanceTimeBy(HomeStart.FIRST_ROW_GRACE_MS + 100)
+        step()
+        assertEquals(listOf(film) to listOf(wire3, dark1), model.rows())
+        resumeGate!!.complete(Unit)
+        step()
+        assertEquals(listOf(film) to listOf(wire3, dark1), model.rows())
+    }
+
+    @Test
+    fun `the page saved after a hide has no card of the show, so a cold start doesn't show it again`() {
+        viewsGate = CompletableDeferred()
+        val model = model().loaded() // both rows in; the top bar's libraries, and the save after them, not yet
+        model.hideFromMenu(wire2)
+        viewsGate!!.complete(Unit)
+        step()
+        val page = savedPages.last().content
+        assertEquals(listOf(film) to listOf(dark1), page.continueWatching to page.upNext)
+    }
+
+    @Test
+    fun `a hide that never reached Silo says nothing was sent`() {
+        val model = model().loaded()
+        refuse = SiloError(SiloFailure.Refused, 0, code = "no_session") // the native session ended
+        model.hideFromMenu(wire2)
+        assertEquals(UiEvent.Toast(R.string.nixie_hide_not_hidden_not_sent, listOf("The Wire")), toasts().last())
+    }
+
+    private companion object {
+        /** Past Home's quiet reload's wait (HomeViewModel's NIXIE_RELOAD_DELAY_MS), well inside the Undo card's time. */
+        const val RELOAD_MS = 2_100L
     }
 }

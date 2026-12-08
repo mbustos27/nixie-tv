@@ -104,9 +104,10 @@ object SiloHides {
     /** A title Silo can't be asked about: nothing is sent. */
     private fun notNamed() = SiloError(SiloFailure.Other, 0, code = "not_named")
 
-    /** Why Silo didn't take it, in Home's words' terms. */
+    /** Why Silo didn't take it, in Home's words' terms: one never sent is [HideFailure.NotSent]. */
     fun failureOf(e: Throwable): HideFailure = when {
-        e !is SiloError -> HideFailure.Unreachable
+        e !is SiloError -> HideFailure.NotSent
+        e.code in NOT_SENT -> HideFailure.NotSent
         e.failure == SiloFailure.Busy -> HideFailure.Busy
         e.failure == SiloFailure.Unreachable -> HideFailure.Unreachable
         e.status >= SERVER_FAULT -> HideFailure.Problem
@@ -114,6 +115,12 @@ object SiloHides {
     }
 
     private const val SERVER_FAULT = 500
+
+    /**
+     * Errors of a request never sent: a title Silo can't be asked about, the native session gone (SiloSessions), a
+     * request that couldn't be made (SiloClient).
+     */
+    private val NOT_SENT = setOf("not_named", "no_session", "request_not_made")
 
     internal fun logFailure(what: String, e: Throwable) {
         val detail =
@@ -124,7 +131,7 @@ object SiloHides {
 
 /**
  * TV 1.2 (B8): [HideServer] on the signed-in profile's Silo session ([silo]: none on Jellyfin, or once signed out:
- * refused, with nothing sent).
+ * nothing is sent, [HideFailure.NotSent]).
  */
 class SiloHideServer(private val silo: () -> SiloSession?) : HideServer {
     override suspend fun hide(card: MediaItem, row: HideRow): HideFailure? =
@@ -134,7 +141,7 @@ class SiloHideServer(private val silo: () -> SiloSession?) : HideServer {
         attempt("A hide's Undo") { SiloHides.show(it, card, row) }
 
     private suspend fun attempt(what: String, block: suspend (SiloSession) -> Unit): HideFailure? {
-        val session = silo() ?: return HideFailure.Refused
+        val session = silo() ?: return HideFailure.NotSent
         return try {
             block(session)
             null

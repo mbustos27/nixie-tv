@@ -11,8 +11,10 @@
     <string name="nixie_hide_not_hidden_busy">No se pudo ocultar %1$s: Silo pidió esperar. Vuelve a intentarlo en un minuto.</string>
     <string name="nixie_hide_not_hidden_unreachable">No se pudo ocultar %1$s: Silo no respondió.</string>
     <string name="nixie_hide_not_hidden_problem">No se pudo ocultar %1$s: Silo tuvo un problema con eso ahora mismo. Vuelve a intentarlo en un minuto.</string>
+    <string name="nixie_hide_not_hidden_not_sent">No se pudo ocultar %1$s: Nixie no pudo enviarlo a Silo, así que no cambió nada.</string>
     <string name="nixie_hide_not_back_refused">No se pudo volver a mostrar %1$s: Silo lo rechazó. Sigue oculta hasta que la vuelvas a ver.</string>
     <string name="nixie_hide_not_back_busy">No se pudo volver a mostrar %1$s: Silo pidió esperar. Sigue oculta hasta que la vuelvas a ver.</string>
     <string name="nixie_hide_not_back_unreachable">No se pudo volver a mostrar %1$s: Silo no respondió. Sigue oculta hasta que la vuelvas a ver.</string>
     <string name="nixie_hide_not_back_problem">No se pudo volver a mostrar %1$s: Silo tuvo un problema con eso ahora mismo. Sigue oculta hasta que la vuelvas a ver.</string>
+    <string name="nixie_hide_not_back_not_sent">No se pudo volver a mostrar %1$s: Nixie no pudo enviarlo a Silo. Sigue oculta hasta que la vuelvas a ver.</string>
 </resources>

@@ -197,20 +197,30 @@ class SiloHidesTest {
     }
 
     @Test
-    fun `a card Silo can't be asked about, a film, or no Silo profile sends nothing`() = runBlocking {
+    fun `a card Silo can't be asked about, a film, or no Silo profile sends nothing, and says so`() = runBlocking {
         val episode = load().content.continueWatching.single { it.id == id("episode-tvdb-73587-1-2") }
         val unknown = episode.copy(id = UUID.randomUUID())
-        assertEquals(HideFailure.Refused, server.hide(unknown, HideRow.ContinueWatching))
+        assertEquals(HideFailure.NotSent, server.hide(unknown, HideRow.ContinueWatching))
         val noShow = episode.copy(seriesId = null)
-        assertEquals("Up next's hide names the show", HideFailure.Refused, server.hide(noShow, HideRow.UpNext))
+        assertEquals("Up next's hide names the show", HideFailure.NotSent, server.hide(noShow, HideRow.UpNext))
         val film = load().content.continueWatching.single { it.kind == ItemKind.Movie }
         assertEquals(
             "the TV hides an episode's show only",
-            HideFailure.Refused,
+            HideFailure.NotSent,
             server.hide(film, HideRow.ContinueWatching),
         )
-        assertEquals(HideFailure.Refused, SiloHideServer { null }.hide(episode, HideRow.ContinueWatching))
+        assertEquals(HideFailure.NotSent, SiloHideServer { null }.hide(episode, HideRow.ContinueWatching))
         assertEquals(emptyList<HomeSilo.Req>(), dismissals())
+        // Rule 11: what Silo never saw is never "Silo refused it" (a session gone, a request that couldn't be made).
+        assertEquals(
+            HideFailure.NotSent,
+            SiloHides.failureOf(SiloError(SiloFailure.Refused, 0, code = "no_session")),
+        )
+        assertEquals(
+            HideFailure.NotSent,
+            SiloHides.failureOf(SiloError(SiloFailure.Other, code = "request_not_made")),
+        )
+        assertEquals(HideFailure.NotSent, SiloHides.failureOf(IllegalStateException("not a Silo answer")))
     }
 
     @Test

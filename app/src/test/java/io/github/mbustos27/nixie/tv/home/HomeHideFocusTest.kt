@@ -15,7 +15,10 @@ import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyPress
@@ -35,6 +38,7 @@ import io.github.glacier_jellyfin.androidtv.parental.PinGate
 import io.github.glacier_jellyfin.androidtv.settings.RestoreViewModel
 import io.github.glacier_jellyfin.androidtv.update.UpdateViewModel
 import io.github.mbustos27.nixie.tv.data.ContinueWatchingRemovals
+import io.github.mbustos27.nixie.tv.data.HideFailure
 import io.github.mbustos27.nixie.tv.data.HideRow
 import io.github.mbustos27.nixie.tv.data.HideServer
 import io.github.mbustos27.nixie.tv.data.RemovalServer
@@ -43,11 +47,13 @@ import io.github.mbustos27.nixie.tv.data.ShowHides
 import io.mockk.every
 import io.mockk.mockk
 import java.util.UUID
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -106,7 +112,10 @@ class HomeHideFocusTest {
     private val ashford = episode("Island of Ashford", "The Ferry", 4, 0.6f)
     private val signal = episode("A Signal in Winter", "Arrival", 3, null)
     private val forest = episode("Forest of Port Ellery", "Roots", 5, null)
-    private val continueWatching = listOf(circus, ashford)
+
+    // A Signal in Winter is in both rows: its hide takes its Continue watching card out too, its Undo puts it back.
+    private val signalStarted = episode("A Signal in Winter", "The Thaw", 2, 0.3f)
+    private val continueWatching = listOf(circus, ashford, signalStarted)
     private val upNext = listOf(signal, forest)
 
     private val state = MutableStateFlow(
@@ -133,14 +142,36 @@ class HomeHideFocusTest {
     }
 
     private val sent = mutableListOf<String>()
+
+    /** Silo slow to answer the hide while set, then answering [hideAnswer]. */
+    private var hideGate: CompletableDeferred<Unit>? = null
+    private var hideAnswer: HideFailure? = null
     private val hideServer = object : HideServer {
-        override suspend fun hide(card: MediaItem, row: HideRow) = null.also { sent += "hide ${card.title} $row" }
+        override suspend fun hide(card: MediaItem, row: HideRow): HideFailure? {
+            sent += "hide ${card.title} $row"
+            hideGate?.await()
+            return hideAnswer
+        }
 
         override suspend fun show(card: MediaItem, row: HideRow) = null.also { sent += "show ${card.title} $row" }
     }
 
     // The Undo card stays for the whole test: its time never runs out here.
     private val hides = ShowHides(scope, hideServer, { "s1/ana" }, undoMs = 600_000)
+
+    init {
+        // HomeViewModel's nixieShown: the rows as the hides leave them (the cards of a hidden show leave, and come back).
+        scope.launch {
+            hides.changes.collect {
+                state.value = state.value.copy(
+                    content = state.value.content!!.copy(
+                        continueWatching = hides.visible(HideRow.ContinueWatching, continueWatching, 0),
+                        upNext = hides.visible(HideRow.UpNext, upNext, 0),
+                    ),
+                )
+            }
+        }
+    }
     private val ask = MutableStateFlow<MediaItem?>(null)
     private val menuRow = MutableStateFlow(NixieRow.ContinueWatching)
 
@@ -224,23 +255,36 @@ class HomeHideFocusTest {
         press(KEYCODE_DPAD_CENTER)
     }
 
+    /** The focused card shows all of [texts] (A Signal in Winter has a card in each row). */
+    private fun assertFocusedShows(vararg texts: String) {
+        val match = texts.fold(isFocused()) { m, t -> m and hasText(t, substring = true) }
+        compose.onNode(match).assertExists()
+    }
+
+    /** How many cards (or Undo cards) show the show's name. */
+    private fun cardsOf(show: String) = compose.onAllNodesWithText(show).fetchSemanticsNodes().size
+
     @Test
     fun `Up next's Hide show leaves the focus on its Undo card in Up next, and Undo on the card that came back`() {
         home()
         compose.onNodeWithText("The Iron Circus").assertIsFocused()
         press(KEYCODE_DPAD_DOWN)
-        compose.onNodeWithText("A Signal in Winter").assertIsFocused()
+        assertFocusedShows("A Signal in Winter", "Arrival")
+        assertEquals("a card in each row", 2, cardsOf("A Signal in Winter"))
 
         hideFromMenu({ viewModel.nixieAskUpNextMenu(signal) }, rights = 2)
 
         assertEquals(listOf("hide Arrival UpNext"), sent)
         // Not Continue watching's card, where OK would play The Iron Circus.
         compose.onNodeWithText("Show hidden", substring = true).assertIsFocused()
+        assertEquals("its Continue watching card left; the Undo card names the show", 1, cardsOf("A Signal in Winter"))
 
         press(KEYCODE_DPAD_CENTER)
 
         assertEquals(listOf("hide Arrival UpNext", "show Arrival UpNext"), sent)
-        compose.onNodeWithText("A Signal in Winter").assertIsFocused()
+        assertFocusedShows("A Signal in Winter", "Arrival")
+        assertEquals("both cards back", 2, cardsOf("A Signal in Winter"))
+        assertEquals(0, compose.onAllNodesWithText("Show hidden", substring = true).fetchSemanticsNodes().size)
     }
 
     @Test
@@ -257,6 +301,27 @@ class HomeHideFocusTest {
         press(KEYCODE_DPAD_CENTER)
 
         compose.onNodeWithText("Island of Ashford").assertIsFocused()
+    }
+
+    @Test
+    fun `a hide Silo doesn't take puts the cards back, and the card takes the focus its Undo card had`() {
+        home()
+        press(KEYCODE_DPAD_DOWN)
+        val gate = CompletableDeferred<Unit>()
+        hideGate = gate
+        hideAnswer = HideFailure.Refused
+
+        hideFromMenu({ viewModel.nixieAskUpNextMenu(signal) }, rights = 2)
+        compose.onNodeWithText("Show hidden", substring = true).assertIsFocused()
+        assertEquals(1, cardsOf("A Signal in Winter"))
+
+        gate.complete(Unit) // Silo refuses
+        settle()
+
+        assertEquals(0, compose.onAllNodesWithText("Show hidden", substring = true).fetchSemanticsNodes().size)
+        assertEquals("both cards back", 2, cardsOf("A Signal in Winter"))
+        // In Up next, where the Undo card was: not Continue watching's first card.
+        assertFocusedShows("A Signal in Winter", "Arrival")
     }
 
     private object DpadMode : InputModeManager {

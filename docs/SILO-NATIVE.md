@@ -281,12 +281,17 @@ key). It is Silo's home dismissal, as desktop 1.12 sends it (`SiloHides`, `ShowH
   service it was dropped: the menu says both before the press, the toast after it.
 - Undo is the same path's `DELETE`, sent once the hide's own answer is in (an Undo before it waits; nothing is sent
   for a hide Silo refused, or after a profile switch). Both writes may be repeated, so a short pause Silo asks for is
-  waited out (`waitBusy`).
+  waited out (`waitBusy`). They run outside Home's view model (`nixieHideCalls`): an Undo shown working is still
+  sent after a profile switch or Quit, and the rows follow when Home is back.
+- Each failure says what happened, on the device's side too: Silo refused it, Silo didn't answer, or nothing was sent
+  (`HideFailure.NotSent`: no content id, no session, the request couldn't be made), so nothing changed.
 - Every card of the show leaves both rows at once; the card whose menu hid it stands as its Undo card for 10 s. A hide
   Silo doesn't take puts back its own cards only and says why (another hide's or a removal's Undo stays: desktop
   1.12's "a failed hide wipes the next Undo"), and its card takes the focus its Undo card had. Undo gives the card that
   comes back the focus, then the rows are asked again.
-- Silo's socket says `home_dismissal` for a hide from another device: a quiet reload (`SiloEvents`).
+- Silo's socket says `home_dismissal` for a hide from another device: a quiet reload (`SiloEvents`). Each row keeps
+  the time of the load that answered it, so a reload's first draw (a row still carried over) neither drops an Undo's
+  card nor brings back a hidden show or a removed card; the saved page holds no card of a show hidden now.
 - Tried on the emulator against the fake Silo (`tvserver.py --profile silo-native`, 2026-12-08): the `PUT` and its
   Undo's `DELETE` on the same path for both surfaces, the show gone from the rows' next answer once the Undo card ran
   out. It found Up next's hide leaving the focus on Continue watching's first card (OK there played that title): the

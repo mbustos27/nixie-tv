@@ -6,7 +6,10 @@ import io.github.glacier_jellyfin.androidtv.core.data.media.ItemKind
 import io.github.glacier_jellyfin.androidtv.core.data.media.MediaItem
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -34,10 +37,14 @@ class ShowHidesTest {
         /** A slow server: while set, each request waits for it before it is answered (with the answer set when asked). */
         var slow: CompletableDeferred<Unit>? = null
 
+        /** Thrown by the next hide instead of an answer (a fault that is no answer of Silo's). */
+        var hideThrows: Exception? = null
+
         override suspend fun hide(card: MediaItem, row: HideRow): HideFailure? {
             calls += "PUT ${row.silo} ${card.title}"
             val answer = hideAnswer
             slow?.await()
+            hideThrows?.let { throw it }
             return answer
         }
 
@@ -92,9 +99,12 @@ class ShowHidesTest {
     private val severance = UUID(9, 2)
     private var profile: String? = "s1/anna"
 
-    private fun TestScope.setup(): Pair<FakeServer, ShowHides> {
+    /** What the home screen's rows were told came back (ShowHides' onBack). */
+    private val back = mutableListOf<List<UUID>>()
+
+    private fun TestScope.setup(screen: CoroutineScope = backgroundScope): Pair<FakeServer, ShowHides> {
         val server = FakeServer()
-        return server to ShowHides(backgroundScope, server, { profile })
+        return server to ShowHides(screen, server, { profile }, calls = backgroundScope, onBack = { back += it })
     }
 
     private fun ShowHides.rows(asked: Long) =
@@ -148,9 +158,7 @@ class ShowHidesTest {
         runCurrent()
         val askedWhileHidden = hides.stamp()
         val undone = mutableListOf<UUID>()
-        val back = mutableListOf<List<UUID>>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { hides.undone.collect { undone += it } }
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { hides.back.collect { back += it } }
         hides.undo(wire)
         assertTrue(hides.undoCards().isEmpty())
         // The answer asked while hidden lacks the show: its cards are put back in their places.
@@ -291,6 +299,65 @@ class ShowHidesTest {
             listOf(film, wire2, severance4),
             hides.visible(HideRow.ContinueWatching, listOf(film, severance4), hides.stamp()),
         )
+    }
+
+    @Test
+    fun `the requests outlive the screen - an Undo shown working is sent once Home is gone, and the rows follow`() =
+        runTest {
+            val screen = CoroutineScope(backgroundScope.coroutineContext + Job())
+            val (server, hides) = setup(screen)
+            val slow = CompletableDeferred<Unit>()
+            server.slow = slow
+            hides.hide(wire2, HideRow.ContinueWatching, continueWatching, upNext)
+            runCurrent()
+            hides.undo(wire)
+            runCurrent()
+            screen.cancel() // a profile switch or Quit clears Home's view model
+            server.slow = null
+            slow.complete(Unit)
+            runCurrent()
+            assertEquals(listOf("PUT continue_watching wire 1x2", "DELETE continue_watching wire 1x2"), server.calls)
+            assertEquals("the home screen's rows get the show back", listOf(listOf(wire2.id, wire3.id)), back)
+
+            // A hide Silo doesn't take, its screen gone meanwhile: the home screen's rows get the show back too.
+            val screen2 = CoroutineScope(backgroundScope.coroutineContext + Job())
+            val (server2, hides2) = setup(screen2)
+            val slow2 = CompletableDeferred<Unit>()
+            server2.slow = slow2
+            server2.hideAnswer = HideFailure.Refused
+            hides2.hide(severance4, HideRow.ContinueWatching, continueWatching, upNext)
+            runCurrent()
+            screen2.cancel()
+            slow2.complete(Unit)
+            runCurrent()
+            assertEquals(listOf(severance4.id), back.last())
+        }
+
+    @Test
+    fun `a hide that fails before reaching Silo says nothing was sent, not that Silo didn't answer`() = runTest {
+        val (server, hides) = setup()
+        val said = notices(hides)
+        server.hideThrows = IllegalStateException("no id for the title")
+        hides.hide(wire2, HideRow.ContinueWatching, continueWatching, upNext)
+        runCurrent()
+        assertEquals(HideNotice.NotHidden("Show 1", HideFailure.NotSent), said.last())
+        assertEquals(continueWatching to upNext, hides.rows(hides.stamp()))
+    }
+
+    @Test
+    fun `a saved page keeps no card of a show hidden now, whose Undo card stands for it on screen`() = runTest {
+        val (_, hides) = setup()
+        val asked = hides.stamp() // the rows asked before the hide: Silo's answer still lists the Wire
+        hides.hide(wire3, HideRow.UpNext, continueWatching, upNext)
+        runCurrent()
+        assertEquals(listOf(film, severance4), hides.saved(HideRow.ContinueWatching, continueWatching, asked))
+        assertEquals(listOf(dark1), hides.saved(HideRow.UpNext, upNext, asked))
+        // On screen its Undo card stands.
+        assertEquals(listOf(wire3, dark1), hides.visible(HideRow.UpNext, upNext, asked))
+        // Undone: the next page saved has it again.
+        hides.undo(wire)
+        runCurrent()
+        assertEquals(upNext, hides.saved(HideRow.UpNext, upNext, hides.stamp()))
     }
 
     @Test

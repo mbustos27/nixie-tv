@@ -29,7 +29,7 @@ enum class HideRow(val silo: String) {
 
 /** TV 1.2 (B8): why a hide or its Undo wasn't taken, as Home's words say it. */
 enum class HideFailure {
-    /** Silo answered no (a 4xx), or the title has no id Silo knows. */
+    /** Silo answered no (a 4xx). */
     Refused,
 
     /** Silo asked for a pause longer than Nixie waits. */
@@ -40,6 +40,12 @@ enum class HideFailure {
 
     /** Silo answered with a fault of its own (a 5xx). */
     Problem,
+
+    /**
+     * Nothing was sent: the title has no id Silo knows, nobody is signed in to Silo, or the request couldn't be made
+     * (desktop's "not sent" words: never "Silo refused it" or "didn't answer" for what Silo never saw).
+     */
+    NotSent,
 }
 
 /**
@@ -114,6 +120,16 @@ class ShowHides(
     /** The signed-in profile, see [PendingHide.profile]. */
     private val profile: () -> String?,
     private val undoMs: Long = UNDO_MS,
+    /**
+     * Where the requests run: a scope that outlives the screen's [scope] (a profile switch or Quit ends Home's), so an
+     * Undo shown as done is sent, and a hide waiting on an earlier Undo too.
+     */
+    private val calls: CoroutineScope = scope,
+    /**
+     * Cards the server has in its rows again (an Undo it took, a hide it didn't): the home screen's rows follow, also
+     * once the screen is gone. Called from [calls].
+     */
+    private val onBack: (List<UUID>) -> Unit = {},
 ) {
     private val _pending = MutableStateFlow<Map<UUID, PendingHide>>(emptyMap())
 
@@ -141,14 +157,6 @@ class ShowHides(
      * focus when its Undo card had it (desktop 1.12, m2).
      */
     val returned: SharedFlow<Pair<HideRow, UUID>> = _returned.asSharedFlow()
-
-    private val _back = MutableSharedFlow<List<UUID>>(
-        extraBufferCapacity = 4,
-        onBufferOverflow = BufferOverflow.DROP_OLDEST,
-    )
-
-    /** Cards the server has in its rows again (an Undo it took, a hide it didn't): the home screen's rows follow. */
-    val back: SharedFlow<List<UUID>> = _back.asSharedFlow()
 
     private val _undone = MutableSharedFlow<UUID>(
         extraBufferCapacity = 4,
@@ -199,6 +207,19 @@ class ShowHides(
     }
 
     /**
+     * [row]'s cards of an answer asked at [askedAt] as a page saved now keeps them: as [visible], less every card of a
+     * show hidden now (Silo may already have it hidden, and a cold start would show the answer before Silo's next one).
+     */
+    fun saved(
+        row: HideRow,
+        items: List<MediaItem>,
+        askedAt: Long,
+    ): List<MediaItem> {
+        val hidden = _pending.value.keys
+        return visible(row, items, askedAt).filter { it.seriesId == null || it.seriesId !in hidden }
+    }
+
+    /**
      * Hides [card]'s show: every card of it leaves both rows ([continueWatching] and [upNext], as they show now), and the
      * server is asked of [row]. Nothing for a card with no show, with nobody signed in, or for a show hidden already.
      */
@@ -228,9 +249,12 @@ class ShowHides(
         _notices.tryEmit(HideNotice.Hidden(hide.show))
         // Hidden again while the Undo of the last hide is on its way: this trip waits for it.
         val earlier = undoing[series]
-        val trip = scope.async {
+        val trip = calls.async {
             earlier?.join()
-            runSuspendCatching { server.hide(card, row) }.getOrElse { HideFailure.Unreachable }
+            val failed = runSuspendCatching { server.hide(card, row) }.getOrElse { HideFailure.NotSent }
+            // Not taken: the home screen's rows get the show back, the screen there or not.
+            if (failed != null) onBack(hide.ids)
+            failed
         }
         trips[series] = trip
         timers[series] = scope.launch {
@@ -242,7 +266,6 @@ class ShowHides(
                 setPending { map -> if (map[series] === hide) map - series else map }
                 _notices.tryEmit(HideNotice.NotHidden(hide.show, failed))
                 _returned.tryEmit(hide.row to hide.card.id)
-                _back.tryEmit(hide.ids)
                 return@launch
             }
             done[series] = ++counter
@@ -261,12 +284,12 @@ class ShowHides(
         val trip = trips.remove(series) ?: return
         restoring[series] = hide to Long.MAX_VALUE
         setPending { it - series }
-        val job = scope.launch(start = CoroutineStart.LAZY) {
+        val job = calls.launch(start = CoroutineStart.LAZY) {
             // A hide still on its way to the server: Undo waits for it.
             val taken = trip.await() == null
             val mine = hide.profile == profile()
             val why = if (taken && mine) {
-                runSuspendCatching { server.show(hide.card, hide.row) }.getOrElse { HideFailure.Unreachable }
+                runSuspendCatching { server.show(hide.card, hide.row) }.getOrElse { HideFailure.NotSent }
             } else {
                 null
             }
@@ -275,7 +298,7 @@ class ShowHides(
             when {
                 !taken -> {
                     restoring.remove(series) // never hidden on the server: its cards are in the answers still
-                    if (!again) _back.tryEmit(hide.ids)
+                    if (!again) onBack(hide.ids)
                 }
 
                 !mine -> restoring.remove(series)
@@ -290,7 +313,7 @@ class ShowHides(
                 else -> {
                     done.remove(series)
                     if (again) restoring.remove(series) else restoring[series] = hide to ++counter
-                    if (!again) _back.tryEmit(hide.ids)
+                    if (!again) onBack(hide.ids)
                     _undone.tryEmit(series)
                 }
             }
