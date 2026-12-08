@@ -41,6 +41,10 @@ import io.github.glacier_jellyfin.androidtv.setup.SetupButton
 import io.github.glacier_jellyfin.androidtv.setup.SetupHeading
 import io.github.glacier_jellyfin.androidtv.setup.SetupLayout
 import io.github.glacier_jellyfin.androidtv.ui.ImagePageGround
+import io.github.mbustos27.nixie.tv.data.NixieHoliday
+import io.github.mbustos27.nixie.tv.data.NixieHomeExtras
+import io.github.mbustos27.nixie.tv.data.NixieRowIds
+import io.github.mbustos27.nixie.tv.data.NixieSeasonalRow
 import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
 import io.github.mbustos27.nixie.tv.designsystem.NixieThemeId
 import io.github.mbustos27.nixie.tv.home.NixieHomePage
@@ -120,6 +124,31 @@ class ThemeShotsTest(private val theme: NixieThemeId, private val fontScale: Flo
                 onOpen = {},
                 onAskRemove = {},
                 onUndo = {},
+            )
+            Bar(Modifier.align(Alignment.TopCenter).padding(top = 34.dp))
+        }
+    }
+
+    // TV 1.2 (rows): a Silo profile's Home with the watchlist and Christmas rows, the focus on the watchlist (its row
+    // up in the rows' place, Christmas under it); Continue watching ends with See all.
+    @Test
+    fun homeExtras() = shot("home-extras", focusOn = "Salt Flats") {
+        Box(Modifier.fillMaxSize().background(ImagePageGround)) {
+            NixieHomePage(
+                continueWatching = listOf(sample("The Long Drive Home", resume = 0.4f), sample("Desert Lights", 0.7f)),
+                upNext = (1..POSTERS).map { sample("Show $it") },
+                continueWatchingIn = true,
+                upNextIn = true,
+                onOpen = {},
+                onAskRemove = {},
+                onUndo = {},
+                extras = NixieHomeExtras(
+                    watchlist = listOf("Salt Flats", "Harbor Lights", "The Night Ferry").map { sample(it) },
+                    seasonal = listOf(
+                        NixieSeasonalRow(NixieHoliday.Christmas, listOf(sample("The Last Sleigh"), sample("Sleet"))),
+                    ),
+                    more = setOf(NixieRowIds.CONTINUE),
+                ),
             )
             Bar(Modifier.align(Alignment.TopCenter).padding(top = 34.dp))
         }

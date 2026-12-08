@@ -64,7 +64,9 @@ The **zero-Jellyfin counter** proves a run used Silo's own API only: every reque
 `GET /__harness/silo-compat` reads it (`?since=<epoch>` counts from then, `POST {"reset": true}` clears it), and
 `summary.json` carries it as `silo_compat`. A fully native run ends with all three at 0. `GET`/`POST
 /__harness/silo-native` shows the native sessions, plays and sockets and ends sessions or expires tokens.
-Streams A-E use this profile for their Silo-native checks.
+Streams A-E use this profile for their Silo-native checks. `NIXIE_TV_HOME_EXTRAS=1` (TV 1.2) adds a watchlist (the
+library's films and shows) and a Christmas Seasonal Picks row (its films) for Home's extra rows and See all; without
+it those routes are 404, which the app reads as none.
 
 `--media` is a folder built by the desktop's `media.py` (silent test video, two audio and three subtitle tracks);
 the tests use a synthetic one. Always run Python with `-B`, so nothing is written into the desktop repository.

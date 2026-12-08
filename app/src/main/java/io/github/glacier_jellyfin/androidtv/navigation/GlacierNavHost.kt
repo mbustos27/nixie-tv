@@ -35,6 +35,8 @@ import io.github.glacier_jellyfin.androidtv.setup.SiloSignInScreen
 import io.github.glacier_jellyfin.androidtv.trailer.TrailerScreen
 import io.github.glacier_jellyfin.androidtv.ui.UiEvent
 import io.github.mbustos27.nixie.tv.diagnostics.NixieLogText
+import io.github.mbustos27.nixie.tv.home.NixieSeeAllRoute
+import io.github.mbustos27.nixie.tv.home.NixieSeeAllScreen
 import io.github.mbustos27.nixie.tv.home.nixieBackToHome
 import io.github.mbustos27.nixie.tv.library.NixieLibrariesRoute
 import io.github.mbustos27.nixie.tv.library.NixieLibrariesScreen
@@ -151,6 +153,7 @@ fun GlacierNavHost(
         composable<FolderRoute> { FolderScreen(onNavigate = navigate) }
         // Nixie (tv-home-two-rows): the top bar's Libraries page.
         composable<NixieLibrariesRoute> { NixieLibrariesScreen(onNavigate = navigate) }
+        composable<NixieSeeAllRoute> { NixieSeeAllScreen(onNavigate = navigate) } // Nixie (TV 1.2, F5): a row's See all
         composable<PhotoRoute> { PhotoScreen(onNavigate = navigate) }
         composable<DetailRoute> { DetailScreen(onNavigate = navigate, onBack = back) }
         composable<PersonRoute> { PersonScreen(onNavigate = navigate) }

@@ -44,6 +44,11 @@ import io.github.mbustos27.nixie.tv.data.HideServer
 import io.github.mbustos27.nixie.tv.data.RemovalServer
 import io.github.mbustos27.nixie.tv.data.ResumeSnapshot
 import io.github.mbustos27.nixie.tv.data.ShowHides
+import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
+import io.github.mbustos27.nixie.tv.designsystem.NixieThemeId
+import io.github.mbustos27.nixie.tv.theme.cinematic.CinematicTheme
+import io.github.mbustos27.nixie.tv.theme.drivein.DriveInTheme
+import io.github.mbustos27.nixie.tv.theme.editorial.EditorialTheme
 import io.mockk.every
 import io.mockk.mockk
 import java.util.UUID
@@ -54,11 +59,13 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
@@ -66,13 +73,23 @@ import org.robolectric.annotation.Config
  * TV 1.2 (B8) on the real HomeScreen, its view model faked: after the menu's Hide show the focus is on the Undo card in
  * the card's own row, and after Undo on the card that came back. The emulator's Silo pass (2026-12-08) found Up next's
  * hide handing the focus to Continue watching's card instead (the rows' restorer finds the card gone), where OK played it.
+ * In every theme (TV 1.2 rows merge): the rows' own focus group and this fix both hold in each.
  */
-@RunWith(RobolectricTestRunner::class)
+@RunWith(ParameterizedRobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w960dp-h540dp-land-television-xhdpi", application = Application::class)
-class HomeHideFocusTest {
+class HomeHideFocusTest(private val theme: NixieThemeId) {
 
     @get:Rule
     val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Before
+    fun wear() {
+        listOf(DriveInTheme, CinematicTheme, EditorialTheme).forEach(NixieTheme::register)
+        NixieTheme.use(theme)
+    }
+
+    @After
+    fun takeOff() = NixieTheme.use(NixieThemeId.Glacier)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -264,6 +281,9 @@ class HomeHideFocusTest {
     /** How many cards (or Undo cards) show the show's name. */
     private fun cardsOf(show: String) = compose.onAllNodesWithText(show).fetchSemanticsNodes().size
 
+    /** The Undo card's own count of the show's name: none in a theme that draws its cards with no caption (Cinematic). */
+    private fun undoNames() = if (NixieTheme.slots.stillCard == null) 1 else 0
+
     @Test
     fun `Up next's Hide show leaves the focus on its Undo card in Up next, and Undo on the card that came back`() {
         home()
@@ -277,7 +297,7 @@ class HomeHideFocusTest {
         assertEquals(listOf("hide Arrival UpNext"), sent)
         // Not Continue watching's card, where OK would play The Iron Circus.
         compose.onNodeWithText("Show hidden", substring = true).assertIsFocused()
-        assertEquals("its Continue watching card left; the Undo card names the show", 1, cardsOf("A Signal in Winter"))
+        assertEquals("its Continue watching card left", undoNames(), cardsOf("A Signal in Winter"))
 
         press(KEYCODE_DPAD_CENTER)
 
@@ -313,7 +333,7 @@ class HomeHideFocusTest {
 
         hideFromMenu({ viewModel.nixieAskUpNextMenu(signal) }, rights = 2)
         compose.onNodeWithText("Show hidden", substring = true).assertIsFocused()
-        assertEquals(1, cardsOf("A Signal in Winter"))
+        assertEquals(undoNames(), cardsOf("A Signal in Winter"))
 
         gate.complete(Unit) // Silo refuses
         settle()
@@ -328,5 +348,11 @@ class HomeHideFocusTest {
         override val inputMode: InputMode = InputMode.Keyboard
 
         override fun requestInputMode(inputMode: InputMode): Boolean = inputMode == InputMode.Keyboard
+    }
+
+    companion object {
+        @JvmStatic
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
+        fun themes(): List<Array<Any>> = NixieThemeId.entries.map { arrayOf<Any>(it) }
     }
 }

@@ -725,6 +725,36 @@ Home videos); the fake Silo's `settings/values` routes.
 | `core/data/.../playback/StreamBudget.kt` | `withRoom` (one function) | A Silo step up only with 15 percent room |
 | `app/.../player/PlayerViewModel.kt`, `detail/DetailViewModel.kt` | Kept subtitles through `ifKept` | "Use the subtitles of the last title" off: nothing kept is used or kept |
 
+## TV 1.2, B6 B7 F5: the watchlist, holiday rows and See all on Silo (tv12-rows, 2026-12-08)
+
+Desktop 1.12's watchlist row (B6) and seasonal rows (B7) and desktop 1.13's See all (F5) on the TV, Silo profiles
+only; a Jellyfin profile's Home is as in 1.1. Nixie's own files: `core/data/.../nixie/tv/data/NixieHomeExtras.kt` (the
+rows, Nixie's holiday windows on the TV's date, `NixieRowIds`, `withExtras`), `NixieSeeAll.kt` (a row's titles past
+Home's, at most 200, through Home's own rules), `core/data/.../nixie/tv/silo/SiloRows.kt` (Silo's watchlist and Seasonal
+Picks rows, read on for See all; the watchlist 100 a page and 3 pages at most; the seasonal picks read once a day for
+each profile), `HomeStart.kt` (the extras read once both rows are in, each part failing on its own, and not when the
+top bar's Home asks the two rows again),
+`SavedHome.kt` (the extras saved with Home; a holiday row out of its window is dropped on the way in), `SiloHome.kt`
+(whether Continue watching and Up next hold more than their 16; with no Continue watching section, at most 48 titles
+read, 4 at once), `home/NixieHomeExtrasRows.kt` (the rows, `NixieTitleCard`, `NixieSeeAllCard`, `nixieExtraRows`),
+`home/NixieHomeRows.kt` (`NixieKeepRowsFocus` keeps the watchlist's and holidays' rows and See all's cards too; a row
+left with no card hands the focus to the next row's first card), `home/NixieRowsView.kt` (the rows' place: as tall as
+Continue watching and Up next, a row at a time, back to the top when the focus leaves, each row back to its first card
+on Back; the rows are one focus group, so Home's focus restorer is the group's own), `home/NixieHomePage.kt` (the
+extras, See all, the hero on any card), `home/NixieSeeAllPage.kt` (`NixieSeeAllRoute`, its view model and page: "200+"
+when cut off, the card's menu on holding OK, a title gone hands the focus to its neighbour),
+`res/values*/nixie_tv12_rows_strings.xml`, Drive-in's `DriveInScreens.kt` (the "+" after a count on its tubes).
+Tests `SiloRowsTest`, `NixieHomeExtrasTest`, `HomeExtraRowsTest` and `NixieSeeAllPageTest` (each in every theme),
+`NixieRowsViewTest`, `ThemeShotsTest.homeExtras`, the opt-in `LiveSiloRowsTest` (QA server, read only). The TV fake's
+`tv_native_more.py` answers the watchlist and a Christmas row with `NIXIE_TV_HOME_EXTRAS=1` (404 without, as before).
+
+| File | Change | Why |
+|---|---|---|
+| `core/data/.../media/MediaModels.kt` | `HomeContent.nixieExtras` (defaulted) | Home's rows past Up next ride with its content |
+| `core/data/.../media/HomeRepository.kt` | `nixieExtras(now)` (`HomeParts`): a Silo session's extras through `SiloRows`, none on Jellyfin (one-line hook) | B6, B7 |
+| `app/.../home/HomeScreen.kt` | `hasCards` through `nixieHasCards` (the extras count); `extras`, `onOpenExtra` (`openDetails`) and `onSeeAll` (`NixieSeeAllRoute`) to the page; `nixieRowsView` (made here, to the page) and `rowsToStart()` beside the two rows' `scrollToItem(0)` (Back, the top bar's Home); `inExtraRow` to `NixieKeepRowsFocus` | The watchlist alone keeps Home from its empty page; OK opens a title; See all; every row back to its first card; the focus kept in every row |
+| `app/.../navigation/GlacierNavHost.kt` | `composable<NixieSeeAllRoute>` (one line, two imports) | F5's page |
+
 ## TV 1.2, B8: Hide show on Silo (tv12-hide, 2026-12-08)
 
 Desktop 1.12's "Hide show from Continue watching and Next up" on the TV, Silo profiles only (Silo's home dismissals).
@@ -737,7 +767,7 @@ and `HomeStart.kt`'s `continueWatchingAnswered`/`upNextAnswered` (which row's ow
 stamp of the load that answered it). The hide and Undo requests run in a scope that outlives Home's view model
 (`HomeViewModel.nixieHideCalls`), so a profile switch or Quit doesn't cancel an Undo shown working; a hide that never
 reached Silo says nothing was sent (`HideFailure.NotSent`, as on desktop). Tests `ShowHidesTest`, `SiloHidesTest` (the fake `HomeSilo` takes dismissals as the contract has them), `HomeHideTest`,
-`NixieHideMenuFitTest`, `HomeHideFocusTest` (the real HomeScreen: the focus after Hide show and Undo in either row),
+`NixieHideMenuFitTest`, `HomeHideFocusTest` (the real HomeScreen: the focus after Hide show and Undo in either row, in every theme),
 more cases in `NixieRemoveSheetTest` and two shots in `NixieHomeShotsTest`.
 
 | File | Change | Why |

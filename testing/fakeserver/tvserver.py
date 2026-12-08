@@ -36,6 +36,8 @@ server profile from profiles.json laid over it. Standard library only.
   TV 1.1 (F): tv_native_more.py lays the TV's own overrides over it, for the native routes the TV reads that the desktop
   fake has none of: POST catalog/letters, library/{id}/collections, collections/server, collections/{id}, catalog/box-sets
   (search and one), catalog/filters/search, the catalog's `groups` rules and sort=rating_tmdb.
+  TV 1.2 (rows): NIXIE_TV_HOME_EXTRAS=1 adds the watchlist (the library's films and shows) and one Christmas Seasonal Picks
+  row (its films), so Home's watchlist and holiday rows and See all show on the emulator; off, those routes stay 404.
 - --refuse-transcodes (Nixie TV 1.0.1): a server where the test user may not transcode, as a shared server answers: a
   PlaybackInfo whose MaxStreamingBitrate is below a file's bitrate gets that file with nothing allowed and the
   ErrorCode NoCompatibleStream (route "playbackinfo-refused" in the summary); an unlimited one plays the file.
