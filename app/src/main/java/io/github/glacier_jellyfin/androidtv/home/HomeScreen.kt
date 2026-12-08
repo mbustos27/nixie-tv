@@ -62,10 +62,12 @@ import io.github.mbustos27.nixie.tv.home.NixieKeepRowsFocus
 import io.github.mbustos27.nixie.tv.home.NixieRemoveSheetHost
 import io.github.mbustos27.nixie.tv.home.NixieRow
 import io.github.mbustos27.nixie.tv.home.NixieRowsFocus
+import io.github.mbustos27.nixie.tv.home.NixieSwapFocus
 import io.github.mbustos27.nixie.tv.home.nixieExitKeys
 import io.github.mbustos27.nixie.tv.home.nixieRowKey
 import io.github.mbustos27.nixie.tv.home.rememberFocusHandoff
 import io.github.mbustos27.nixie.tv.home.rememberReturns
+import io.github.mbustos27.nixie.tv.home.requestFocusHeld
 import io.github.mbustos27.nixie.tv.home.requestFocusWhenReady
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -117,13 +119,26 @@ fun HomeScreen(
         .onFocusChanged { if (it.isFocused) lastFocus = restoreTo }
     // Nixie: a card swapped in its place (Undo) takes the focus over (NixieHomeFocus).
     val nixieHandoff = rememberFocusHandoff { requesters[it] }
+    // Nixie (TV 1.2, B8): Hide show's Undo card, or the card its Undo (or a hide Silo didn't take) puts back, takes the
+    // focus in its own row once it is drawn (requestFocusHeld: from the card's menu the rows' restorer gave it to
+    // Continue watching's first card).
+    var nixieSwapFocus by remember { mutableStateOf<NixieSwapFocus?>(null) }
+    LaunchedEffect(nixieSwapFocus) {
+        val to = nixieSwapFocus ?: return@LaunchedEffect
+        requestFocusHeld(
+            { requesters[to.key] },
+            ready = { nixieHidden.values.any { it.card.id == to.id } == to.undoCard },
+            has = { lastFocus == to.key },
+        )
+        nixieSwapFocus = null
+    }
     // Nixie (TV 1.2, B8, desktop 1.12's m2): a hide Silo didn't take puts its card back where its Undo card was, and
     // that card takes the focus the Undo card had.
     LaunchedEffect(Unit) {
         viewModel.nixieHides.returned.collect { (row, id) ->
             val key = nixieRowKey(if (row == HideRow.UpNext) NixieRow.UpNext else NixieRow.ContinueWatching, id)
             withFrameNanos { }
-            if (lastFocus == key) nixieHandoff.give(key)
+            if (lastFocus == key) nixieSwapFocus = NixieSwapFocus(key, id, undoCard = false)
         }
     }
     val continueRow = rememberLazyListState()
@@ -337,7 +352,7 @@ fun HomeScreen(
                 hidden = nixieHidden.values.mapTo(HashSet()) { it.card.id },
                 onUndoHide = { row, item ->
                     item.seriesId?.let(viewModel.nixieHides::undo)
-                    nixieHandoff.give(nixieRowKey(row, item.id))
+                    nixieSwapFocus = NixieSwapFocus(nixieRowKey(row, item.id), item.id, undoCard = false)
                 },
             )
         }
@@ -378,7 +393,12 @@ fun HomeScreen(
             onDetails = viewModel::nixieMenuDetails,
             removable = { viewModel.nixieMenuRow.value == NixieRow.ContinueWatching },
             hideable = viewModel.nixieHideMenu::offered, // Nixie (TV 1.2, B8)
-            onHide = viewModel.nixieHideMenu::confirm,
+            onHide = {
+                val card = nixieRemoveAsk
+                val key = card?.let { nixieRowKey(viewModel.nixieMenuRow.value, it.id) }
+                viewModel.nixieHideMenu.confirm()
+                if (card != null && key != null) nixieSwapFocus = NixieSwapFocus(key, card.id, undoCard = true)
+            },
         )
 
         val installed = updates.updates.installed

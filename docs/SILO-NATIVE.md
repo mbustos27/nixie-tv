@@ -287,6 +287,10 @@ key). It is Silo's home dismissal, as desktop 1.12 sends it (`SiloHides`, `ShowH
   1.12's "a failed hide wipes the next Undo"), and its card takes the focus its Undo card had. Undo gives the card that
   comes back the focus, then the rows are asked again.
 - Silo's socket says `home_dismissal` for a hide from another device: a quiet reload (`SiloEvents`).
+- Tried on the emulator against the fake Silo (`tvserver.py --profile silo-native`, 2026-12-08): the `PUT` and its
+  Undo's `DELETE` on the same path for both surfaces, the show gone from the rows' next answer once the Undo card ran
+  out. It found Up next's hide leaving the focus on Continue watching's first card (OK there played that title): the
+  focus is now asked for again until the Undo card has it (`requestFocusHeld`, `HomeHideFocusTest`).
 - Not on the TV yet: desktop's list of hidden shows on a show's page (show it again from there).
 
 ## Learned live (the QA server, 2026-12-04)
