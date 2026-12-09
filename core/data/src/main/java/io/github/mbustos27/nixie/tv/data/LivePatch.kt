@@ -10,7 +10,8 @@ import io.github.glacier_jellyfin.androidtv.core.data.media.MediaItem
  * Home's rows with one [UserDataChange] applied in place (desktop Nixie 1.2.0): the cards of the
  * item, in every row, take the new progress, watched mark and favourite. An item leaves Continue
  * watching once it has no resume point (watched, or reset elsewhere) and Up next once it is
- * watched; a favourite taken back leaves the favourites row. What cannot be patched in place,
+ * watched; a next episode in Continue watching (TV 1.2.1: Silo's combined row) leaves it as it
+ * leaves Up next; a favourite taken back leaves the favourites row. What cannot be patched in place,
  * such as a title new to a row, asks for a quiet reload ([LivePatch.reload]).
  */
 data class LivePatch(val content: HomeContent, val reload: Boolean)
@@ -23,8 +24,12 @@ fun HomeContent.withUserData(change: UserDataChange): LivePatch {
     val inUpNext = upNext.any { it.id == id }
     val inFavorites = favorites.any { it.id == id }
     val known = (continueWatching + upNext + latest.flatMap { it.second } + recentAlbums).firstOrNull { it.id == id }
+    // TV 1.2.1: a next episode in Continue watching (Silo's combined row) has no resume point to lose: it goes once it
+    // is watched, as in Up next, and stays through any other change (a favourite)
+    val nextInContinue = continueWatching.any { it.id == id && !ContinueWatchingRules.isUnderWay(it) }
+    val leavesContinue = if (nextInContinue) change.played else change.positionTicks <= 0
     val content = copy(
-        continueWatching = continueWatching.patched().filterNot { it.id == id && change.positionTicks <= 0 },
+        continueWatching = continueWatching.patched().filterNot { it.id == id && leavesContinue },
         upNext = upNext.patched().filterNot { it.id == id && change.played },
         latest = latest.map { (library, items) -> library to items.patched() },
         favorites = favorites.patched().filterNot { it.id == id && !change.isFavorite },

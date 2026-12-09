@@ -43,6 +43,7 @@ class NixieSeeAll @Inject constructor(
                     UpNextRules(home.rewatching),
                     continueMost = SiloRows.SEE_ALL_MOST,
                     nextUpMost = SiloRows.SEE_ALL_MOST,
+                    label = "See all",
                 )
                 val rows = ContinueWatchingRules.rowsOf(titles.resume(), titles.nextUp(), home, now, titles::facts)
                 val (moreUnderWay, moreNext) = titles.nixieMore()

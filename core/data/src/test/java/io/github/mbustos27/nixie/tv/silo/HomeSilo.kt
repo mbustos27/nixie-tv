@@ -12,6 +12,7 @@ import java.net.URLDecoder
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonArrayBuilder
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonArray
@@ -95,6 +96,24 @@ class HomeSilo : AutoCloseable {
     /** TV 1.2 (B8): the shows the profile hid from Home's rows (home dismissals), by their content id. */
     val hiddenShows: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
+    /**
+     * TV 1.2.1: the profile's Next Up mode is "separate": [nextUp]'s cards are Silo's own Next Up row ([NEXT_UP_ID],
+     * `section_type` next_up), not in Continue Watching. Off: Silo's default, "combined".
+     */
+    @Volatile var separateNextUp = false
+
+    /** TV 1.2.1: the sections carry no `title_key` (an older Silo). */
+    @Volatile var noTitleKeys = false
+
+    /** TV 1.2.1: a Continue Listening row (a `continue_watching` section too, an audiobook under way) listed first. */
+    @Volatile var listeningFirst = false
+
+    /**
+     * TV 1.2.1: Continue Watching's cards in this order (content ids), as Silo mixes titles under way and next episodes
+     * by activity; empty: the titles under way, then [nextUp].
+     */
+    val order = mutableListOf<String>()
+
     private var stamp = 100
 
     fun add(title: Title) = title.also { titles[it.id] = it }
@@ -170,26 +189,23 @@ class HomeSilo : AutoCloseable {
 
                 else -> 200 to buildJsonObject {
                     putJsonArray("sections") {
+                        // TV 1.2.1: each listed with its first card (item_limit=1), as Silo lists them
+                        if (listeningFirst) head(LISTENING_ID, "continue_watching", "home.section.continueListening")
                         addJsonObject {
                             put("id", "recent-1")
                             put("section_type", "recently_added")
                             putJsonArray("items") {}
                         }
-                        if (!noContinueSection) {
-                            addJsonObject {
-                                put("id", sectionId)
-                                put("section_type", "continue_watching")
-                                putJsonArray("items") {}
-                            }
-                        }
+                        if (!noContinueSection) head(sectionId, "continue_watching", "home.section.continueWatching")
+                        if (separateNextUp) head(NEXT_UP_ID, "next_up", "home.section.nextUp")
                     }
                 }.toString()
             }
 
             r.method == "GET" && parts.size == 4 && parts[0] == "home" && parts[3] == "items" -> when {
-                parts[2] != sectionId -> problem(404, "not_found")
+                !listed(parts[2]) -> problem(404, "not_found")
                 refuseItemLimit && r.param("item_limit") != null -> problem(422, "unknown_parameter")
-                else -> section(r.param("item_limit")?.toInt())
+                else -> section(parts[2], r.param("item_limit")?.toInt())
             }
 
             r.method == "GET" && p == "/catalog" && r.param("source") == "section" -> sectionPage(r)
@@ -283,8 +299,49 @@ class HomeSilo : AutoCloseable {
     private fun finished() = titles.values.filter { it.played && it.position <= 0 && it.type != "series" }
         .sortedByDescending { it.finishedAt ?: time(it.updated) }
 
-    private fun cards(): List<JsonObject> = underWay().filter(::shown).map { card(it, "in_progress") } +
-        nextUp.mapNotNull { titles[it] }.filter(::shown).map { card(it, "next_up") }
+    // Continue Watching's cards: under way, then (combined) the next episodes, or as [order] mixes them
+    private fun cards(): List<JsonObject> {
+        val all = underWay().filter(::shown).map { card(it, "in_progress") } +
+            if (separateNextUp) emptyList() else nextUpCards()
+        if (order.isEmpty()) return all
+        return order.mapNotNull { id -> all.firstOrNull { it["content_id"]?.jsonPrimitive?.content == id } }
+    }
+
+    private fun nextUpCards() = nextUp.mapNotNull { titles[it] }.filter(::shown).map { card(it, "next_up") }
+
+    // TV 1.2.1: a listed section's cards
+    private fun cardsOf(section: String): List<JsonObject> = when (section) {
+        NEXT_UP_ID -> nextUpCards()
+        LISTENING_ID -> listOf(audiobook())
+        else -> cards()
+    }
+
+    private fun listed(section: String) = section == sectionId && !noContinueSection ||
+        section == NEXT_UP_ID && separateNextUp || section == LISTENING_ID && listeningFirst
+
+    private fun typeOf(section: String) = if (section == NEXT_UP_ID) "next_up" else "continue_watching"
+
+    // a section as home/sections lists it: its first card only
+    private fun JsonArrayBuilder.head(
+        id: String,
+        type: String,
+        key: String,
+    ) = addJsonObject {
+        put("id", id)
+        put("section_type", type)
+        if (!noTitleKeys) put("title_key", key)
+        put("items", JsonArray(cardsOf(id).take(1)))
+    }
+
+    private fun audiobook() = buildJsonObject {
+        put("content_id", "audiobook-local-ab")
+        put("type", "audiobook")
+        put("title", "A Book")
+        put("item_source", "in_progress")
+        put("position_seconds", 100.0)
+        put("duration_seconds", DURATION)
+        putJsonObject("user_state") { put("played", false) }
+    }
 
     // TV 1.2 (B8): a hidden show's cards leave both rows (a film is never hidden: the set takes no null)
     private fun shown(t: Title) = t.seriesId == null || t.seriesId !in hiddenShows
@@ -312,17 +369,17 @@ class HomeSilo : AutoCloseable {
         return 204 to ""
     }
 
-    private fun section(itemLimit: Int?): Pair<Int, String> {
-        val all = cards()
+    private fun section(id: String, itemLimit: Int?): Pair<Int, String> {
+        val all = cardsOf(id)
         // item_limit only lowers the section's own limit; has_more: reading it again with no item_limit answers more
         val own = sectionCap ?: OWN_LIMIT
         val most = minOf(own, itemLimit ?: own)
         val shown = all.take(most)
         val total = minOf(all.size, own)
         return 200 to buildJsonObject {
-            put("id", sectionId)
-            put("section_type", "continue_watching")
-            put("title", "Continue Watching")
+            put("id", id)
+            put("section_type", typeOf(id))
+            put("title", if (id == NEXT_UP_ID) "Next Up" else "Continue Watching")
             put("featured", false)
             put("item_limit", most)
             put("total_count", total)
@@ -334,7 +391,7 @@ class HomeSilo : AutoCloseable {
     }
 
     private fun sectionPage(r: Req): Pair<Int, String> {
-        val all = cards()
+        val all = cardsOf(r.param("section_id").orEmpty())
         val start = r.param("cursor")?.toInt() ?: r.param("seek")?.toInt() ?: 0
         val limit = r.param("limit")?.toInt() ?: 100
         val items = all.drop(start).take(limit)
@@ -464,6 +521,10 @@ class HomeSilo : AutoCloseable {
 
         /** The Continue watching section's own item_limit on the QA server (2026-12-08). */
         const val OWN_LIMIT = 100
+
+        /** TV 1.2.1: Silo's own Next Up row's id (the "separate" mode), and a Continue Listening row's. */
+        const val NEXT_UP_ID = "nu-1"
+        const val LISTENING_ID = "cl-1"
 
         /** The fake's pictures' end (epoch seconds). */
         const val EXP = 1_900_000_000L

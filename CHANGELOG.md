@@ -24,6 +24,43 @@ versions, Glacier's release notes up to that version are kept as the base.
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-08
+
+### Install
+- On the TV: type `is.gd/nixietv` into Downloader or a similar downloader app, or enter the code `6673217` in
+  Downloader. Either way you get the newest release. Nixie 1.1.0, 1.1.1 and 1.2.0 also offer this update by
+  themselves when you come back to them, unless their update check is off in Settings › System
+- Or download `Nixie-TV-1.2.1.apk` below and install it over 1.2.0, 1.1.1 or 1.1.0 with a file manager on the box, or
+  from a computer with `adb install -r Nixie-TV-1.2.1.apk`. `Nixie-TV-1.2.1.apk.sha256` is its checksum (SECURITY.md
+  shows how to compare). Your sign-ins and settings stay
+
+### Fixed
+- Continue watching on a Silo server shows what Silo's own page shows there, in the same order. Silo puts the next
+  episodes of your shows in its Continue watching row, beside what you're partway through. Nixie moved those episodes
+  to its Up next row instead, so someone with one film started and five shows to carry on saw one card in Continue
+  watching. Now the row holds both, as on Silo. Up next shows on its own only when your Silo profile keeps Next up as
+  a separate row, and a title is never in both rows
+- A title you're watching again stays in Continue watching. Silo keeps a film or episode you watched before marked as
+  watched while you watch it again. Nixie took that mark to mean finished and dropped the title from the row (unless
+  Settings' "Shows you're watching again" was on). It now stays, at your place in it
+- Continue watching is always your films and shows. Silo's Continue listening and Continue reading rows look the same
+  to an app, and Nixie took the first one it was given, which could be your audiobooks. Nixie now picks the one for
+  films and shows, and leaves out anything in it that it can't play
+- The TV's own Continue watching row (on the home screen) follows the same row in the same order, with up to 20 titles
+  you're partway through and 20 next episodes
+- Holding OK on a next episode in Continue watching offers Hide show, which hides it as Silo's page does, and no
+  Remove: there is no place in it to clear. A favourite no longer takes it out of the row; watching it does
+- Nixie's log says what Continue watching and Up next showed. One line for each row says whether Silo has the row,
+  how many titles are in progress and how many are next episodes, and how many were left out and why. It never names
+  a title or a server
+
+### Known issues
+- On Silo, Settings' "Shows you're watching again" and Up next's one-year limit apply only when Silo keeps Next Up as a
+  row of its own; otherwise Continue watching is Silo's row as Silo has it
+- On Silo there is no theme music, no Seerr requests, no music, live TV or home videos, and no log upload: Silo has
+  none of them
+- A Silo profile picture that Silo names only as one of its presets shows the initial
+
 ## [1.2.0] - 2026-12-08
 
 ### Install

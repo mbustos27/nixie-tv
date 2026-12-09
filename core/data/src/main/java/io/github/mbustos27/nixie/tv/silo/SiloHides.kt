@@ -5,6 +5,7 @@ package io.github.mbustos27.nixie.tv.silo
 import io.github.glacier_jellyfin.androidtv.core.data.media.ItemKind
 import io.github.glacier_jellyfin.androidtv.core.data.media.MediaItem
 import io.github.glacier_jellyfin.androidtv.core.log.Log
+import io.github.mbustos27.nixie.tv.data.ContinueWatchingRules
 import io.github.mbustos27.nixie.tv.data.HideFailure
 import io.github.mbustos27.nixie.tv.data.HideRow
 import io.github.mbustos27.nixie.tv.data.HideServer
@@ -24,6 +25,8 @@ import kotlinx.serialization.json.put
  * - **Undo:** `DELETE home/dismissals/{surface}/{id}` with the same card and surface; an episode's shows its show again.
  * Both may be repeated (repeating a hide refreshes it; a DELETE of nothing leaves it as is), so a short pause Silo asks
  * for is waited out. A card with no Silo id Nixie knows is never asked about. Nothing here logs a title or an id.
+ * TV 1.2.1 (desktop 1.12.3): a next episode in Continue watching (Silo's combined row; no resume point) is hidden as Up
+ * next's, as Silo's own page does.
  */
 object SiloHides {
     private const val TAG = "SiloHides"
@@ -55,8 +58,12 @@ object SiloHides {
     ): String? {
         if (card.kind != ItemKind.Episode) return null // the TV's Hide show is an episode's (desktop's rule)
         val content = SiloHome.contentId(silo, card.id) ?: return null
-        return "/api/v2/home/dismissals/${row.silo}/${segment(content)}"
+        return "/api/v2/home/dismissals/${surface(card, row).silo}/${segment(content)}"
     }
+
+    /** TV 1.2.1: the surface a hide from [row] goes on: Up next's for a next episode, wherever it is shown. */
+    private fun surface(card: MediaItem, row: HideRow): HideRow =
+        if (row == HideRow.ContinueWatching && !ContinueWatchingRules.isUnderWay(card)) HideRow.UpNext else row
 
     /** Hides [card]'s show from both rows, asked of [row]. Throws [SiloError] when Silo doesn't take it. */
     suspend fun hide(
@@ -79,7 +86,7 @@ object SiloHides {
         row: HideRow,
     ): JsonObject? {
         val content = SiloHome.contentId(silo, card.id) ?: return null
-        return when (row) {
+        return when (surface(card, row)) {
             HideRow.ContinueWatching -> buildJsonObject {
                 put("progress_updated_at", activity[key(silo, content)] ?: Instant.now().toString())
             }

@@ -185,7 +185,7 @@ class LiveSiloHomeTest {
                     .any { it.mediaItemId == first }
                 say("watched now: in the completed progress list $finished")
                 val plain = SiloHome.rowCards(silo, 100, 100)
-                val card = plain.nextUp.firstOrNull { it.contentId == second }
+                val card = (plain.continueWatching + plain.nextUp).firstOrNull { it.contentId == second && it.itemSource == "next_up" }
                 say(
                     "watched now: the next episode in Up next ${card != null}; its card has a rating ${card?.contentRating != null}",
                 )
@@ -207,7 +207,7 @@ class LiveSiloHomeTest {
                 reset()
                 sync(first, ms * 98 / 100, ms, longAgo)
                 val dated = progress("completed", first)
-                val old = SiloHome.rowCards(silo, 100, 100).nextUp.any { it.contentId == second }
+                val old = SiloHome.rowCards(silo, 100, 100).let { it.continueWatching + it.nextUp }.any { it.contentId == second }
                 say(
                     "98%, dated 400 days ago: completed ${dated != null}, dated ${daysAgo(
                         dated,
@@ -219,9 +219,9 @@ class LiveSiloHomeTest {
                 silo.send("POST", "/api/v2/watched/${segment(show)}")
                 sync(first, ms / 2, ms, null)
                 val again = SiloHome.rowCards(silo, 100, 100)
-                say("watched again, under way: in Continue watching ${again.inProgress.any { it.contentId == first }}")
+                say("watched again, under way: in Continue watching ${again.continueWatching.any { it.contentId == first }}")
                 silo.send("POST", "/api/v2/watched/${segment(first)}") // a rewatch under way: another play
-                val rewatch = SiloHome.rowCards(silo, 100, 100).nextUp.firstOrNull { it.contentId == second }
+                val rewatch = SiloHome.rowCards(silo, 100, 100).let { it.continueWatching + it.nextUp }.firstOrNull { it.contentId == second }
                 say(
                     "watched again, finished: the next (watched) episode in Up next ${rewatch != null}, marked watched ${rewatch?.userState?.played}",
                 )
@@ -335,7 +335,7 @@ class LiveSiloHomeTest {
             }}",
         )
         val cards = SiloHome.rowCards(silo)
-        say("one read: ${cards.inProgress.size} under way, ${cards.nextUp.size} up next")
+        say("one read: ${cards.continueWatching.size} under way, ${cards.nextUp.size} up next")
         val picture = (p.content.continueWatching + p.content.upNext + home.latest(p.content.libraries.first()))
             .firstNotNullOfOrNull { it.backdropUrl ?: it.posterUrl }
         val exp = picture?.toHttpUrlOrNull()?.queryParameter("exp")?.toLongOrNull()
@@ -385,7 +385,7 @@ class LiveSiloHomeTest {
         val at = 754_000L // 12:34
         SiloHome.setPosition(silo, film.id, at * 10_000)
         val before = state(silo, film.id)
-        val card = SiloHome.rowCards(silo).inProgress.firstOrNull { it.contentId == SiloHome.contentId(silo, film.id) }
+        val card = SiloHome.rowCards(silo).continueWatching.firstOrNull { it.contentId == SiloHome.contentId(silo, film.id) }
         val where = when {
             before.positionSeconds != null -> "the card's own"
             before.userData?.positionSeconds != null -> "user_data"
@@ -405,7 +405,7 @@ class LiveSiloHomeTest {
             removals.remove(item, 0)
             withTimeout(15_000) { while (removals.pending.value[item.id]?.before == null) delay(20) }
             val removed = state(silo, film.id)
-            val gone = SiloHome.rowCards(silo).inProgress.none { it.contentId == card.contentId }
+            val gone = SiloHome.rowCards(silo).continueWatching.none { it.contentId == card.contentId }
             say(
                 "removed: resume point cleared ${position(removed) == 0L}, out of Continue watching $gone, " +
                     "watched mark kept ${removed.userState?.played == before.userState?.played}",
@@ -416,7 +416,7 @@ class LiveSiloHomeTest {
             withTimeout(15_000) { undone.await() }
             val notice = if (notices.isCompleted) notices.await() else null
             val back = state(silo, film.id)
-            val again = SiloHome.rowCards(silo).inProgress.any { it.contentId == card.contentId }
+            val again = SiloHome.rowCards(silo).continueWatching.any { it.contentId == card.contentId }
             val ms = position(back)
             say("Undo: notice ${notice ?: "none"}, resume point back ${ms == at}, back in Continue watching $again")
             assertEquals(null, notice as RemovalNotice?)

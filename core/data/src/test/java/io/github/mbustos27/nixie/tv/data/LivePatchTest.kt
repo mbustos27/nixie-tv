@@ -106,6 +106,24 @@ class LivePatchTest {
     }
 
     @Test
+    fun `a next episode in Continue watching stays through a favourite, and goes once watched`() {
+        // TV 1.2.1: Silo's combined row puts next episodes (no resume point) in Continue watching; a live change with
+        // no resume point is no reason for them to go, only a watched mark is (as in Up next)
+        val content = home(continueWatching = listOf(item(1, progress = 0.4f), item(2)))
+        val favourite = content.withUserData(change(2, favorite = true))
+        assertEquals(listOf("movie1", "movie2"), favourite.content.continueWatching.map { it.title })
+        assertTrue(favourite.content.continueWatching.last().isFavorite)
+
+        val watched = content.withUserData(change(2, played = true))
+        assertEquals(listOf("movie1"), watched.content.continueWatching.map { it.title })
+        assertTrue("what comes next is Silo's to say", watched.reload)
+
+        // a title under way still goes once its resume point is gone
+        val reset = content.withUserData(change(1))
+        assertEquals(listOf("movie2"), reset.content.continueWatching.map { it.title })
+    }
+
+    @Test
     fun `a change to an item Home does not show changes nothing`() {
         val content = home(continueWatching = listOf(item(1, progress = 0.1f)))
         val patch = content.withUserData(change(9))

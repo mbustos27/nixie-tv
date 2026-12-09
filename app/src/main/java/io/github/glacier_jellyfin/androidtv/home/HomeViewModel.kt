@@ -30,6 +30,7 @@ import io.github.glacier_jellyfin.androidtv.parental.PinGate
 import io.github.glacier_jellyfin.androidtv.ui.UiEvent
 import io.github.mbustos27.nixie.tv.channels.NixieWatchNext
 import io.github.mbustos27.nixie.tv.data.ContinueWatchingRemovals
+import io.github.mbustos27.nixie.tv.data.ContinueWatchingRules
 import io.github.mbustos27.nixie.tv.data.ContinueWatchingServer
 import io.github.mbustos27.nixie.tv.data.HideFailure
 import io.github.mbustos27.nixie.tv.data.HideNotice
@@ -463,9 +464,17 @@ class HomeViewModel @Inject constructor(
         openDetails(item)
     }
 
+    /**
+     * Whether the open menu offers Remove: a Continue watching card under way (or watched). TV 1.2.1 (desktop 1.12.3):
+     * not a next episode in Silo's combined row, which has no resume point to clear.
+     */
+    fun nixieRemovable(item: MediaItem): Boolean =
+        nixieMenuRow.value == NixieRow.ContinueWatching && (ContinueWatchingRules.isUnderWay(item) || item.played)
+
     fun nixieConfirmRemove() {
         val item = nixieRemoveAsk.value ?: return
         nixieRemoveAsk.value = null
+        if (!nixieRemovable(item)) return
         val index = _state.value.content?.continueWatching?.indexOfFirst { it.id == item.id } ?: return
         if (index >= 0) {
             nixieRemovals.remove(item, index)

@@ -403,7 +403,7 @@ fun HomeScreen(
             // The card, or the Undo card in its place, takes the focus back.
             returnTo = { requesters[nixieRowKey(viewModel.nixieMenuRow.value, it.id)] },
             onDetails = viewModel::nixieMenuDetails,
-            removable = { viewModel.nixieMenuRow.value == NixieRow.ContinueWatching },
+            removable = viewModel::nixieRemovable,
             hideable = viewModel.nixieHideMenu::offered, // Nixie (TV 1.2, B8)
             onHide = {
                 val card = nixieRemoveAsk

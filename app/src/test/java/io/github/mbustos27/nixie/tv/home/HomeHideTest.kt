@@ -272,6 +272,19 @@ class HomeHideTest {
     }
 
     @Test
+    fun `Remove is offered on a card under way, not on a next episode in Silo's Continue Watching row`() {
+        // TV 1.2.1 (desktop 1.12.3): Silo's combined row holds next episodes, with no resume point to clear
+        val model = model().loaded()
+        val next = wire2.copy(progress = null, remainingMinutes = null)
+        model.nixieAskRemove(wire2)
+        assertTrue(model.nixieRemovable(wire2))
+        assertFalse(model.nixieRemovable(next))
+        assertTrue("one watched again", model.nixieRemovable(next.copy(played = true)))
+        model.nixieAskUpNextMenu(wire3)
+        assertFalse("Up next's menu has no Remove", model.nixieRemovable(wire3))
+    }
+
+    @Test
     fun `a hide from Up next is asked of Up next`() {
         val model = model().loaded()
         model.hideFromMenu(wire3, upNext = true)

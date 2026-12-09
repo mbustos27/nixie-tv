@@ -23,6 +23,7 @@ import io.github.glacier_jellyfin.androidtv.core.log.Log
 import io.github.glacier_jellyfin.androidtv.settings.UiLocale
 import io.github.mbustos27.nixie.tv.channels.NixieWatchNext
 import io.github.mbustos27.nixie.tv.channels.WatchNextIds
+import io.github.mbustos27.nixie.tv.channels.WatchNextOrder
 import io.github.mbustos27.nixie.tv.channels.WatchNextStore
 
 /**
@@ -135,15 +136,15 @@ internal class HomeChannels(context: Context) {
     internal fun watchNextPrograms(content: HomeScreenContent): List<WatchNextProgram> {
         val titles = content.continueWatching
         val owner = WatchNextIds.owner(content)
-        // Next episodes have not been played; they keep the server's order behind the started titles.
-        val behind = titles.mapNotNull { it.lastPlayedAt }.minOrNull() ?: System.currentTimeMillis()
+        // Next episodes have not been played; they keep the row's order (TV 1.2.1: Silo's combined row mixes them in).
+        val engaged = WatchNextOrder.engagement(titles.map { it.lastPlayedAt }, System.currentTimeMillis())
         return titles.mapIndexed { index, title ->
             val id = title.item.id.toString()
             WatchNextProgram.Builder()
                 .setWatchNextType(
                     if (title.nextUp) TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_NEXT else TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE,
                 )
-                .setLastEngagementTimeUtcMillis(title.lastPlayedAt ?: (behind - (index + 1) * 1000L))
+                .setLastEngagementTimeUtcMillis(engaged[index])
                 .describe(title, content, wide = true)
                 .setInternalProviderId(WatchNextIds.of(owner, id))
                 .setIntent(HomeLaunch(content.serverId, content.userId, id, play = true).intent(context))

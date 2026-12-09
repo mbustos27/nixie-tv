@@ -823,3 +823,25 @@ with no end to read, 5 minutes after its read), else Silo is read first. Tests `
 | `app/src/main/AndroidManifest.xml` | MainActivity takes `android.intent.action.SEARCH` and `com.google.android.gms.actions.SEARCH_ACTION`, with `android.app.searchable` | F6: the app declares a search intent |
 | `app/.../library/LibraryViewModel.kt` | One line: `SiloBrowse.relistedAs` loads the page again in place (`refresh`) | A Silo list shown from what was kept, then read again behind it, shows what changed |
 | `app/.../GlacierApplication.kt` | One line: `NixieFontWarmUp.start(this)` beside the accounts' read (not in the playback check's process) | Queue 3: Google Sans's four typefaces made off the main thread, not while the first frame lays out its text |
+
+## TV 1.2.1: Continue watching on Silo matches Silo (tv121-cw, 2026-12-08)
+
+Desktop 1.12.3's Blocker hotfix, for TV (a user's Continue watching was gone in Nixie but on Silo's own page). Silo's
+default Next Up mode ("combined") puts the next episodes in its Continue Watching row; Nixie kept only the cards in
+progress. In Nixie's own files: `SiloHome.rowCards` lists Silo's home rows at every read, picks Continue Watching by
+its `title_key` (`CONTINUE_WATCHING_KEY`; with no keys, the first continue row of films and episodes), keeps every
+video card in Silo's order with its `item_source`, and fills Up next only from Silo's own `next_up` row, never with a
+title or show Continue watching shows; Settings' Up next rules (a year, shows watched again) apply only then. A home
+that lists no Continue Watching row has none (the progress lists only for a server with no home sections). `facts`
+counts a card under way (a resume point) or next as not watched, so a title watched again stays. One log line per row
+(`logRow`): found or not, how many in progress and up next, how many left out and why. The launcher reads up to 40
+and keeps 20 of each kind in Silo's order (`eachKind`). `ContinueWatchingRules.isUnderWay`; `LivePatch` keeps a next
+episode in Continue watching until it is watched; `SiloHides` hides a next episode in Continue watching on Silo's
+`next_up` surface (desktop's rule). Tests in `SiloHomeTest`, `SiloHidesTest`, `SiloRowsTest`, `LivePatchTest`,
+`HomeHideTest`, `WatchNextTest`; the fake `HomeSilo` lists title keys, Continue Listening and a separate Next Up row.
+
+| File | Change | Why |
+|---|---|---|
+| `app/.../channels/HomeChannels.kt` | Watch Next's engagement times from `WatchNextOrder.engagement` (Nixie's `WatchNextStore.kt`): a title with no time sits just behind the one before it | Silo's row mixes next episodes (no time) among the titles under way; the launcher sorts by that time, and they all fell to the end |
+| `app/.../home/HomeViewModel.kt` | `nixieRemovable`: Remove only on a card under way (or watched); `nixieConfirmRemove` checks it | A next episode in Silo's row has no resume point to clear (desktop 1.12.3) |
+| `app/.../home/HomeScreen.kt` | The menu's `removable` is `nixieRemovable` | The same |

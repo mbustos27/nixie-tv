@@ -120,6 +120,9 @@ class SiloHidesTest {
         silo.episode(81189, 1, 3)
         silo.movie(1, position = 600.0)
         silo.nextUp += listOf("episode-tvdb-73587-1-3", "episode-tvdb-81189-1-3")
+        // TV 1.2.1: a profile whose Next Up mode is "separate" (Silo's own Next Up row), as desktop 1.12.3's hide
+        // tests; in the combined mode the next episodes are Continue watching's
+        silo.separateNextUp = true
     }
 
     @After
@@ -185,6 +188,26 @@ class SiloHidesTest {
         assertEquals("no body", "", delete.body)
         assertTrue("the show is back", id("episode-tvdb-81189-1-3") in ids(load().content.upNext))
     }
+
+    @Test
+    fun `a next episode in Silo's combined Continue Watching row is hidden as Up next's, as Silo's page does`() =
+        runBlocking {
+            silo.separateNextUp = false // Silo's default Next Up mode: the next episodes are in Continue Watching
+            val card = load().content.continueWatching.single { it.id == id("episode-tvdb-81189-1-3") }
+
+            assertNull(server.hide(card, HideRow.ContinueWatching))
+            val put = dismissals().single()
+            assertEquals("PUT /api/v2/home/dismissals/next_up/episode-tvdb-81189-1-3", "${put.method} ${put.path}")
+            assertEquals("""{"series_id":"series-tvdb-81189"}""", put.body)
+            assertTrue(id("episode-tvdb-81189-1-3") !in ids(load().content.continueWatching))
+
+            assertNull(server.show(card, HideRow.ContinueWatching))
+            val delete = dismissals().last()
+            assertEquals(
+                "DELETE /api/v2/home/dismissals/next_up/episode-tvdb-81189-1-3",
+                "${delete.method} ${delete.path}",
+            )
+        }
 
     @Test
     fun `a card read before the rows were noted carries now, a non-zero RFC 3339 instant`() = runBlocking {

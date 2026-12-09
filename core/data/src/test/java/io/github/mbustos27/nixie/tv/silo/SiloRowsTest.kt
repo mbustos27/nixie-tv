@@ -482,6 +482,7 @@ class SiloRowsTest {
 
     @Test
     fun `Continue watching holding more than Home shows has See all, which reads past Home's`() {
+        silo.separateNextUp = true // TV 1.2.1: Up next is Silo's own Next Up row (the "separate" mode)
         repeat(20) { silo.movie(it + 1, position = 60.0) }
         silo.episode(81189, 1, 3)
         silo.nextUp += "episode-tvdb-81189-1-3"
@@ -500,6 +501,7 @@ class SiloRowsTest {
 
     @Test
     fun `a section that says it has more past full rows gives See all without reading on`() {
+        silo.separateNextUp = true // TV 1.2.1: Up next is Silo's own Next Up row (the "separate" mode)
         repeat(SiloHome.CONTINUE_MOST) { silo.movie(it + 1, position = 60.0) }
         repeat(SiloHome.NEXT_UP_MOST + 2) {
             silo.episode(9000 + it, 1, 1)

@@ -33,6 +33,30 @@ internal object WatchNextIds {
 }
 
 /**
+ * Nixie (TV 1.2.1): the launcher orders Watch Next by each row's last engagement, and a title not started (a next
+ * episode) has no time of its own. Each such title sits just behind the title before it, so the launcher keeps the
+ * row's order: Silo's combined Continue Watching row mixes next episodes among the titles under way (newest activity
+ * first). Titles ahead of the first one with a time sit just ahead of it; with no time at all, the row counts back from
+ * now. On Jellyfin (titles under way, then the next episodes) this is the order 1.0 wrote.
+ */
+internal object WatchNextOrder {
+    private const val STEP_MS = 1_000L
+
+    fun engagement(lastPlayed: List<Long?>, now: Long): List<Long> {
+        val first = lastPlayed.indexOfFirst { it != null }
+        val firstAt = lastPlayed.getOrNull(first)
+        var previous: Long? = null
+        return lastPlayed.mapIndexed { index, at ->
+            val time = at ?: previous?.minus(STEP_MS)
+                ?: firstAt?.plus((first - index) * STEP_MS)
+                ?: (now - (index + 1) * STEP_MS)
+            previous = time
+            time
+        }
+    }
+}
+
+/**
  * Nixie (tv-watchnext): row ids by internal id, as the reconcile at app start and this process's writes
  * left them (only this app writes its rows, so a title missing here has no row), so the playing title's
  * row is written by its id without reading the table. A stale id is harmless: the row is read by that
