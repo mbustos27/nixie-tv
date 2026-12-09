@@ -69,12 +69,14 @@ data class NixieWatchlistRow(val items: List<MediaItem>, val more: Boolean)
 
 /**
  * TV 1.2 (rows): what Home shows past Continue watching and Up next on a Silo profile, and which of Home's rows hold
- * more than it shows ([more], by [NixieRowIds]): those rows end with See all.
+ * more than it shows ([more], by [NixieRowIds]): those rows end with See all. TV 1.2.1: [nextInContinue], the profile's
+ * next episodes are in Continue watching (Silo's "combined" Next Up mode), so an empty Up next says so.
  */
 data class NixieHomeExtras(
     val watchlist: List<MediaItem> = emptyList(),
     val seasonal: List<NixieSeasonalRow> = emptyList(),
     val more: Set<String> = emptySet(),
+    val nextInContinue: Boolean = false,
 )
 
 /**

@@ -293,7 +293,7 @@ both rows are in, each part on its own (a failed part keeps what Home showed of 
   `catalog?source=section&scope=home&section_id=` pages (4 at most, stopping at a page that adds nothing new), to 200.
   Continue watching or Up next holds more when Silo's section had a card for it past Home's 16, or was left unread
   (`has_more`, or full at its own `item_limit`: `SiloSection.holdsMore`) with that row full
-  (`SiloRowCards.moreInProgress`, `moreNextUp`). With no Continue watching section
+  (`SiloRowCards.moreContinue`, `moreNextUp`). On a server with no home sections
   (titles under way from `progress`, each read on its own), See all reads at most 48 of them, 4 at once. A row with
   more than See all read counts with a plus ("200+").
 - **On the QA server** (`LiveSiloRowsTest`, opt-in, read only, 2026-12-08): all three routes answer (`watchlist`,
@@ -301,13 +301,39 @@ both rows are in, each part on its own (a failed part keeps what Home showed of 
   holiday row on 8 December, so Home there is Continue watching and Up next only, and See all of each row holds Home's
   titles, in Home's order. Zero requests reached Glacier's Jellyfin client.
 
+## Continue watching matches Silo (TV 1.2.1, desktop 1.12.3)
+
+Silo's default Next Up mode, "combined", puts the next episodes of the profile's shows in its Continue Watching row
+(`item_source` `next_up` among the `in_progress` cards); the "separate" mode gives them a `next_up` row of their own.
+`home/sections` lists only rows with cards, so it is read at every Home read (`SiloHome.homeRows`):
+
+- **Continue watching** is the `continue_watching` row whose `title_key` is `home.section.continueWatching`; Continue
+  Listening and Continue Reading share its `section_type`. With no key (an older Silo, a renamed row): the first other
+  continue row, not keyed as Listening or Reading, whose listed cards are films or episodes. Its films and episodes are
+  kept as Silo sends them, in its order, each with its `item_source`; anything else is left out. Not listed: no row.
+- **Up next** is Silo's own `next_up` row when listed (separate mode), less any title or show Continue watching shows.
+  Settings' rules (a show last finished over a year ago, shows watched again) apply only then. With none listed, an
+  empty Up next says Silo lists next episodes in Continue watching (`NixieHomeExtras.nextInContinue`, saved with the
+  page).
+- A card listed `in_progress` with a resume point, or `next_up`, counts as not watched (`SiloHome.facts`): a title
+  watched before and playing again keeps Silo's watched mark, and stays. A `next_up` card never meets the watched
+  filter, in either row: a show watched again may come with its next episode marked watched and no resume point.
+- A next episode in Continue watching has no resume point: no Remove, its hide is `next_up`'s, a live change with no
+  position (a favourite) keeps it until it becomes watched (one marked watched already stays through it, in Up next
+  too: `LivePatch`), and its card says "Next episode" where time left would be (`ContinueWatchingRules.isUnderWay`).
+- The launcher reads up to 40 and keeps 20 of each kind in Silo's order; Watch Next's engagement times keep that order
+  (`WatchNextOrder`).
+- One log line per row (`SiloHome`, info): how the row was found, cards in progress and up next, left out and why. No
+  names, ids or addresses.
+
 ## Hide show (TV 1.2, B8)
 
 An episode's card on Continue watching or Up next, on a Silo profile, has Hide show in its menu (holding OK or the menu
 key). It is Silo's home dismissal, as desktop 1.12 sends it (`SiloHides`, `ShowHides`):
 
 - `PUT /api/v2/home/dismissals/{surface}/{item_id}`, `surface` `continue_watching` or `next_up` (the row the menu was
-  opened on), `item_id` the episode's content id. The body (`HomeDismissal`, no other members): Continue watching sends
+  opened on; TV 1.2.1: a next episode in Continue watching, with no resume point, is `next_up`'s, as on Silo's
+  page), `item_id` the episode's content id. The body (`HomeDismissal`, no other members): Continue watching sends
   the card's own `progress_updated_at` (kept from the section's answer, `SiloHome.rowCards`; a card read before that,
   now, a non-zero RFC 3339 time), Up next its `series_id`. A film, or a title Silo can't be asked about, sends nothing.
 - Silo drops the whole show from both rows until something of it is watched again, and may tell a connected watch

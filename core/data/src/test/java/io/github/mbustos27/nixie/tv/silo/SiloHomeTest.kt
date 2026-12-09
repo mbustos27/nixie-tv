@@ -366,6 +366,7 @@ class SiloHomeTest {
             val p = load()
             assertEquals(silo.order.map(::id), p.content.continueWatching.map { it.id })
             assertTrue(p.content.upNext.isEmpty())
+            assertTrue("an empty Up next says where they are", p.content.nixieExtras.nextInContinue)
         }
 
     @Test
@@ -399,6 +400,7 @@ class SiloHomeTest {
             val p = load()
             assertEquals(listOf("Episode 2", "Film 1"), titles(p.content.continueWatching))
             assertEquals(listOf(id("episode-tvdb-81189-1-3")), p.content.upNext.map { it.id })
+            assertFalse(p.content.nixieExtras.nextInContinue)
         }
 
     @Test
@@ -412,6 +414,27 @@ class SiloHomeTest {
         val cards = SiloHome.rowCards(session(), rules = UpNextRules(rewatching = true))
         assertTrue(cards.continueWatching.isEmpty() && cards.nextUp.isEmpty())
         assertEquals(0, silo.requests("GET", "/api/v2/progress").size)
+    }
+
+    @Test
+    fun `a next episode marked watched with no resume point stays, in either row, whatever Settings say`() {
+        // TV 1.2.1 (desktop's hotfix review, a Major): a show being watched again likely comes with its next episode
+        // marked watched; Silo listed it as next_up, so the watched filter never takes it out
+        silo.movie(1, position = 600.0)
+        silo.episode(5, 1, 1).played = true
+        silo.episode(5, 1, 2).played = true
+        silo.nextUp += "episode-tvdb-5-1-2"
+        val next = id("episode-tvdb-5-1-2")
+        for (separate in listOf(false, true)) {
+            silo.separateNextUp = separate
+            for (rewatching in listOf(true, false)) {
+                val p = runBlocking {
+                    HomeStart.rows(home, null, NixieHomeSettings(rewatching = rewatching), localNow()).toList().last()
+                }
+                val row = if (separate) p.content.upNext else p.content.continueWatching
+                assertTrue("separate $separate, rewatching $rewatching", next in row.map { it.id })
+            }
+        }
     }
 
     @Test

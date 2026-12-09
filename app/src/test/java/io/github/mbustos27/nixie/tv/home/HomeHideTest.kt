@@ -279,7 +279,8 @@ class HomeHideTest {
         model.nixieAskRemove(wire2)
         assertTrue(model.nixieRemovable(wire2))
         assertFalse(model.nixieRemovable(next))
-        assertTrue("one watched again", model.nixieRemovable(next.copy(played = true)))
+        // a show being watched again: Silo sends its next episode marked watched, still with nothing to clear
+        assertFalse("one marked watched", model.nixieRemovable(next.copy(played = true)))
         model.nixieAskUpNextMenu(wire3)
         assertFalse("Up next's menu has no Remove", model.nixieRemovable(wire3))
     }

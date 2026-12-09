@@ -52,4 +52,6 @@
     <string name="nixie_order_lowest">Peor valoradas primero</string>
     <string name="nixie_order_longest">Más largas primero</string>
     <string name="nixie_order_shortest">Más cortas primero</string>
+    <string name="nixie_next_episode_line">T%1$d E%2$d · Siguiente episodio</string>
+    <string name="nixie_home_up_next_in_continue">Silo muestra los próximos episodios en Seguir viendo.</string>
 </resources>

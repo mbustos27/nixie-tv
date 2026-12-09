@@ -45,6 +45,7 @@ import io.github.glacier_jellyfin.androidtv.parental.PinGate
 import io.github.glacier_jellyfin.androidtv.settings.RestoreViewModel
 import io.github.glacier_jellyfin.androidtv.update.UpdateViewModel
 import io.github.mbustos27.nixie.tv.data.ContinueWatchingRemovals
+import io.github.mbustos27.nixie.tv.data.NixieHomeExtras
 import io.github.mbustos27.nixie.tv.data.RemovalServer
 import io.github.mbustos27.nixie.tv.data.ResumeSnapshot
 import io.github.mbustos27.nixie.tv.data.ShowHides
@@ -159,6 +160,7 @@ class HomeTwoRowsTest {
         upNextIn: Boolean = true,
         // What Home showed before this stream: none of it is drawn now.
         others: Boolean = false,
+        extras: NixieHomeExtras = NixieHomeExtras(),
     ) {
         state.value = HomeState(
             loading = false,
@@ -169,6 +171,7 @@ class HomeTwoRowsTest {
                 latest = if (others) listOf(movies to listOf(item("Salt Flats"))) else emptyList(),
                 favorites = if (others) listOf(item("Desert Lights")) else emptyList(),
                 latestLibraries = if (others) listOf(movies) else emptyList(),
+                nixieExtras = extras,
             ),
             userName = "Ana",
             nixieContinueWatchingIn = continueWatchingIn,
@@ -272,6 +275,15 @@ class HomeTwoRowsTest {
         assertTrue(exists(NixieHomeTags.UP_NEXT_EMPTY))
         assertTrue(shown(text(R.string.nixie_home_up_next_empty)))
         assertTrue(!exists(NixieHomeTags.CONTINUE_EMPTY))
+    }
+
+    @Test
+    fun `on Silo's combined row, an empty Up next says the next episodes are in Continue watching`() {
+        // TV 1.2.1: Silo's default Next Up mode lists them in its Continue Watching row, and no Next Up row
+        home(listOf(harbour), emptyList(), extras = NixieHomeExtras(nextInContinue = true))
+        assertTrue(exists(NixieHomeTags.UP_NEXT_EMPTY))
+        assertTrue(shown(text(R.string.nixie_home_up_next_in_continue)))
+        assertTrue(!shown(text(R.string.nixie_home_up_next_empty)))
     }
 
     @Test

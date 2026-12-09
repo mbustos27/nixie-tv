@@ -20,6 +20,7 @@ class LivePatchTest {
         n: Long,
         progress: Float? = null,
         favorite: Boolean = false,
+        played: Boolean = false,
     ) = MediaItem(
         id = UUID(2, n),
         kind = ItemKind.Movie,
@@ -39,7 +40,7 @@ class LivePatchTest {
         remainingMinutes = null,
         unwatchedCount = null,
         isFavorite = favorite,
-        played = false,
+        played = played,
         childCount = null,
         quality = null,
         posterUrl = null,
@@ -121,6 +122,31 @@ class LivePatchTest {
         // a title under way still goes once its resume point is gone
         val reset = content.withUserData(change(1))
         assertEquals(listOf("movie2"), reset.content.continueWatching.map { it.title })
+    }
+
+    @Test
+    fun `a next episode already marked watched stays through a favourite, in either row`() {
+        // TV 1.2.1 (desktop's hotfix review, a Major): Silo lists a show being watched again with its next episode
+        // marked watched and no resume point; a live change that keeps the mark is no reason for it to go
+        // a favourite taken back (one made elsewhere reloads, by design)
+        val watched = item(2, played = true, favorite = true)
+        val combined = home(continueWatching = listOf(item(1, progress = 0.4f), watched))
+            .withUserData(change(2, played = true))
+        assertEquals(listOf("movie1", "movie2"), combined.content.continueWatching.map { it.title })
+        assertFalse(combined.content.continueWatching.last().isFavorite)
+        assertFalse("nothing left the row", combined.reload)
+
+        val separate = home(upNext = listOf(watched)).withUserData(change(2, played = true))
+        assertEquals(listOf("movie2"), separate.content.upNext.map { it.title })
+        assertFalse(separate.reload)
+
+        // played again to a resume point, then to the end: it goes, and what comes next is read again
+        val playing = home(upNext = listOf(watched))
+            .withUserData(change(2, positionTicks = 30_000_000_000, percent = 50.0, played = true))
+        assertEquals(listOf("movie2"), playing.content.upNext.map { it.title })
+        val done = playing.content.withUserData(change(2, played = true))
+        assertTrue(done.content.upNext.isEmpty())
+        assertTrue(done.reload)
     }
 
     @Test

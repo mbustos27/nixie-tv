@@ -56,6 +56,7 @@ import io.github.glacier_jellyfin.androidtv.ui.yearText
 import io.github.glacier_jellyfin.androidtv.update.UpdateDialog
 import io.github.glacier_jellyfin.androidtv.update.UpdateViewModel
 import io.github.glacier_jellyfin.androidtv.update.WhatsNewDialog
+import io.github.mbustos27.nixie.tv.data.ContinueWatchingRules
 import io.github.mbustos27.nixie.tv.data.HideRow
 import io.github.mbustos27.nixie.tv.home.NixieHomePage
 import io.github.mbustos27.nixie.tv.home.NixieKeepRowsFocus
@@ -435,15 +436,23 @@ fun HomeScreen(
     }
 }
 
-/** A Continue watching card's second line: the episode and the minutes left, or the minutes left, or the year. */
+/**
+ * A Continue watching card's second line: the episode and the minutes left, or the minutes left, or the year. Nixie
+ * (TV 1.2.1, desktop 1.12.3): a next episode in Silo's Continue Watching row (nothing started) says "Next episode"
+ * where the time left would be.
+ */
 @Composable
 internal fun continueSubtitle(item: MediaItem): String { // Nixie (tv-home-two-rows): internal, for NixieHomePage
     val season = item.seasonNumber
     val episode = item.episodeNumber
     val left = item.remainingMinutes
+    val next = !ContinueWatchingRules.isUnderWay(item)
     return when {
         item.kind == ItemKind.Episode && season != null && episode != null && left != null ->
             stringResource(R.string.episode_minutes_left, season, episode, left)
+
+        item.kind == ItemKind.Episode && season != null && episode != null && next ->
+            stringResource(R.string.nixie_next_episode_line, season, episode)
 
         item.kind == ItemKind.Episode && season != null && episode != null ->
             listOfNotNull(stringResource(R.string.episode_short, season, episode), item.title).joinToString(" · ")

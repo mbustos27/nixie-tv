@@ -465,11 +465,12 @@ class HomeViewModel @Inject constructor(
     }
 
     /**
-     * Whether the open menu offers Remove: a Continue watching card under way (or watched). TV 1.2.1 (desktop 1.12.3):
-     * not a next episode in Silo's combined row, which has no resume point to clear.
+     * Whether the open menu offers Remove: a Continue watching card under way. TV 1.2.1 (desktop 1.12.3): not a next
+     * episode in Silo's combined row, which has no resume point to clear, even one marked watched (a show watched
+     * again).
      */
     fun nixieRemovable(item: MediaItem): Boolean =
-        nixieMenuRow.value == NixieRow.ContinueWatching && (ContinueWatchingRules.isUnderWay(item) || item.played)
+        nixieMenuRow.value == NixieRow.ContinueWatching && ContinueWatchingRules.isUnderWay(item)
 
     fun nixieConfirmRemove() {
         val item = nixieRemoveAsk.value ?: return

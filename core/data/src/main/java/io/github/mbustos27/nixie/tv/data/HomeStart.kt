@@ -85,6 +85,9 @@ interface RowTitles<T> {
 
     /** TV 1.2 (F5): whether the server holds more of Continue watching and of Up next than was read (See all). */
     suspend fun nixieMore(): Pair<Boolean, Boolean> = false to false
+
+    /** TV 1.2.1: the server lists its next episodes in Continue watching (Silo's "combined" Next Up mode). */
+    suspend fun nixieNextInContinue(): Boolean = false
 }
 
 /** TV 1.1 (B): a Jellyfin server's rows, as [HomeParts] answers them (unchanged since 1.0). */
@@ -231,9 +234,11 @@ object HomeStart {
                 part("up next", {
                     val next = titles.nextUp()
                     val resume = resumeAnswer.await().orEmpty()
-                    titles.items(rows(resume, next).upNext) to titles.nixieMore().second
-                }, always = { upNextIn = true }) { (items, more) ->
+                    val items = titles.items(rows(resume, next).upNext)
+                    Triple(items, titles.nixieMore().second, titles.nixieNextInContinue())
+                }, always = { upNextIn = true }) { (items, more, inContinue) ->
                     content = content.copy(upNext = items).nixieMore(NixieRowIds.UP_NEXT, more)
+                        .let { it.copy(nixieExtras = it.nixieExtras.copy(nextInContinue = inContinue)) }
                     upNextAnswered = true // TV 1.2 (B8)
                 }
             }

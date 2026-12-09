@@ -113,13 +113,15 @@ internal data class SiloSyncAnswer(val items: List<Result> = emptyList()) {
  * [continueWatching] is Silo's own Continue Watching row as it is, its titles under way (`in_progress`) and, in Silo's
  * default "combined" Next Up mode, its next episodes (`next_up`) among them, each card keeping its `item_source`;
  * [nextUp] is Silo's own Next Up row, which a profile has only in the "separate" mode. TV 1.2 (F5): [moreContinue] and
- * [moreNextUp]: Silo holds more of that row than the read kept (See all).
+ * [moreNextUp]: Silo holds more of that row than the read kept (See all). TV 1.2.1: [nextInContinue], Silo listed no
+ * Next Up row of its own (its next episodes are in Continue Watching, or it has none).
  */
 class SiloRowCards(
     val continueWatching: List<SiloCard>,
     val nextUp: List<SiloCard>,
     val moreContinue: Boolean = false,
     val moreNextUp: Boolean = false,
+    val nextInContinue: Boolean = false,
 )
 
 /**
@@ -166,6 +168,8 @@ class SiloRowTitles(
     override suspend fun nextUp(): List<SiloCard> = cards().nextUp
 
     override suspend fun nixieMore(): Pair<Boolean, Boolean> = cards().let { it.moreContinue to it.moreNextUp }
+
+    override suspend fun nixieNextInContinue(): Boolean = cards().nextInContinue
 
     override suspend fun items(titles: List<SiloCard>): List<MediaItem> = screen(titles.map(mapper::item))
 
@@ -327,6 +331,7 @@ object SiloHome {
             next.cards,
             moreContinue = continuing.cut || (unreadContinue && continuing.full),
             moreNextUp = next.cut || (unreadNext && next.full),
+            nextInContinue = ids.nextUp == null,
         )
         SiloHides.note(silo, cards.continueWatching) // TV 1.2 (B8): each card's progress_updated_at, for its hide
         // Settings' Up next rules only over Silo's own Next Up row: the combined row is left as Silo has it
@@ -694,7 +699,13 @@ object SiloHome {
         val nextUp = cards.nextUp.filterNot { stale(it, finished) }
         val room = nextUpMost - nextUp.size
         val again = if (rules.rewatching && room > 0) rewatches(silo, finished, cards, room) else emptyList()
-        val ruled = SiloRowCards(cards.continueWatching, nextUp + again, cards.moreContinue, cards.moreNextUp)
+        val ruled = SiloRowCards(
+            cards.continueWatching,
+            nextUp + again,
+            cards.moreContinue,
+            cards.moreNextUp,
+            cards.nextInContinue,
+        )
         return Ruled(ruled, cards.nextUp.size - nextUp.size, again.size)
     }
 

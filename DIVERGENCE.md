@@ -828,20 +828,25 @@ with no end to read, 5 minutes after its read), else Silo is read first. Tests `
 
 Desktop 1.12.3's Blocker hotfix, for TV (a user's Continue watching was gone in Nixie but on Silo's own page). Silo's
 default Next Up mode ("combined") puts the next episodes in its Continue Watching row; Nixie kept only the cards in
-progress. In Nixie's own files: `SiloHome.rowCards` lists Silo's home rows at every read, picks Continue Watching by
-its `title_key` (`CONTINUE_WATCHING_KEY`; with no keys, the first continue row of films and episodes), keeps every
-video card in Silo's order with its `item_source`, and fills Up next only from Silo's own `next_up` row, never with a
-title or show Continue watching shows; Settings' Up next rules (a year, shows watched again) apply only then. A home
-that lists no Continue Watching row has none (the progress lists only for a server with no home sections). `facts`
-counts a card under way (a resume point) or next as not watched, so a title watched again stays. One log line per row
-(`logRow`): found or not, how many in progress and up next, how many left out and why. The launcher reads up to 40
-and keeps 20 of each kind in Silo's order (`eachKind`). `ContinueWatchingRules.isUnderWay`; `LivePatch` keeps a next
-episode in Continue watching until it is watched; `SiloHides` hides a next episode in Continue watching on Silo's
-`next_up` surface (desktop's rule). Tests in `SiloHomeTest`, `SiloHidesTest`, `SiloRowsTest`, `LivePatchTest`,
-`HomeHideTest`, `WatchNextTest`; the fake `HomeSilo` lists title keys, Continue Listening and a separate Next Up row.
+progress. In Nixie's own files: `SiloHome.rowCards` lists Silo's home rows at every read, picks Continue Watching by its
+`title_key` (`CONTINUE_WATCHING_KEY`; with no keys, the first continue row of films and episodes), keeps every video
+card in Silo's order with its `item_source`, and fills Up next only from Silo's own `next_up` row, never with a title or
+show Continue watching shows; Settings' Up next rules (a year, shows watched again) apply only then. A home that lists
+no Continue Watching row has none (the progress lists only for a server with no home sections). `facts` counts a card
+under way (a resume point) or next as not watched, so a title watched again stays. One log line per row (`logRow`):
+found or not, how many in progress and up next, how many left out and why. The launcher reads up to 40 and keeps 20 of
+each kind in Silo's order (`eachKind`). `ContinueWatchingRules.isUnderWay`; `LivePatch` keeps a next episode in Continue
+watching until it is watched; `SiloHides` hides a next episode in Continue watching on Silo's `next_up` surface
+(desktop's rule). Silo's next_up cards never meet the watched filter, in either row: a show watched again may come with
+its next episode marked watched and no resume point (desktop's hotfix review, a Major); `SiloHome.facts` counts them as
+not watched, `LivePatch` drops one only once it becomes watched, and Remove is never offered on one. With no Next Up row
+listed, an empty Up next says Silo lists next episodes in Continue watching (`NixieHomeExtras.nextInContinue`,
+`HomeStart`, `SavedHome`). Tests in `SiloHomeTest`, `SiloHidesTest`, `SiloRowsTest`, `LivePatchTest`, `HomeHideTest`,
+`WatchNextTest`, `ContinueSubtitleTest`; the fake `HomeSilo` lists title keys, Continue Listening and a separate Next Up
+row.
 
 | File | Change | Why |
 |---|---|---|
 | `app/.../channels/HomeChannels.kt` | Watch Next's engagement times from `WatchNextOrder.engagement` (Nixie's `WatchNextStore.kt`): a title with no time sits just behind the one before it | Silo's row mixes next episodes (no time) among the titles under way; the launcher sorts by that time, and they all fell to the end |
 | `app/.../home/HomeViewModel.kt` | `nixieRemovable`: Remove only on a card under way (or watched); `nixieConfirmRemove` checks it | A next episode in Silo's row has no resume point to clear (desktop 1.12.3) |
-| `app/.../home/HomeScreen.kt` | The menu's `removable` is `nixieRemovable` | The same |
+| `app/.../home/HomeScreen.kt` | The menu's `removable` is `nixieRemovable`; `continueSubtitle` says "Next episode" (`nixie_next_episode_line`) for an episode not under way | The same; desktop 1.12.3's "Next episode", not time left, on a next episode in Continue watching |

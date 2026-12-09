@@ -170,6 +170,8 @@ private data class Page(
     val watchlist: List<SavedItem> = emptyList(),
     val seasonal: List<SavedSeasonal> = emptyList(),
     val more: List<String> = emptyList(),
+    // TV 1.2.1: a Silo profile's next episodes are in Continue watching; false in an older page
+    val nextInContinue: Boolean = false,
 )
 
 /** TV 1.2 (B7): a seasonal row as saved: its holiday's key, its titles and Silo's rows it came from. */
@@ -240,6 +242,7 @@ private object Codec {
                 SavedSeasonal(row.holiday.key, row.items.map { it.saved() }, row.sections, row.more)
             },
             more = nixieExtras.more.sorted(),
+            nextInContinue = nixieExtras.nextInContinue,
         )
     }
 
@@ -258,6 +261,7 @@ private object Codec {
                     }
                 },
                 more = page.more.filterTo(HashSet()) { id -> NixieRowIds.holidayOf(id)?.open(today) != false },
+                nextInContinue = page.nextInContinue,
             ),
         ),
         liveTv = page.liveTv,

@@ -38,8 +38,8 @@ versions, Glacier's release notes up to that version are kept as the base.
 - Continue watching on a Silo server shows what Silo's own page shows there, in the same order. Silo puts the next
   episodes of your shows in its Continue watching row, beside what you're partway through. Nixie moved those episodes
   to its Up next row instead, so someone with one film started and five shows to carry on saw one card in Continue
-  watching. Now the row holds both, as on Silo. Up next shows on its own only when your Silo profile keeps Next up as
-  a separate row, and a title is never in both rows
+  watching. Now the row holds both, as on Silo. Up next lists Silo's own Next up row when your Silo profile keeps it
+  separate, and otherwise says that Silo lists next episodes in Continue watching. A title is never in both rows
 - A title you're watching again stays in Continue watching. Silo keeps a film or episode you watched before marked as
   watched while you watch it again. Nixie took that mark to mean finished and dropped the title from the row (unless
   Settings' "Shows you're watching again" was on). It now stays, at your place in it
@@ -48,8 +48,10 @@ versions, Glacier's release notes up to that version are kept as the base.
   films and shows, and leaves out anything in it that it can't play
 - The TV's own Continue watching row (on the home screen) follows the same row in the same order, with up to 20 titles
   you're partway through and 20 next episodes
-- Holding OK on a next episode in Continue watching offers Hide show, which hides it as Silo's page does, and no
-  Remove: there is no place in it to clear. A favourite no longer takes it out of the row; watching it does
+- A next episode in Continue watching says "Next episode" where a title you started says its time left. Holding OK on
+  it offers Hide show, which hides it as Silo's page does, and no Remove: there is no place in it to clear. A favourite
+  no longer takes it out of the row; watching it does. When you watch a show again, Silo may send its next episode
+  marked as watched: it stays in the row too, and in Up next
 - Nixie's log says what Continue watching and Up next showed. One line for each row says whether Silo has the row,
   how many titles are in progress and how many are next episodes, and how many were left out and why. It never names
   a title or a server

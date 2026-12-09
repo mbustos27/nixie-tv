@@ -255,7 +255,13 @@ fun NixieHomePage(
                     ) {
                         if (upNext.isEmpty() && upNextIn) {
                             item(key = "empty") {
-                                EmptyLine(R.string.nixie_home_up_next_empty, NixieHomeTags.UP_NEXT_EMPTY)
+                                // TV 1.2.1: Silo's combined row has the next episodes in Continue watching
+                                val empty = if (extras.nextInContinue) {
+                                    R.string.nixie_home_up_next_in_continue
+                                } else {
+                                    R.string.nixie_home_up_next_empty
+                                }
+                                EmptyLine(empty, NixieHomeTags.UP_NEXT_EMPTY)
                             }
                         }
                         items(upNext, key = { it.id }) { item ->
