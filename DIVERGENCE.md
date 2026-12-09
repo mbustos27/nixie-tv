@@ -864,8 +864,9 @@ keeps from the box (the DTS family, `FFMPEG_FIRST`, whenever FFmpeg has the form
 FFmpeg's renderer at the first selection and after a switch alike. Renderer order and AC-3, E-AC-3 and TrueHD are as in
 1.1.1; DTS sent whole is not decoded at all. The music player's renderers use it too. Tests `DtsFirstSelectionTest`
 (Media3's real audio renderer and track selector over the box's decoders, faked) and a case in `AudioPathWiringTest`.
-The gate's `PlayOnceGate` checks both on the emulator: a held OK pauses once and plays once, and the playback check's
-DTS 5.1 sample starts on FFmpeg.
+On the emulator the gate's `DtsFirstStartGate` plays the playback check's DTS 5.1 sample and wants its audio path line
+on FFmpeg, and `PlayOnceGate` holds OK on the refusing fake's playing video (the main test server's titles point
+nowhere; `Run-Gate.ps1` starts the fake for it too): one pause, then one play.
 
 Desktop 1.12.4 and 1.12.5 (`docs/PARITY-1.12.md`): one press is one pause or play (Nixie's `play/PlayKeys.kt`, tests
 `PlayOnceTest`), and a Watched or Favorite the server didn't take says why (Nixie's `detail/MarkFailed.kt`,
