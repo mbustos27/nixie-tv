@@ -63,6 +63,19 @@ versions, Glacier's release notes up to that version are kept as the base.
   none of them
 - A Silo profile picture that Silo names only as one of its presets shows the initial
 
+### Checked before release
+- The tests of the two parts this release changes pass (the app and its data: 1649); the other parts are as in 1.2.0
+- The basics checks this release touches, on the Android TV emulator in Cinematic and Editorial: 18 of 18 (sign-in
+  with a password and with Quick Connect across a restart and a force-stop, Continue watching and Up next to their last
+  title, OK and the menu on Up next, Remove and its Undo, Back to Home, and a server that refuses to convert)
+- On the emulator against the local test Silo, with a film started, a film being watched again and a show's next
+  episode, in all three themes: Continue watching was Silo's own row in Silo's order, the next episode saying "Next
+  episode", and Up next said that Silo lists next episodes in Continue watching
+- Against the same Silo, in Cinematic and Editorial: the next episode's menu had Details and Hide show and no Remove.
+  Hide show with Undo pressed at once and 5 seconds later, and Remove with its Undo, took the show or the film out of
+  Silo's own row and put it back, with the focus on the card each time. The TV's own Continue watching row took the
+  same 5 titles
+
 ## [1.2.0] - 2026-12-08
 
 ### Install
