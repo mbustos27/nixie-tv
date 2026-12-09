@@ -90,15 +90,15 @@ private val EditorialTopBarEntry: (Boolean, Boolean) -> NavEntryLook = { focused
         focused -> NavEntryLook(
             background = EditorialPalette.Paper,
             foreground = EditorialPalette.Ink,
-            border = EditorialPalette.Pink,
-            underline = if (active) EditorialPalette.Crimson else Color.Unspecified,
+            border = EditorialAccent,
+            underline = if (active) EditorialMarkOnPaper else Color.Unspecified,
         )
 
         active -> NavEntryLook(
             background = Color.Transparent,
             foreground = EditorialPalette.Text,
             border = Color.Transparent,
-            underline = EditorialPalette.Pink,
+            underline = EditorialAccent,
         )
 
         else -> NavEntryLook(Color.Transparent, EditorialPalette.TextSecondary, Color.Transparent)

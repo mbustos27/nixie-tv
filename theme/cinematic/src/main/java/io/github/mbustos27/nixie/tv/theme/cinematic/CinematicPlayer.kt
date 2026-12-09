@@ -82,7 +82,7 @@ private fun BoxScope.FilmSeekBar(
         val corner = CornerRadius(2.dp.toPx())
         drawRoundRect(CinematicPalette.FilmBand, Offset(0f, top), Size(w, band), corner)
         drawRect(CinematicPalette.ProgressTrack, Offset(0f, top), Size(w * buffered.coerceIn(0f, 1f), band))
-        drawRect(CinematicPalette.Pink, Offset(0f, top), Size(w * position.coerceIn(0f, 1f), band))
+        drawRect(CinematicAccent, Offset(0f, top), Size(w * position.coerceIn(0f, 1f), band))
         segments.forEach { segment ->
             val from = w * segment.start.coerceIn(0f, 1f)
             drawRect(
@@ -134,7 +134,7 @@ private fun DrawScope.drawPlayhead(
         for (i in GLOW_STROKES downTo 1) {
             val reach = (GLOW_STEP * i).dp.toPx()
             drawRoundRect(
-                CinematicPalette.Pink.copy(alpha = GLOW_ALPHA / i),
+                CinematicAccent.copy(alpha = GLOW_ALPHA / i),
                 Offset(x - width / 2 - reach, top - reach),
                 Size(width + reach * 2, height + reach * 2),
                 CornerRadius(corner.x + reach),
@@ -177,18 +177,18 @@ private fun SkipFace(
     remainingSeconds: Long,
     played: () -> Float,
 ) {
-    val ink = if (focused) CinematicPalette.Night else CinematicPalette.Text
+    val ink = if (focused) CinematicOnAccent else CinematicPalette.Text
     Row(
         Modifier
             .height(SKIP_HEIGHT)
             .clip(CinematicShape)
-            .background(if (focused) CinematicPalette.Pink else CinematicPalette.SkipPlate)
+            .background(if (focused) CinematicAccent else CinematicPalette.SkipPlate)
             .border(2.dp, if (focused) CinematicPalette.Rim else CinematicPalette.BadgeStroke, CinematicShape)
             .drawBehind {
                 val left = 1f - played().coerceIn(0f, 1f)
                 val h = 3.dp.toPx()
                 drawRect(
-                    if (focused) CinematicPalette.Night else CinematicPalette.Pink,
+                    if (focused) CinematicOnAccent else CinematicAccent,
                     Offset(0f, size.height - h),
                     Size(size.width * left, h),
                 )

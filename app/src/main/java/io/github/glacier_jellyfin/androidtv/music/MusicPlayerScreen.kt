@@ -1249,8 +1249,9 @@ internal fun MusicButton(
         big -> GlacierColors.GlassBorder2
         else -> GlacierColors.GlassBorder
     }
+    // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
     val foreground = when {
-        focused -> GlacierColors.Void
+        focused -> GlacierColors.OnAccent
         on -> accent
         else -> GlacierColors.Ice
     }

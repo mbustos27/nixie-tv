@@ -33,9 +33,10 @@ fun GlacierTheme(
 ) {
     val colors = darkColorScheme(
         primary = accent.main,
-        onPrimary = GlacierColors.Void,
+        // Nixie: black or white on a picked accent (GlacierColors.OnAccent).
+        onPrimary = GlacierColors.OnAccent,
         secondary = accent.main,
-        onSecondary = GlacierColors.Void,
+        onSecondary = GlacierColors.OnAccent,
         background = GlacierColors.Void,
         onBackground = GlacierColors.Ice,
         surface = GlacierColors.Deep,

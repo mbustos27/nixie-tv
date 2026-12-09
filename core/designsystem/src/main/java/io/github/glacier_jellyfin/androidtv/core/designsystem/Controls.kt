@@ -94,7 +94,8 @@ fun PillButton(
             primary -> accent.deep
             else -> GlacierColors.GlassFill
         }
-        val foreground = if (focused || primary) GlacierColors.Void else GlacierColors.Ice
+        // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
+        val foreground = if (focused || primary) GlacierColors.OnAccent else GlacierColors.Ice
         Row(
             modifier = Modifier
                 .then(if (fillWidth || width != null) Modifier.fillMaxWidth() else Modifier)
@@ -133,14 +134,14 @@ fun PillButton(
                     Modifier
                         .height(30.dp)
                         .clip(PillShape)
-                        .background(if (focused) GlacierColors.Void else accent.main)
+                        .background(if (focused) GlacierColors.OnAccent else accent.main)
                         .padding(horizontal = 12.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         tag,
                         style = GlacierText.body(15, FontWeight.Bold),
-                        color = if (focused) accent.main else GlacierColors.Void,
+                        color = if (focused) accent.main else GlacierColors.OnAccent,
                         maxLines = 1,
                     )
                 }
@@ -152,7 +153,7 @@ fun PillButton(
                         .clip(PillShape)
                         .background(
                             if (focused || primary) {
-                                GlacierColors.Void.copy(alpha = 0.12f)
+                                GlacierColors.OnAccentTint.copy(alpha = 0.12f)
                             } else {
                                 GlacierColors.GlassFill2
                             },
@@ -160,7 +161,7 @@ fun PillButton(
                         .border(
                             1.dp,
                             if (focused || primary) {
-                                GlacierColors.Void.copy(alpha = 0.3f)
+                                GlacierColors.OnAccentTint.copy(alpha = 0.3f)
                             } else {
                                 GlacierColors.GlassBorder
                             },
@@ -172,7 +173,7 @@ fun PillButton(
                     Text(
                         badge,
                         style = GlacierText.body(15, FontWeight.SemiBold),
-                        color = if (focused || primary) GlacierColors.Void else GlacierColors.Mist,
+                        color = if (focused || primary) GlacierColors.OnAccent else GlacierColors.Mist,
                         maxLines = 1,
                     )
                 }
@@ -468,7 +469,8 @@ fun KeyCap(
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            content(if (focused) GlacierColors.Void else GlacierColors.Ice)
+            // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
+            content(if (focused) GlacierColors.OnAccent else GlacierColors.Ice)
         }
     }
 }

@@ -32,7 +32,8 @@ data class NixieTokens(
     val mist: Color = Color.Unspecified,
     /**
      * "You can act on this", in place of the accent the profile picked (Glacier's nine accents); [accentDeep] is its
-     * deep shade for gradients. With a theme accent the settings' accent picker has nothing to change.
+     * deep shade for gradients. With a theme accent the settings offer Nixie's accent picker ([NixieAccent]) in place
+     * of Glacier's; a pick there replaces both, for this theme only.
      */
     val accentMain: Color = Color.Unspecified,
     val accentDeep: Color = Color.Unspecified,
@@ -60,6 +61,7 @@ data class NixieTokens(
  * A theme's focus frame: an [inner] border hugging the element and an [outer] glow drawn as [glowStrokes] stacked
  * strokes of falling alpha out to [glowWidth], never a blur (the plan's neon rule: a blur costs a low-RAM box its
  * whole graphics budget). Focus must never rely on colour alone, so the frame changes shape, not only hue.
+ * [outer] is the theme's accent: an accent picked in Settings ([NixieAccent]) takes its place, [inner] stays.
  */
 @Immutable
 data class FocusLook(

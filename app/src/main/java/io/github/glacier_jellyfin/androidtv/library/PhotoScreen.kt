@@ -337,7 +337,8 @@ private fun VideoStill(video: MediaItem, playing: Boolean) {
                 Icon(
                     GlacierIcons.Play,
                     contentDescription = null,
-                    tint = GlacierColors.Void,
+                    // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
+                    tint = GlacierColors.OnAccent,
                     modifier = Modifier.size(36.dp),
                 )
             }

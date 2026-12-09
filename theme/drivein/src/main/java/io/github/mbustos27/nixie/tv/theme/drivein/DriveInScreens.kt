@@ -86,8 +86,8 @@ private fun LibraryHeader(
 
 /** Chips: pink with Night text when focused; the chosen one underlined in pink; the rest on a dark tile. */
 internal fun driveInChip(focused: Boolean, active: Boolean): NavEntryLook = when {
-    focused -> NavEntryLook(DriveInPalette.Pink, DriveInPalette.Night, DriveInPalette.Pink)
-    active -> NavEntryLook(DriveInPalette.Tile, DriveInPalette.NeonCore, DriveInPalette.BoardRim, DriveInPalette.Pink)
+    focused -> NavEntryLook(DriveInAccent, DriveInOnAccent, DriveInAccent)
+    active -> NavEntryLook(DriveInPalette.Tile, DriveInPalette.NeonCore, DriveInPalette.BoardRim, DriveInAccent)
     else -> NavEntryLook(DriveInPalette.Tile, DriveInPalette.TextSecondary, Color.Transparent)
 }
 
@@ -97,8 +97,8 @@ internal fun driveInLetter(
     current: Boolean,
     available: Boolean,
 ): NavEntryLook = when {
-    focused -> NavEntryLook(DriveInPalette.Pink, DriveInPalette.Night, Color.Transparent)
-    current -> NavEntryLook(Color.Transparent, DriveInPalette.NeonCore, Color.Transparent, DriveInPalette.Pink)
+    focused -> NavEntryLook(DriveInAccent, DriveInOnAccent, Color.Transparent)
+    current -> NavEntryLook(Color.Transparent, DriveInPalette.NeonCore, Color.Transparent, DriveInAccent)
     available -> NavEntryLook(Color.Transparent, DriveInPalette.TextSecondary, Color.Transparent)
     else -> NavEntryLook(Color.Transparent, DriveInPalette.TextSecondary.copy(alpha = 0.3f), Color.Transparent)
 }
@@ -132,7 +132,7 @@ internal val DriveInBrowse = BrowseSlots(
 @Composable
 private fun Crumb(text: String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(DriveInPalette.Pink))
+        Box(Modifier.size(8.dp).clip(CircleShape).background(DriveInAccent))
         Text(
             text,
             style = GlacierText.body(17, FontWeight.Bold).copy(letterSpacing = 0.18.em),
@@ -228,14 +228,14 @@ private fun BoxScope.EpisodeStill(
     }
     if (played) {
         Canvas(Modifier.align(Alignment.BottomEnd).padding(14.dp).size(30.dp)) {
-            drawRoundRect(DriveInPalette.Pink, cornerRadius = CornerRadius(6.dp.toPx()))
+            drawRoundRect(DriveInAccent, cornerRadius = CornerRadius(6.dp.toPx()))
             val s = size.width
             val path = Path().apply {
                 moveTo(s * 0.26f, s * 0.52f)
                 lineTo(s * 0.43f, s * 0.68f)
                 lineTo(s * 0.74f, s * 0.34f)
             }
-            drawPath(path, DriveInPalette.Night, style = Stroke(2.6.dp.toPx()))
+            drawPath(path, DriveInOnAccent, style = Stroke(2.6.dp.toPx()))
         }
     } else if (progress != null) {
         Bar(progress, Modifier.align(Alignment.BottomCenter).padding(start = 14.dp, end = 14.dp, bottom = 14.dp))
@@ -252,7 +252,7 @@ private fun Bar(
     Canvas(modifier.fillMaxWidth().height(height)) {
         drawRoundRect(DriveInPalette.Tile, cornerRadius = CornerRadius(1.dp.toPx()))
         drawRoundRect(
-            DriveInPalette.Pink,
+            DriveInAccent,
             size = Size(size.width * progress.coerceIn(0f, 1f), size.height),
             cornerRadius = CornerRadius(1.dp.toPx()),
         )
@@ -311,7 +311,7 @@ private fun BoxScope.SeekBar(
             Size(size.width * buffered, track),
             corner,
         )
-        drawRoundRect(DriveInPalette.Pink, Offset(0f, top), Size(size.width * position, track), corner)
+        drawRoundRect(DriveInAccent, Offset(0f, top), Size(size.width * position, track), corner)
         for (segment in segments) {
             val x0 = size.width * segment.start
             val x1 = size.width * segment.endInclusive
@@ -337,10 +337,10 @@ private fun BoxScope.SeekBar(
         val center = Offset(size.width * position, size.height / 2)
         if (focused) {
             for (i in 3 downTo 1) {
-                drawCircle(DriveInPalette.Pink.copy(alpha = 0.16f * (4 - i)), knob + i * 4.dp.toPx(), center)
+                drawCircle(DriveInAccent.copy(alpha = 0.16f * (4 - i)), knob + i * 4.dp.toPx(), center)
             }
         }
-        drawCircle(DriveInPalette.Pink, knob, center)
+        drawCircle(DriveInAccent, knob, center)
         drawCircle(DriveInPalette.NeonCore, knob * 0.5f, center)
     }
 }
@@ -377,7 +377,7 @@ private fun SkipFace(
         Modifier
             .height(68.dp)
             .clip(Radius)
-            .background(if (focused) DriveInPalette.Pink else DriveInPalette.BoardTop.copy(alpha = 0.92f))
+            .background(if (focused) DriveInAccent else DriveInPalette.BoardTop.copy(alpha = 0.92f))
             .border(2.dp, if (focused) DriveInPalette.NeonCore else DriveInPalette.BoardRim, Radius)
             .padding(start = 28.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -386,7 +386,7 @@ private fun SkipFace(
         Text(
             label,
             style = GlacierText.body(22, FontWeight.SemiBold),
-            color = if (focused) DriveInPalette.Night else DriveInPalette.NeonCore,
+            color = if (focused) DriveInOnAccent else DriveInPalette.NeonCore,
         )
         NixieReadout(remainingSeconds.toString(), height = 44.dp)
     }

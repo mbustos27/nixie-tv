@@ -483,8 +483,9 @@ private fun GuideBox(
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        val ink = if (focused) GlacierColors.Void else GlacierColors.Ice
-        val soft = if (focused) GlacierColors.Void.copy(alpha = 0.75f) else GlacierColors.Mist
+        // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
+        val ink = if (focused) GlacierColors.OnAccent else GlacierColors.Ice
+        val soft = if (focused) GlacierColors.OnAccent.copy(alpha = 0.75f) else GlacierColors.Mist
         if (program != null) {
             Row(
                 Modifier.fillMaxWidth(),

@@ -6,6 +6,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import io.github.mbustos27.nixie.tv.designsystem.FocusLook
+import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
 import io.github.mbustos27.nixie.tv.designsystem.NixieThemeId
 import io.github.mbustos27.nixie.tv.designsystem.NixieThemeSpec
 import io.github.mbustos27.nixie.tv.designsystem.NixieTokens
@@ -38,6 +39,15 @@ val DriveInTokens = NixieTokens(
     ),
     ground = DriveInPalette.Night2,
 )
+
+/**
+ * What Drive-in draws in its accent (the focused entry, chip and letter, the chosen underline, the crumb's dot,
+ * progress, the seek bar and its knob, Skip): hot pink, or the accent picked for Drive-in in Settings.
+ */
+internal val DriveInAccent: Color get() = NixieTheme.accent(DriveInPalette.Pink)
+
+/** Text and icons on [DriveInAccent]: Night, or black or white for a picked accent. */
+internal val DriveInOnAccent: Color get() = NixieTheme.onAccent(DriveInPalette.Night)
 
 /** Drive-in, Nixie's default theme. */
 val DriveInTheme = NixieThemeSpec(

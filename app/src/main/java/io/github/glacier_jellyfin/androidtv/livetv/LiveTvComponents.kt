@@ -246,8 +246,9 @@ fun RowIconButton(
             Icon(
                 icon,
                 contentDescription = description,
+                // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
                 tint = when {
-                    focused -> GlacierColors.Void
+                    focused -> GlacierColors.OnAccent
                     on -> accent
                     else -> GlacierColors.Ice
                 },

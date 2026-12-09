@@ -62,17 +62,17 @@ private fun LibraryHeader(
  */
 internal fun cinematicChip(focused: Boolean, active: Boolean): NavEntryLook = when {
     focused -> NavEntryLook(
-        background = CinematicPalette.Pink,
-        foreground = CinematicPalette.Night,
+        background = CinematicAccent,
+        foreground = CinematicOnAccent,
         border = CinematicPalette.Rim,
-        underline = if (active) CinematicPalette.Night else Color.Unspecified,
+        underline = if (active) CinematicOnAccent else Color.Unspecified,
     )
 
     active -> NavEntryLook(
         CinematicPalette.ChosenPlate,
         CinematicPalette.Text,
         Color.Transparent,
-        CinematicPalette.Pink,
+        CinematicChosenMark,
     )
 
     else -> NavEntryLook(CinematicTokens.glassFill, CinematicPalette.TextSecondary, Color.Transparent)
@@ -87,7 +87,7 @@ internal fun cinematicLetter(
     current: Boolean,
     available: Boolean,
 ): NavEntryLook = when {
-    focused -> NavEntryLook(CinematicPalette.Pink, CinematicPalette.Night, CinematicPalette.Rim)
+    focused -> NavEntryLook(CinematicAccent, CinematicOnAccent, CinematicPalette.Rim)
     current -> NavEntryLook(CinematicPalette.ChosenPlate, CinematicPalette.Text, Color.Transparent)
     available -> NavEntryLook(Color.Transparent, CinematicPalette.TextSecondary, Color.Transparent)
     else -> NavEntryLook(Color.Transparent, CinematicPalette.TextSecondary.copy(alpha = 0.32f), Color.Transparent)

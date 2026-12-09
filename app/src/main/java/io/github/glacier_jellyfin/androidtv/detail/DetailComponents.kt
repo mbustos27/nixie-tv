@@ -200,7 +200,8 @@ fun TrackChip(
     val accent = LocalAccent.current.main
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val foreground = if (focused) GlacierColors.Void else GlacierColors.Ice
+    // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
+    val foreground = if (focused) GlacierColors.OnAccent else GlacierColors.Ice
     Row(
         modifier
             .focusScale(focused)
@@ -316,8 +317,9 @@ private fun TrackOption(
     val focused by interaction.collectIsFocusedAsState()
     val shape = RoundedCornerShape(GlacierShapes.RadiusMd)
     val scale by animateFloatAsState(if (focused) 1.02f else 1f, label = "option")
+    // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
     val foreground = when {
-        focused -> GlacierColors.Void
+        focused -> GlacierColors.OnAccent
         selected -> accent
         else -> GlacierColors.Ice
     }
@@ -341,7 +343,7 @@ private fun TrackOption(
                 Text(
                     it,
                     style = GlacierText.body(15),
-                    color = if (focused) GlacierColors.Void.copy(alpha = 0.7f) else GlacierColors.Mist,
+                    color = if (focused) GlacierColors.OnAccent.copy(alpha = 0.7f) else GlacierColors.Mist,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -369,15 +371,20 @@ private fun TrackBadge(text: String, focused: Boolean) {
         Modifier
             .height(30.dp)
             .clip(PillShape)
-            .background(if (focused) GlacierColors.Void.copy(alpha = 0.12f) else GlacierColors.GlassFill2)
-            .border(1.dp, if (focused) GlacierColors.Void.copy(alpha = 0.3f) else GlacierColors.GlassBorder, PillShape)
+            // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
+            .background(if (focused) GlacierColors.OnAccentTint.copy(alpha = 0.12f) else GlacierColors.GlassFill2)
+            .border(
+                1.dp,
+                if (focused) GlacierColors.OnAccentTint.copy(alpha = 0.3f) else GlacierColors.GlassBorder,
+                PillShape,
+            )
             .padding(horizontal = 11.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text,
             style = GlacierText.body(15, FontWeight.SemiBold),
-            color = if (focused) GlacierColors.Void else GlacierColors.Mist,
+            color = if (focused) GlacierColors.OnAccent else GlacierColors.Mist,
             maxLines = 1,
         )
     }
@@ -426,7 +433,8 @@ fun EpisodeCard(
                     stringResource(R.string.episode_badge, it),
                     Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 14.dp),
                     background = if (current) accent.main else GlacierColors.GlassFill2,
-                    color = if (current) GlacierColors.Void else GlacierColors.Ice,
+                    // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
+                    color = if (current) GlacierColors.OnAccent else GlacierColors.Ice,
                     bold = true,
                 )
             }
@@ -449,7 +457,7 @@ fun EpisodeCard(
                     Icon(
                         GlacierIcons.Check,
                         contentDescription = null,
-                        tint = GlacierColors.Void,
+                        tint = GlacierColors.OnAccent,
                         modifier = Modifier.size(18.dp),
                     )
                 }

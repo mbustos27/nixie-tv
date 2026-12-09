@@ -2,7 +2,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Nixie contributors -->
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <resources>
-    <string name="nixie_settings_accent_theme">Dieses Design hat eigene Farben, die Akzentfarbe zeigt sich darin nicht.</string>
+    <string name="nixie_settings_accent_theme">Fokus, Schaltflächen, gewählte Reiter, Fortschrittsbalken und die Bedienelemente des Players. Jedes Design behält seine eigene.</string>
     <string name="nixie_based_on">Basiert auf Glacier</string>
     <string name="nixie_based_on_sub">Nixie for TV basiert auf Glacier von dessen Autoren, unter der GPL-3.0</string>
     <string name="nixie_settings_theme">Design</string>
@@ -11,6 +11,15 @@
     <string name="nixie_theme_cinematic">Cinematic</string>
     <string name="nixie_theme_editorial">Editorial</string>
     <string name="nixie_theme_glacier">Glacier (Original)</string>
+    <string name="nixie_accent_own">Vom Design</string>
+    <string name="nixie_accent_red">Rot</string>
+    <string name="nixie_accent_orange">Orange</string>
+    <string name="nixie_accent_amber">Bernstein</string>
+    <string name="nixie_accent_green">Grün</string>
+    <string name="nixie_accent_teal">Petrol</string>
+    <string name="nixie_accent_blue">Blau</string>
+    <string name="nixie_accent_violet">Violett</string>
+    <string name="nixie_accent_pink">Pink</string>
     <string name="nixie_server_menu_remove">Von diesem Fernseher entfernen</string>
     <string name="nixie_server_remove_title">%1$s von diesem Fernseher entfernen?</string>
     <string name="nixie_server_remove_body">Seine Profile hier werden abgemeldet und vergessen. Die Konten auf dem Server bleiben, und der Server lässt sich wieder hinzufügen.</string>

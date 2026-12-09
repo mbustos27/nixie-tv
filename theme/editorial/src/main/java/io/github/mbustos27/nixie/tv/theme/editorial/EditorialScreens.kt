@@ -113,11 +113,11 @@ internal val EditorialChip: (Boolean, Boolean) -> NavEntryLook = { focused, acti
         focused -> NavEntryLook(
             background = EditorialPalette.Paper,
             foreground = EditorialPalette.Ink,
-            border = EditorialPalette.Pink,
-            underline = if (active) EditorialPalette.Crimson else Color.Unspecified,
+            border = EditorialAccent,
+            underline = if (active) EditorialMarkOnPaper else Color.Unspecified,
         )
 
-        active -> NavEntryLook(Color.Transparent, EditorialPalette.Text, EditorialPalette.Rule, EditorialPalette.Pink)
+        active -> NavEntryLook(Color.Transparent, EditorialPalette.Text, EditorialPalette.Rule, EditorialAccent)
 
         else -> NavEntryLook(Color.Transparent, EditorialPalette.TextSecondary, EditorialPalette.Rule)
     }
@@ -182,7 +182,7 @@ private const val ITEM_FADE_FROM = 0.55f
 @Composable
 fun EditorialCrumb(text: String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        Box(Modifier.size(36.dp, 3.dp).background(EditorialPalette.Pink))
+        Box(Modifier.size(36.dp, 3.dp).background(EditorialAccent))
         Text(
             text,
             style = EditorialType.kicker(17),
@@ -320,7 +320,7 @@ fun BoxScope.EditorialEpisodeStill(
                 .align(Alignment.BottomStart)
                 .fillMaxWidth(it.coerceIn(0f, 1f))
                 .height(5.dp)
-                .background(EditorialPalette.Pink),
+                .background(EditorialAccent),
         )
     }
 }
@@ -386,7 +386,7 @@ fun DrawScope.drawSeekBar(
     span(0f, 1f, EditorialPalette.Text.copy(alpha = 0.22f), track)
     span(0f, buffered, EditorialPalette.Text.copy(alpha = 0.4f), track)
     segments.forEach { span(it.start, it.endInclusive, EditorialPalette.Kicker.copy(alpha = 0.6f), track) }
-    span(0f, position, EditorialPalette.Pink, track)
+    span(0f, position, EditorialAccent, track)
     val tick = (if (focused) 20.dp else 14.dp).toPx()
     val tickColor = EditorialPalette.Paper.copy(alpha = 0.7f)
     chapters.forEach { c -> drawRect(tickColor, Offset(x(c) - 1.dp.toPx(), cy - tick / 2), Size(2.dp.toPx(), tick)) }
@@ -439,7 +439,7 @@ fun EditorialSkipButton(
                 val h = 4.dp.toPx()
                 val share = played().coerceIn(0f, 1f)
                 val left = if (layoutDirection == LayoutDirection.Rtl) size.width * (1 - share) else 0f
-                drawRect(EditorialPalette.Pink, Offset(left, size.height - h), Size(size.width * share, h))
+                drawRect(EditorialAccent, Offset(left, size.height - h), Size(size.width * share, h))
             }
             .padding(start = 28.dp, end = 26.dp),
         verticalAlignment = Alignment.CenterVertically,

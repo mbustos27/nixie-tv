@@ -244,7 +244,8 @@ fun ContinueCard(
                 Icon(
                     GlacierIcons.Play,
                     contentDescription = null,
-                    tint = GlacierColors.Void,
+                    // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
+                    tint = GlacierColors.OnAccent,
                     modifier = Modifier.size(24.dp),
                 )
             }
@@ -348,7 +349,12 @@ fun PosterCard(
                         .padding(horizontal = 10.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(badge.toString(), style = GlacierText.body(16, FontWeight.Bold), color = GlacierColors.Void)
+                    // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
+                    Text(
+                        badge.toString(),
+                        style = GlacierText.body(16, FontWeight.Bold),
+                        color = GlacierColors.OnAccent,
+                    )
                 }
             }
         }
@@ -519,7 +525,8 @@ fun GridCard(
                     Icon(
                         GlacierIcons.Check,
                         contentDescription = null,
-                        tint = GlacierColors.Void,
+                        // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
+                        tint = GlacierColors.OnAccent,
                         modifier = Modifier.size(18.dp),
                     )
                 }
@@ -561,6 +568,7 @@ private fun Badge(
             .padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, style = GlacierText.body(16, FontWeight.Bold), color = GlacierColors.Void)
+        // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
+        Text(text, style = GlacierText.body(16, FontWeight.Bold), color = GlacierColors.OnAccent)
     }
 }

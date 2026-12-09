@@ -22,7 +22,16 @@ versions.
 Nixie for TV is based on [Glacier](https://github.com/Glacier-Jellyfin/glacier-androidtv) 0.10.1. Below Nixie's own
 versions, Glacier's release notes up to that version are kept as the base.
 
-## [Unreleased]
+## Unreleased (with desktop 1.13)
+
+### New
+- Accent color, in Settings › Appearance under Theme: keep the theme's own colour, or pick Red, Orange, Amber, Green,
+  Teal, Blue, Violet or Pink, the same eight as Nixie for desktop 1.13. The pick colours the focus glow, buttons, the
+  chosen tab and chip, progress bars, switches, and the player's controls and seek bar. Pages, text and pictures keep
+  the theme's colours
+- Each theme keeps its own pick, and a change shows at once
+- Text and icons on the picked colour are black or white, whichever reads better (at least 4.5:1), and the focus frame
+  stays visible on every theme's page with every colour
 
 ## [1.2.1] - 2026-12-08
 

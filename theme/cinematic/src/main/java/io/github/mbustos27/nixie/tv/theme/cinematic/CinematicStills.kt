@@ -88,7 +88,7 @@ private fun StillProgress(progress: Float, modifier: Modifier) {
             .height(4.dp)
             .drawBehind {
                 drawRect(CinematicPalette.ProgressTrack)
-                drawRect(CinematicPalette.Pink, size = Size(size.width * progress.coerceIn(0f, 1f), size.height))
+                drawRect(CinematicAccent, size = Size(size.width * progress.coerceIn(0f, 1f), size.height))
             },
     )
 }
@@ -136,7 +136,7 @@ internal fun BoxScope.HeroPager(
                             val shown = progress() ?: return@drawBehind
                             drawRect(CinematicPalette.ProgressTrack)
                             drawRect(
-                                CinematicPalette.Pink,
+                                CinematicAccent,
                                 size = Size(size.width * shown.coerceIn(0f, 1f), size.height),
                             )
                         },

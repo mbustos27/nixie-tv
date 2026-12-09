@@ -60,8 +60,8 @@ internal fun Modifier.driveInBar(): Modifier = this
  * in pink, the rest in the secondary text colour on the glass.
  */
 internal fun driveInEntry(focused: Boolean, active: Boolean): NavEntryLook = when {
-    focused -> NavEntryLook(DriveInPalette.Pink, DriveInPalette.Night, DriveInPalette.Pink)
-    active -> NavEntryLook(Color.Transparent, DriveInPalette.NeonCore, Color.Transparent, DriveInPalette.Pink)
+    focused -> NavEntryLook(DriveInAccent, DriveInOnAccent, DriveInAccent)
+    active -> NavEntryLook(Color.Transparent, DriveInPalette.NeonCore, Color.Transparent, DriveInAccent)
     else -> NavEntryLook(Color.Transparent, DriveInPalette.TextSecondary, Color.Transparent)
 }
 

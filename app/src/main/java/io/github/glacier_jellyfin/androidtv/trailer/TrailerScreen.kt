@@ -737,13 +737,14 @@ private fun TrailerThumb(
                     Icon(
                         GlacierIcons.Play,
                         contentDescription = null,
-                        tint = GlacierColors.Void,
+                        // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
+                        tint = GlacierColors.OnAccent,
                         modifier = Modifier.size(11.dp),
                     )
                     Text(
                         stringResource(R.string.trailer_now),
                         style = GlacierText.body(14, FontWeight.Bold),
-                        color = GlacierColors.Void,
+                        color = GlacierColors.OnAccent,
                     )
                 }
             }

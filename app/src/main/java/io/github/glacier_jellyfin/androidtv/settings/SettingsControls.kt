@@ -114,8 +114,9 @@ internal fun CategoryPill(
         modifier = modifier.fillMaxWidth(),
     ) { focused ->
         if (focused) LaunchedEffect(Unit) { onFocused() }
+        // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
         val color = when {
-            focused -> GlacierColors.Void
+            focused -> GlacierColors.OnAccent
             active -> GlacierColors.Ice
             else -> GlacierColors.Mist
         }
@@ -341,7 +342,8 @@ private fun CardIconButton(
             Icon(
                 icon,
                 contentDescription = contentDescription,
-                tint = if (on) GlacierColors.Void else GlacierColors.Mist,
+                // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
+                tint = if (on) GlacierColors.OnAccent else GlacierColors.Mist,
                 modifier = Modifier.size(24.dp),
             )
         }
@@ -467,7 +469,8 @@ internal fun ToggleSwitch(
                     .offset { IntOffset((knob + 2.dp).roundToPx(), 6.dp.roundToPx()) }
                     .size(36.dp)
                     .clip(CircleShape)
-                    .background(if (checked) GlacierColors.Void else GlacierColors.Ice),
+                    // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
+                    .background(if (checked) GlacierColors.OnAccent else GlacierColors.Ice),
             )
         }
     }
@@ -498,8 +501,9 @@ internal fun ChoicePills(
                 enabled = enabled,
                 unfocusedBorder = if (active) accent.copy(alpha = 0.45f) else Color.Transparent,
             ) { focused ->
+                // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
                 val color = when {
-                    focused -> GlacierColors.Void
+                    focused -> GlacierColors.OnAccent
                     active -> GlacierColors.Ice
                     else -> GlacierColors.Mist
                 }
@@ -636,7 +640,8 @@ internal fun ValueButton(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            val color = if (focused) GlacierColors.Void else GlacierColors.Ice
+            // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
+            val color = if (focused) GlacierColors.OnAccent else GlacierColors.Ice
             Text(value, style = GlacierText.body(19, FontWeight.SemiBold), color = color)
             Icon(GlacierIcons.ChevronRight, contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
         }
@@ -792,8 +797,9 @@ private fun LanguageRow(
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val shape = RoundedCornerShape(GlacierShapes.RadiusMd)
+    // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
     val foreground = when {
-        focused -> GlacierColors.Void
+        focused -> GlacierColors.OnAccent
         selected -> accent
         else -> GlacierColors.Ice
     }
@@ -815,7 +821,11 @@ private fun LanguageRow(
             color = foreground,
             modifier = Modifier.weight(1f),
         )
-        Text(entry.hint, style = GlacierText.mono(15), color = if (focused) GlacierColors.Void else GlacierColors.Mist)
+        Text(
+            entry.hint,
+            style = GlacierText.mono(15),
+            color = if (focused) GlacierColors.OnAccent else GlacierColors.Mist,
+        )
         Box(Modifier.size(22.dp)) {
             if (selected) {
                 Icon(

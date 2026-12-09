@@ -911,23 +911,34 @@ private fun appearanceRows(
         themes.indexOf(NixieTheme.current.id).coerceAtLeast(0),
         onSelect = { i -> NixieThemes.choose(context, themes[i]) },
     )
+    // Nixie (TV 1.3, desktop 1.13's list): a theme with its own accent offers "Theme's own" and eight swatches, kept
+    // per theme and worn at once (NixieThemes.chooseAccent); Glacier's own look keeps Glacier's nine accents.
+    val accentChoices = NixieThemes.accentChoices
+    val accentRow = if (NixieTheme.tokens.ownAccent) {
+        SettingRow.Swatches(
+            stringResource(R.string.settings_accent),
+            stringResource(R.string.nixie_settings_accent_theme),
+            accentChoices.map {
+                Swatch(stringResource(NixieThemes.accentLabelOf(it)), it?.main ?: NixieTheme.tokens.accentMain)
+            },
+            accentChoices.indexOf(NixieTheme.pickedAccent),
+            onSelect = { i -> NixieThemes.chooseAccent(context, accentChoices[i]) },
+        )
+    } else {
+        SettingRow.Swatches(
+            stringResource(R.string.settings_accent),
+            stringResource(R.string.settings_accent_sub),
+            Accent.entries.mapIndexed { i, accent -> Swatch(stringResource(names[i]), accent.swatchMain) },
+            appearance.accent.ordinal,
+            onSelect = { i -> viewModel.updateAppearance { it.copy(accent = AccentColor.entries[i]) } },
+        )
+    }
     return listOf(
         SettingGroup(
             stringResource(R.string.settings_group_look),
             listOf(
                 themeRow,
-                SettingRow.Swatches(
-                    stringResource(R.string.settings_accent),
-                    // Nixie: a theme with its own accent (Drive-in) says so; the swatches keep Glacier's colours.
-                    if (NixieTheme.tokens.ownAccent) {
-                        stringResource(R.string.nixie_settings_accent_theme)
-                    } else {
-                        stringResource(R.string.settings_accent_sub)
-                    },
-                    Accent.entries.mapIndexed { i, accent -> Swatch(stringResource(names[i]), accent.swatchMain) },
-                    appearance.accent.ordinal,
-                    onSelect = { i -> viewModel.updateAppearance { it.copy(accent = AccentColor.entries[i]) } },
-                ),
+                accentRow,
                 SettingRow.Choice(
                     stringResource(R.string.settings_density),
                     stringResource(R.string.settings_density_sub),

@@ -58,7 +58,8 @@ fun ActionButton(
         on -> accent.main
         else -> accent.main.copy(alpha = 0.4f)
     }
-    val foreground = if (focused || primary) GlacierColors.Void else GlacierColors.Ice
+    // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
+    val foreground = if (focused || primary) GlacierColors.OnAccent else GlacierColors.Ice
     Row(
         modifier = modifier
             .focusScale(focused)

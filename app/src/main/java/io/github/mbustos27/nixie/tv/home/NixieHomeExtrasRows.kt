@@ -305,12 +305,12 @@ fun NixieSeeAllCard(onClick: () -> Unit, modifier: Modifier = Modifier) {
                 Text(
                     stringResource(R.string.nixie_home_see_all),
                     style = GlacierText.body(22, FontWeight.SemiBold),
-                    color = if (focused) GlacierColors.Void else GlacierColors.Ice,
+                    color = if (focused) GlacierColors.OnAccent else GlacierColors.Ice,
                 )
                 Icon(
                     GlacierIcons.ChevronRight,
                     contentDescription = null,
-                    tint = if (focused) GlacierColors.Void else GlacierColors.Ice,
+                    tint = if (focused) GlacierColors.OnAccent else GlacierColors.Ice,
                     modifier = Modifier.size(26.dp),
                 )
             }

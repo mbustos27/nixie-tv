@@ -6,6 +6,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
 
 /**
  * Nixie's looks. Nixie for TV is Glacier's app with Nixie's themes laid over it: a theme is a set of tokens (colours,
@@ -55,6 +56,45 @@ object NixieTheme {
 
     /** The registered themes, in the picker's order. */
     val available: List<NixieThemeId> get() = NixieThemeId.entries.filter { it in themes }
+
+    /** The accent picked for each theme in Settings (desktop 1.13's list); a theme missing here wears its own. */
+    private var accentPicks: Map<NixieThemeId, NixieAccent> by mutableStateOf(emptyMap())
+
+    /** The accent picked for the theme in use, null for the theme's own. Snapshot state, as [current]. */
+    val pickedAccent: NixieAccent? get() = accentPicks[current.id]
+
+    /** The accent picked for [id], null for its own. */
+    fun pickedAccent(id: NixieThemeId): NixieAccent? = accentPicks[id]
+
+    /** Picks [accent] for [id] (null: the theme's own). Everything drawn in the accent follows at once. */
+    fun pickAccent(id: NixieThemeId, accent: NixieAccent?) {
+        accentPicks = if (accent == null) accentPicks - id else accentPicks + (id to accent)
+    }
+
+    /** For an accent use: [own] (the theme's accent), or the accent picked for the theme in use. */
+    fun accent(own: Color): Color = pickedAccent?.main ?: own
+
+    /** The accent's deep shade (a primary control at rest): [own], or the picked accent's. */
+    fun accentDeep(own: Color): Color = pickedAccent?.deep ?: own
+
+    /** Text and icons on an accent fill: [own] (the theme's), or black or white for the picked accent. */
+    fun onAccent(own: Color): Color = pickedAccent?.onAccent ?: own
+
+    /** A small plate's tint on an accent fill ([NixieAccent.plateTint]): [own], or the picked accent's. */
+    fun onAccentTint(own: Color): Color = pickedAccent?.plateTint ?: own
+
+    /**
+     * A mark in the accent on a light [ground] (the chosen underline on a plate or on paper): [own], or the picked
+     * accent where it shows there at 3:1, else [instead].
+     */
+    fun accentMark(
+        own: Color,
+        ground: Color,
+        instead: Color,
+    ): Color {
+        val picked = pickedAccent ?: return own
+        return if (NixieContrast.ratio(picked.main, ground) >= NixieContrast.NON_TEXT) picked.main else instead
+    }
 }
 
 /**

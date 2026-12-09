@@ -95,7 +95,7 @@ fun ShowMoreCard(
             Text(
                 stringResource(R.string.nixie_search_show_more, count),
                 style = GlacierText.body(22, FontWeight.SemiBold),
-                color = if (focused) GlacierColors.Void else GlacierColors.Ice,
+                color = if (focused) GlacierColors.OnAccent else GlacierColors.Ice,
                 textAlign = TextAlign.Center,
             )
         }

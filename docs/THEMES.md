@@ -16,6 +16,7 @@ Nixie for TV is Glacier's app with Nixie's looks laid over it. A theme never rew
 | `NixieModifiers.kt` | `underline` (a look's mark), `nixiePlayArea`, `nixiePanelChrome` |
 | `NixieVisuals.kt` | `GlassTier` (Live, Fake, Flat) and `VisualCapabilities` (`liveBlur`, `shadows`, `ambientMotion`, `blurredImageWidth`), detected at start from the box's memory; `NixieVisuals.preBlurred(url, width)`; `nixieShadow { }` gates a soft shadow. Themes read `NixieVisuals.current` and never blur live below Live. Debug: `--es nixie.glass Fake` |
 | `NixieTubes.kt` | Nixie tubes any theme may use (`NixieReadout`, `NixieTube`), Nixie's mark and loading tube |
+| `NixieAccent.kt` | TV 1.3: `NixieAccent`, the eight accent colours Settings offers (desktop 1.13's list), each with its ink (`onAccent`, black or white), `deep` shade and `plateTint`; `NixieContrast` (the ratio, 4.5 and 3). `NixieTheme` keeps a pick per theme (`pickAccent`, `pickedAccent`) |
 
 `NixieTheme.current` is snapshot state: everything that read a token or a slot is redrawn when it changes, so a theme
 switch needs no restart, and every ViewModel, the back stack and the focus survive it.
@@ -28,6 +29,10 @@ Rules for a theme:
   only, focus never by colour alone, text at least 4.5:1.
 - The contract grows by adding a slot or token with a null or Unspecified default. Changing an existing one is a
   breaking change: tell every theme's owner first.
+- The accent colour setting (TV 1.3): whatever a theme draws in its accent goes through `NixieTheme.accent(own)`, and
+  text or icons on an accent fill through `NixieTheme.onAccent(own)`, so a pick in Settings recolours it and the ink
+  stays readable. `FocusLook.outer` is the theme's accent (the pick replaces it). Decoration that happens to share
+  the accent's colour (a sunset, a horizon) stays as it is. `AccentColorTest` checks every theme with every pick.
 
 ## Writing a theme
 
@@ -72,6 +77,9 @@ Glacier's hooks that read the contract (each marked `// Nixie:`):
 - **In Settings > Appearance:** the Theme row offers Drive-in (the default), Cinematic and Editorial, and Glacier's
   original look in debug builds only (`NixieThemes.pickable`). The switch is live: the focus stays on the picker and
   every page keeps its data (`ThemeSwitchTest`).
+- **Accent color, under the Theme row:** "Theme's own" (the default) and the eight `NixieAccent` swatches. Each theme
+  keeps its own pick on the device (`NixieThemes.chooseAccent`, prefs `nixie`, key `accent.<theme>`), worn at once.
+  Glacier's original look keeps Glacier's nine accents instead.
 
 ## Checking a theme without the emulator
 

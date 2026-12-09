@@ -1,0 +1,205 @@
+// SPDX-FileCopyrightText: 2026 Nixie contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.github.mbustos27.nixie.tv
+
+import android.app.Application
+import android.content.Context
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.takeOrElse
+import androidx.test.core.app.ApplicationProvider
+import io.github.glacier_jellyfin.androidtv.R
+import io.github.glacier_jellyfin.androidtv.core.designsystem.Accent
+import io.github.glacier_jellyfin.androidtv.core.designsystem.GlacierColors
+import io.github.mbustos27.nixie.tv.designsystem.NavEntryLook
+import io.github.mbustos27.nixie.tv.designsystem.NixieAccent
+import io.github.mbustos27.nixie.tv.designsystem.NixieContrast
+import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
+import io.github.mbustos27.nixie.tv.designsystem.NixieThemeId
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * TV 1.3's accent colour (with desktop 1.13): Settings > Appearance's choices, a pick kept per theme across a
+ * restart and worn at once, and every TV theme readable with every pick: text on the accent at 4.5:1, the focus frame
+ * and the chosen marks at 3:1 against what is around them.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class AccentColorTest {
+
+    private val context: Context get() = ApplicationProvider.getApplicationContext()
+    private val problems = mutableListOf<String>()
+
+    @Before
+    fun install() = NixieThemes.install(context)
+
+    @After
+    fun takeOff() {
+        NixieThemeId.entries.forEach { NixieTheme.pickAccent(it, null) }
+        NixieTheme.use(NixieThemeId.Glacier)
+    }
+
+    @Test
+    fun thePickerOffersTheThemesOwnFirstThenDesktopsEight() {
+        assertEquals(listOf(null) + NixieAccent.entries, NixieThemes.accentChoices)
+        val names = NixieThemes.accentChoices.map { context.getString(NixieThemes.accentLabelOf(it)) }
+        assertEquals(
+            listOf("Theme's own", "Red", "Orange", "Amber", "Green", "Teal", "Blue", "Violet", "Pink"),
+            names,
+        )
+        assertEquals("Accent color", context.getString(R.string.settings_accent))
+    }
+
+    @Test
+    fun eachThemeKeepsItsPickAcrossARestart() {
+        NixieThemes.choose(context, NixieThemeId.DriveIn)
+        NixieThemes.chooseAccent(context, NixieAccent.Red)
+        assertEquals("worn at once", NixieAccent.Red.main, Accent.Crevasse.main)
+        NixieThemes.choose(context, NixieThemeId.Cinematic)
+        assertNull("Cinematic starts on its own", NixieTheme.pickedAccent)
+        NixieThemes.chooseAccent(context, NixieAccent.Blue)
+        NixieThemes.choose(context, NixieThemeId.Editorial)
+        assertEquals("Editorial's own pink", NixieTheme.tokens.accentMain, Accent.Crevasse.main)
+
+        restart()
+        assertEquals(NixieThemeId.Editorial, NixieTheme.current.id)
+        assertNull(NixieTheme.pickedAccent)
+        assertEquals(NixieAccent.Red, NixieTheme.pickedAccent(NixieThemeId.DriveIn))
+        assertEquals(NixieAccent.Blue, NixieTheme.pickedAccent(NixieThemeId.Cinematic))
+        NixieThemes.choose(context, NixieThemeId.Cinematic)
+        assertEquals(NixieAccent.Blue.main, Accent.Crevasse.main)
+        assertEquals("white on Blue", Color.White, GlacierColors.OnAccent)
+
+        NixieThemes.chooseAccent(context, null)
+        assertEquals("Theme's own again", NixieTheme.tokens.accentMain, Accent.Crevasse.main)
+        restart()
+        assertNull(NixieTheme.pickedAccent(NixieThemeId.Cinematic))
+        assertEquals(NixieAccent.Red, NixieTheme.pickedAccent(NixieThemeId.DriveIn))
+    }
+
+    /** With no pick, every theme looks as it did before TV 1.3: Glacier's ink on the theme's own accent. */
+    @Test
+    fun theThemesOwnChangesNothing() {
+        for (id in THEMES) {
+            NixieThemes.choose(context, id)
+            assertEquals(GlacierColors.Void, GlacierColors.OnAccent)
+            assertEquals(GlacierColors.Void, GlacierColors.OnAccentTint)
+            assertEquals(NixieTheme.tokens.accentMain, Accent.Crevasse.main)
+            assertEquals(NixieTheme.tokens.accentDeep, Accent.Crevasse.deep)
+        }
+    }
+
+    @Test
+    fun everyThemeReadsWithEveryPick() {
+        for (id in THEMES) {
+            NixieThemes.choose(context, id)
+            for (accent in listOf(null) + NixieAccent.entries) {
+                NixieThemes.chooseAccent(context, accent)
+                val name = "$id/${accent?.name ?: "own"}"
+                val main = Accent.Crevasse.main
+                val deep = Accent.Crevasse.deep
+                text(name, "button text on the accent", GlacierColors.OnAccent, main)
+                text(name, "primary button text on the deep shade", GlacierColors.OnAccent, deep)
+                // A badge's plate on a picked accent leans away from the ink. The themes' own keep Glacier's plate,
+                // which leans towards it (about 4.0 to 4.2:1 on their deep shades, as before TV 1.3).
+                if (accent != null) {
+                    text(name, "a badge on a focused button", GlacierColors.OnAccent, plate(main))
+                    text(name, "a badge on a primary button", GlacierColors.OnAccent, plate(deep))
+                }
+                looks(name)
+            }
+        }
+        assertTrue(problems.joinToString("\n"), problems.isEmpty())
+    }
+
+    /**
+     * The focus frame shows on the theme's page with every pick: the theme's inner rule, and its glow in the accent;
+     * the accent's marks (the chosen underline, progress, the seek bar) on the page too.
+     */
+    @Test
+    fun theFocusFrameShowsOnEveryThemesPageWithEveryPick() {
+        for (id in THEMES) {
+            NixieThemes.choose(context, id)
+            for (accent in listOf(null) + NixieAccent.entries) {
+                NixieThemes.chooseAccent(context, accent)
+                val name = "$id/${accent?.name ?: "own"}"
+                val look = checkNotNull(NixieTheme.tokens.focus) { "$id has a focus frame" }
+                val pages = listOf(GlacierColors.Void, NixieTheme.tokens.ground.takeOrElse { GlacierColors.Void })
+                for (page in pages) {
+                    mark(name, "the focus frame's inner rule", look.inner, page)
+                    mark(name, "the focus glow", NixieTheme.accent(look.outer), page)
+                    mark(name, "the accent on the page", Accent.Crevasse.main, page)
+                }
+            }
+        }
+        assertTrue(problems.joinToString("\n"), problems.isEmpty())
+    }
+
+    /** The theme's own labels for the top bar, chips and the A–Z rail: text on fill, and the chosen mark. */
+    private fun looks(name: String) {
+        val slots = NixieTheme.slots
+        for (focused in listOf(false, true)) {
+            for (on in listOf(false, true)) {
+                slots.topBarEntry?.let { look(name, "top-bar entry ($focused, $on)", it(focused, on)) }
+                slots.browse.chip?.let { look(name, "chip ($focused, $on)", it(focused, on)) }
+                slots.browse.letterRail?.let { look(name, "letter ($focused, $on)", it(focused, on, true)) }
+            }
+        }
+    }
+
+    private fun look(
+        name: String,
+        what: String,
+        look: NavEntryLook,
+    ) {
+        val fill = look.background.compositeOver(GlacierColors.Void)
+        text(name, what, look.foreground, fill)
+        if (look.underline != Color.Unspecified) mark(name, "$what's underline", look.underline, fill)
+    }
+
+    private fun plate(fill: Color) = GlacierColors.OnAccentTint.copy(alpha = 0.12f).compositeOver(fill)
+
+    private fun text(
+        name: String,
+        what: String,
+        ink: Color,
+        on: Color,
+    ) = check(name, what, ink, on, NixieContrast.TEXT)
+
+    private fun mark(
+        name: String,
+        what: String,
+        mark: Color,
+        on: Color,
+    ) = check(name, what, mark, on, NixieContrast.NON_TEXT)
+
+    private fun check(
+        name: String,
+        what: String,
+        a: Color,
+        b: Color,
+        floor: Float,
+    ) {
+        val ratio = NixieContrast.ratio(a, b)
+        if (ratio < floor) problems += "$name: $what %.2f:1".format(ratio)
+    }
+
+    /** As at the next start: the picks forgotten in memory, then read back from the device. */
+    private fun restart() {
+        NixieThemeId.entries.forEach { NixieTheme.pickAccent(it, null) }
+        NixieTheme.use(NixieThemeId.Glacier)
+        NixieThemes.install(context)
+    }
+
+    private companion object {
+        val THEMES = listOf(NixieThemeId.DriveIn, NixieThemeId.Cinematic, NixieThemeId.Editorial)
+    }
+}

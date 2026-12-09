@@ -110,17 +110,17 @@ internal fun Modifier.island(): Modifier = this
  */
 internal fun islandEntry(focused: Boolean, active: Boolean): NavEntryLook = when {
     focused -> NavEntryLook(
-        background = CinematicPalette.Pink,
-        foreground = CinematicPalette.Night,
+        background = CinematicAccent,
+        foreground = CinematicOnAccent,
         border = CinematicPalette.Rim,
-        underline = if (active) CinematicPalette.Night else Color.Unspecified,
+        underline = if (active) CinematicOnAccent else Color.Unspecified,
     )
 
     active -> NavEntryLook(
         background = Color.Transparent,
         foreground = CinematicPalette.Text,
         border = Color.Transparent,
-        underline = CinematicPalette.Pink,
+        underline = CinematicAccent,
     )
 
     else -> NavEntryLook(Color.Transparent, CinematicPalette.TextSecondary, Color.Transparent)

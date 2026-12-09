@@ -4,8 +4,10 @@ package io.github.mbustos27.nixie.tv.theme.cinematic
 
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.unit.dp
 import io.github.mbustos27.nixie.tv.designsystem.FocusLook
+import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
 import io.github.mbustos27.nixie.tv.designsystem.NixieThemeId
 import io.github.mbustos27.nixie.tv.designsystem.NixieThemeSpec
 import io.github.mbustos27.nixie.tv.designsystem.NixieTokens
@@ -44,6 +46,23 @@ val CinematicTokens = NixieTokens(
     // Windows' Cinematic grows a focused still by a tenth (Glacier: 1.07).
     focusZoom = 1.1f,
 )
+
+/**
+ * What Cinematic draws in its accent (focus plates, the chosen underline, progress, the seek bar, Skip): pink, or the
+ * accent picked for Cinematic in Settings. Decoration in pink (the horizon) stays pink.
+ */
+internal val CinematicAccent: Color get() = NixieTheme.accent(CinematicPalette.Pink)
+
+/** Text and icons on [CinematicAccent]: Night, or black or white for a picked accent. */
+internal val CinematicOnAccent: Color get() = NixieTheme.onAccent(CinematicPalette.Night)
+
+/** The chosen chip's underline on its faint plate: pink, or a picked accent that shows there (3:1), else white. */
+internal val CinematicChosenMark: Color
+    get() = NixieTheme.accentMark(
+        CinematicPalette.Pink,
+        CinematicPalette.ChosenPlate.compositeOver(CinematicPalette.Night),
+        CinematicPalette.Text,
+    )
 
 /** Cinematic: the backdrop stage. Full-bleed art under a scrim, the title over it, the rows beneath. */
 val CinematicTheme = NixieThemeSpec(

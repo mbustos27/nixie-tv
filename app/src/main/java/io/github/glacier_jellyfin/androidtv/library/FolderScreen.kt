@@ -795,7 +795,8 @@ private fun Backdrop(media: FolderMedia?, video: InlineVideoState, inFront: Bool
                                 Icon(
                                     GlacierIcons.Play,
                                     contentDescription = null,
-                                    tint = GlacierColors.Void,
+                                    // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
+                                    tint = GlacierColors.OnAccent,
                                     modifier = Modifier.size(32.dp),
                                 )
                             }

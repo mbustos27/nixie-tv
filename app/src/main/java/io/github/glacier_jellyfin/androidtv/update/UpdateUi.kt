@@ -438,7 +438,8 @@ internal fun DialogMark(icon: ImageVector = GlacierIcons.ArrowDown) {
             Icon(
                 icon,
                 contentDescription = null,
-                tint = GlacierColors.Void,
+                // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
+                tint = GlacierColors.OnAccent,
                 modifier = Modifier.size(24.dp).rotate(-45f),
             )
         }

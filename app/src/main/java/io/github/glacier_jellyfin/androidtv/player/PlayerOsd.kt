@@ -540,7 +540,8 @@ internal fun LabelButton(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            val color = if (focused || primary) GlacierColors.Void else GlacierColors.Ice
+            // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
+            val color = if (focused || primary) GlacierColors.OnAccent else GlacierColors.Ice
             Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(23.dp))
             Text(label, style = GlacierText.body(19, FontWeight.SemiBold), color = color)
         }
@@ -575,7 +576,8 @@ internal fun ControlButton(
             Icon(
                 icon,
                 contentDescription = description,
-                tint = if (focused) GlacierColors.Void else GlacierColors.Ice,
+                // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
+                tint = if (focused) GlacierColors.OnAccent else GlacierColors.Ice,
                 modifier = Modifier.size(if (big) 30.dp else 24.dp),
             )
         }

@@ -118,7 +118,8 @@ fun SkipButton(
             }
             return@GlacierClickable
         }
-        val color = if (focused) GlacierColors.Void else GlacierColors.Ice
+        // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
+        val color = if (focused) GlacierColors.OnAccent else GlacierColors.Ice
         Row(
             Modifier
                 .height(68.dp)
@@ -370,7 +371,8 @@ private fun CardButton(
             Text(
                 text,
                 style = GlacierText.body(19, FontWeight.SemiBold),
-                color = if (focused || primary) GlacierColors.Void else GlacierColors.Ice,
+                // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
+                color = if (focused || primary) GlacierColors.OnAccent else GlacierColors.Ice,
                 maxLines = 1,
             )
         }
