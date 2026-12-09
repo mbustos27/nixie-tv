@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Nixie contributors -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- TV 1.2.0 (parity with desktop 1.12.5): a title's page when Watched or Favorite didn't take. -->
+<resources>
+    <string name="nixie_mark_refused">El servidor no aceptó el cambio.</string>
+    <string name="nixie_mark_busy">El servidor está ocupado ahora mismo. Inténtalo de nuevo en un minuto.</string>
+    <string name="nixie_mark_unreachable">No se pudo conectar con el servidor, así que no cambió nada.</string>
+</resources>

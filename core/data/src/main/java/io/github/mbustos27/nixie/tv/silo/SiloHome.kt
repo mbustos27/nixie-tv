@@ -419,11 +419,19 @@ object SiloHome {
      * Watching's section ([how] it was found, or why not), and the profile's own Next Up section, listed only in Silo's
      * "separate" Next Up mode. Null: not listed.
      */
-    private class HomeIds(val continuing: String?, val nextUp: String?, val how: String)
+    private class HomeIds(
+        val continuing: String?,
+        val nextUp: String?,
+        val how: String,
+    )
 
     private sealed interface Lookup {
         /** The rows' sections as read; null: not listed, or listed and gone at its read (an empty row this time). */
-        class Listed(val ids: HomeIds, val continuing: SiloSection?, val nextUp: SiloSection?) : Lookup {
+        class Listed(
+            val ids: HomeIds,
+            val continuing: SiloSection?,
+            val nextUp: SiloSection?,
+        ) : Lookup {
             fun how(
                 id: String?,
                 section: SiloSection?,
@@ -672,7 +680,11 @@ object SiloHome {
     private const val PROGRESS_PAGE = 200
 
     /** Up next after Settings' rules, and what they did (for the row's log line). */
-    private class Ruled(val cards: SiloRowCards, val stale: Int, val rewatches: Int) {
+    private class Ruled(
+        val cards: SiloRowCards,
+        val stale: Int,
+        val rewatches: Int,
+    ) {
         fun line() = "; Settings' rules: $stale last watched over a year ago left out, " +
             "$rewatches shows watched again added"
     }

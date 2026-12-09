@@ -850,3 +850,32 @@ row.
 | `app/.../channels/HomeChannels.kt` | Watch Next's engagement times from `WatchNextOrder.engagement` (Nixie's `WatchNextStore.kt`): a title with no time sits just behind the one before it | Silo's row mixes next episodes (no time) among the titles under way; the launcher sorts by that time, and they all fell to the end |
 | `app/.../home/HomeViewModel.kt` | `nixieRemovable`: Remove only on a card under way (or watched); `nixieConfirmRemove` checks it | A next episode in Silo's row has no resume point to clear (desktop 1.12.3) |
 | `app/.../home/HomeScreen.kt` | The menu's `removable` is `nixieRemovable`; `continueSubtitle` says "Next episode" (`nixie_next_episode_line`) for an episode not under way | The same; desktop 1.12.3's "Next episode", not time left, on a next episode in Continue watching |
+
+## TV 1.2.0: one release of 1.1.1, 1.2.0 and 1.2.1, DTS at the first start, desktop 1.12.4 and 1.12.5 (tv121-cw, 2026-12-09)
+
+The owner (2026-12-09): the three unsigned builds (1.1.1, 1.2.0, 1.2.1, never published) ship as one release, TV 1.2.0,
+signed once. Its versionCode is the one the version gives (1020099): the installed 1.1.0's updater takes only an APK
+whose versionCode is the one its release tag gives, and the 1.2.1 build (1020199) was never installed anywhere.
+
+DTS at the first start: on the onn 4K Plus a DTS-HD 5.1 title started on the box's `c2.amlogic.audio.decoder.dtshd`,
+which gave 2 of 6 channels; after a track switch FFmpeg took it with all 6. `FfmpegFirstSelector` (Nixie's, in
+`core/player`) is the renderers' `MediaCodecSelector`: it lists no platform decoder for a format `AudioPath.platformMayDecode`
+keeps from the box (the DTS family, `FFMPEG_FIRST`, whenever FFmpeg has the format), so Media3's track selector picks
+FFmpeg's renderer at the first selection and after a switch alike. Renderer order and AC-3, E-AC-3 and TrueHD are as in
+1.1.1; DTS sent whole is not decoded at all. The music player's renderers use it too. Tests `DtsFirstSelectionTest`
+(Media3's real audio renderer and track selector over the box's decoders, faked) and a case in `AudioPathWiringTest`.
+The gate's `PlayOnceGate` checks both on the emulator: a held OK pauses once and plays once, and the playback check's
+DTS 5.1 sample starts on FFmpeg.
+
+Desktop 1.12.4 and 1.12.5 (`docs/PARITY-1.12.md`): one press is one pause or play (Nixie's `play/PlayKeys.kt`, tests
+`PlayOnceTest`), and a Watched or Favorite the server didn't take says why (Nixie's `detail/MarkFailed.kt`,
+`nixie_tv120_strings.xml`, tests `MarkFailedTest`).
+
+| File | Change | Why |
+|---|---|---|
+| `core/player/.../GlacierPlayer.kt` | `GuardedRenderersFactory` and `createAudio` set `FfmpegFirstSelector` as the media codec selector; the old inline check went | DTS to FFmpeg from the first selection on, in the video and the music player |
+| `core/player/.../AudioPath.kt` | `line` names FFmpeg's decoder too ("ffmpeg ffmpegLavc62.28.103-dca") | The audio path line names the decoder that took the track, at the first start too |
+| `app/.../player/PlayerScreen.kt` | `ignoreHeldOk()` on the player; OK's key repeats are eaten; the Play/Pause, Play and Pause keys act on their first press only, also with the info panel open, and go through `PlayKeys.pauses` (Play only plays, Pause only pauses); `togglePlay` names its source | Desktop 1.12.4: a held OK or Play/Pause paused and played again and again; an OK held from Play pressed the player |
+| `app/.../player/PlayerOsd.kt` | `nixieOnSeekBarOk` (default: `onTogglePlay`) for OK on the seek bar | The pause/play log line names the seek bar |
+| `app/.../player/PlayerViewModel.kt` | `nixiePlayPause(source, play)`: one log line per pause or play ("Pause asked by OK on the picture") | Desktop 1.12.4: the log says what paused or played; no title, no server |
+| `app/.../detail/DetailViewModel.kt` | Favorite, Watched and a collection's Watched that fail send `MarkFailed.message` as the page's notice | Desktop 1.12.5: it went back without a word |

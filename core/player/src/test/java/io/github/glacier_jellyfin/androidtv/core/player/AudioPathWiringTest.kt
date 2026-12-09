@@ -21,6 +21,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
 
 /**
  * Nixie (TV 1.2, the TV 1.1.1 sound review's missing test): [GlacierPlayback]'s own listener, fed as Media3 feeds it (the
@@ -101,5 +102,25 @@ class AudioPathWiringTest {
         val playback = playback(TitleAudio("dts", "DTS", channels = 6), surroundPcm)
         playback.output(MimeTypes.AUDIO_DTS, 6, C.ENCODING_PCM_16BIT, AudioFormat.CHANNEL_OUT_5POINT1)
         assertEquals(listOf(true), switches)
+    }
+
+    // Nixie (TV 1.2.0, the owner's DTS title that started in stereo): the line names the decoder from the first start on.
+    @Test
+    fun `the first start's audio path line names the decoder that took the track`() {
+        val playback = playback(TitleAudio("dts", "DTS-HD MA", channels = 6))
+        playback.player.analyticsCollector.onAudioDecoderInitialized("ffmpegLavc62.28.103-dca", 0, 0)
+        playback.output(MimeTypes.AUDIO_DTS_HD, 6, C.ENCODING_PCM_16BIT, AudioFormat.CHANNEL_OUT_5POINT1)
+        val box = playback(TitleAudio("dts", "DTS-HD MA", channels = 6))
+        box.player.analyticsCollector.onAudioDecoderInitialized("c2.amlogic.audio.decoder.dtshd", 0, 0)
+        box.output(MimeTypes.AUDIO_DTS_HD, 6, C.ENCODING_PCM_16BIT, AudioFormat.CHANNEL_OUT_STEREO)
+        assertEquals(
+            listOf(
+                "Audio path: DTS-HD 6 ch -> ffmpeg ffmpegLavc62.28.103-dca -> PCM 16-bit 6 ch; no HDMI output; " +
+                    "capabilities read: not known",
+                "Audio path: DTS-HD 6 ch -> platform c2.amlogic.audio.decoder.dtshd -> PCM 16-bit 2 ch; " +
+                    "no HDMI output; capabilities read: not known",
+            ),
+            ShadowLog.getLogsForTag("Player").map { it.msg }.filter { it.startsWith("Audio path:") },
+        )
     }
 }

@@ -25,6 +25,7 @@ fun HomeContent.withUserData(change: UserDataChange): LivePatch {
     val inContinue = continueWatching.any { it.id == id }
     val inFavorites = favorites.any { it.id == id }
     val known = (continueWatching + upNext + latest.flatMap { it.second } + recentAlbums).firstOrNull { it.id == id }
+
     // TV 1.2.1: a next episode in Continue watching (Silo's combined row) has no resume point to lose: it goes once it
     // is watched, as in Up next, and stays through any other change (a favourite)
     fun leavesContinue(card: MediaItem) =

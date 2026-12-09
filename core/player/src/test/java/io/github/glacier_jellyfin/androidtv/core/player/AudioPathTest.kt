@@ -205,8 +205,8 @@ class AudioPathTest {
             pcmMaxChannels = 2,
         )
         assertEquals(
-            "Audio path: DTS 6 ch -> ffmpeg -> PCM 16-bit 6 ch; HDMI PCM max 2 ch; HDMI bitstreams AC-3, E-AC-3; " +
-                "capabilities read 3 d 2 h ago",
+            "Audio path: DTS 6 ch -> ffmpeg ffmpegLib-dca -> PCM 16-bit 6 ch; HDMI PCM max 2 ch; " +
+                "HDMI bitstreams AC-3, E-AC-3; capabilities read 3 d 2 h ago",
             AudioPath.line(
                 MimeTypes.AUDIO_DTS,
                 6,

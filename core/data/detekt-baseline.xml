@@ -12,9 +12,11 @@
     <ID>CyclomaticComplexMethod:LiveTvRepository.kt:LiveTvRepository$private fun BaseItemDto.toProgram: LiveProgram?</ID>
     <ID>CyclomaticComplexMethod:MediaMapper.kt:MediaMapper$fun item: MediaItem</ID>
     <ID>CyclomaticComplexMethod:PlaybackRepository.kt:PlaybackRepository$private suspend fun openNow: PlaybackSource</ID>
+    <ID>CyclomaticComplexMethod:SiloHome.kt:SiloHome$suspend fun rowCards: SiloRowCards</ID>
     <ID>CyclomaticComplexMethod:Tracks.kt:fun describeTrack: TrackDescription</ID>
     <ID>Kdoc:LibraryRepository.kt:LibraryRepository$/** Letters that have at least one title, for greying out the rest of the A–Z rail. */</ID>
     <ID>LargeClass:PlaybackRepository.kt:PlaybackRepository</ID>
+    <ID>LargeClass:SiloHomeTest.kt:SiloHomeTest</ID>
     <ID>LongMethod:HomeRepository.kt:HomeRepository$suspend fun load: HomeContent</ID>
     <ID>LongMethod:LibraryRepository.kt:LibraryRepository$private suspend fun fetch: BaseItemDtoQueryResult</ID>
     <ID>LongMethod:MediaMapper.kt:MediaMapper$fun item: MediaItem</ID>
