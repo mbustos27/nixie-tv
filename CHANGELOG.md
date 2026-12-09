@@ -78,6 +78,23 @@ versions, Glacier's release notes up to that version are kept as the base.
   none of them
 - A Silo profile picture that Silo names only as one of its presets shows the initial
 
+### Checked before release
+- Every test passes (app, data, player, updater, design system, themes and the Jellyfin client), and the code checks
+  are clean
+- All the basics checks on the Android TV emulator, in all three themes: 150 of 150 (sign-in, servers, menus, Back,
+  fewer clicks, Home's rows, search, the top bar, text fit, the Photos & videos gallery, collections, and a server
+  that refuses to convert)
+- On the emulator against the local test Silo, in all three themes: Hide show on a Continue watching episode and on
+  an Up next episode, with Undo pressed at once and 4 to 6 seconds later. In between, the show was gone from Silo's
+  own Continue watching, and after Undo it was back; the focus was on the card each time. Remove and its Undo kept the
+  focus on the card that came back. Search opened on the system keyboard's key, and Back from a result or from a
+  title's page came back to it
+- Against the local test Silo with its Continue watching set to show 1 title (standing in for the 20 a server may be
+  set to): Home and the TV's own Continue watching row still listed every title
+- Against a local fake Silo, in Cinematic and Editorial: the watchlist and Christmas rows, See all at the end of each
+  ("200+ titles"), and Back from See all to the row
+- Not seen with a TrueHD title: the test Silo has none, and the emulator has no HDMI output
+
 ## [1.1.1] - 2026-12-08
 
 ### Install
