@@ -73,6 +73,7 @@ import io.github.glacier_jellyfin.androidtv.ui.Artwork
 import io.github.glacier_jellyfin.androidtv.ui.LocalCardSizes
 import io.github.glacier_jellyfin.androidtv.ui.ProgressBar
 import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
+import io.github.mbustos27.nixie.tv.designsystem.asAccentText
 
 /**
  * One line of [TrackPanel]: [label] with its [flag], the quieter [facts]
@@ -476,7 +477,8 @@ fun EpisodeCard(
             MarqueeText(
                 episode.title,
                 style = GlacierText.body(19, FontWeight.SemiBold),
-                color = if (focused) accent.main else GlacierColors.Ice,
+                // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+                color = if (focused) accent.main.asAccentText() else GlacierColors.Ice,
                 active = focused,
             )
             Text(
@@ -563,7 +565,8 @@ fun CastCard(
         Text(
             name,
             style = GlacierText.body(17, FontWeight.SemiBold),
-            color = if (focused) accent.main else GlacierColors.Ice,
+            // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+            color = if (focused) accent.main.asAccentText() else GlacierColors.Ice,
             textAlign = TextAlign.Center,
             maxLines = 2,
             // Nixie (tv-gate-b): a long name ends in "…" on its second line, not cut there with the rest missing.

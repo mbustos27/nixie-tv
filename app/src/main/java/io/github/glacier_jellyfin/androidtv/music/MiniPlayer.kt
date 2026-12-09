@@ -59,6 +59,7 @@ import io.github.glacier_jellyfin.androidtv.core.designsystem.PillShape
 import io.github.glacier_jellyfin.androidtv.core.designsystem.focusScale
 import io.github.glacier_jellyfin.androidtv.library.title
 import io.github.glacier_jellyfin.androidtv.ui.Artwork
+import io.github.mbustos27.nixie.tv.designsystem.asAccentText
 import kotlinx.coroutines.flow.StateFlow
 
 /** The song that plays, for the [MiniPlayer]; null while no music is loaded. */
@@ -149,13 +150,15 @@ fun MiniPlayer(
                             if (nowPlaying.playing) R.string.music_now_playing else R.string.mini_player_paused,
                         ).uppercase(),
                         style = GlacierText.label(13, 0.06),
-                        color = if (nowPlaying.playing) accent else GlacierColors.Mist,
+                        // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+                        color = if (nowPlaying.playing) accent.asAccentText() else GlacierColors.Mist,
                     )
                 }
                 Text(
                     nowPlaying.title,
                     style = GlacierText.body(19, FontWeight.SemiBold),
-                    color = if (focused) accent else GlacierColors.Ice,
+                    // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+                    color = if (focused) accent.asAccentText() else GlacierColors.Ice,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

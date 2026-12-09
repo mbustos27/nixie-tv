@@ -58,6 +58,7 @@ import io.github.glacier_jellyfin.androidtv.parental.PinEntry
 import io.github.glacier_jellyfin.androidtv.ui.CollectEvents
 import io.github.glacier_jellyfin.androidtv.ui.TvPlatform
 import io.github.glacier_jellyfin.androidtv.ui.UiEvent
+import io.github.mbustos27.nixie.tv.designsystem.asAccentText
 import io.github.mbustos27.nixie.tv.silo.SiloImages
 
 @Composable
@@ -149,7 +150,8 @@ fun ProfilesScreen(onNavigate: (UiEvent.Navigate) -> Unit, viewModel: ProfilesVi
                         BuildConfig.VERSION_NAME,
                     ),
                     style = GlacierText.body(17),
-                    color = if (focused) LocalAccent.current.main else GlacierColors.Mist,
+                    // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+                    color = if (focused) LocalAccent.current.main.asAccentText() else GlacierColors.Mist,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
                 )
             }
@@ -181,7 +183,8 @@ fun ProfilesScreen(onNavigate: (UiEvent.Navigate) -> Unit, viewModel: ProfilesVi
                 Text(
                     stringResource(if (state.pinWrong) R.string.pin_wrong else R.string.pin_hint),
                     style = GlacierText.body(17),
-                    color = if (state.pinWrong) LocalAccent.current.main else GlacierColors.Mist,
+                    // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+                    color = if (state.pinWrong) LocalAccent.current.main.asAccentText() else GlacierColors.Mist,
                 )
             }
             PinDots(filled = state.pin.length)
@@ -269,7 +272,8 @@ private fun ProfileTile(
         Text(
             card.profile.name,
             style = GlacierText.body(21, FontWeight.SemiBold),
-            color = if (focused) profileAccent.main else GlacierColors.Ice,
+            // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+            color = if (focused) profileAccent.main.asAccentText() else GlacierColors.Ice,
             maxLines = 1,
         )
     }

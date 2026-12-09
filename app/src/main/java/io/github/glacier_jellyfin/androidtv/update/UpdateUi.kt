@@ -75,6 +75,7 @@ import io.github.glacier_jellyfin.androidtv.core.updater.UpdateManager
 import io.github.glacier_jellyfin.androidtv.core.updater.UpdateNotice
 import io.github.glacier_jellyfin.androidtv.core.updater.WhatsNew
 import io.github.glacier_jellyfin.androidtv.core.updater.WhatsNewPrompt
+import io.github.mbustos27.nixie.tv.designsystem.asAccentText
 import java.text.DateFormat
 import java.time.Instant
 import java.time.LocalDate
@@ -138,7 +139,8 @@ fun UpdateDialog(
                                 if (candidate.version.isBeta) R.string.update_eyebrow_beta else R.string.update_eyebrow,
                             ).uppercase(),
                             style = GlacierText.label(18, 0.08),
-                            color = accent,
+                            // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+                            color = accent.asAccentText(),
                         )
                         // "Beta 5" gets a line of its own instead of wrapping wherever the width ends.
                         Text(
@@ -257,7 +259,8 @@ fun WhatsNewDialog(prompt: WhatsNewPrompt, onClose: () -> Unit) {
                         Text(
                             stringResource(R.string.whats_new_eyebrow).uppercase(),
                             style = GlacierText.label(18, 0.08),
-                            color = accent,
+                            // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+                            color = accent.asAccentText(),
                         )
                         Text(
                             stringResource(
@@ -380,7 +383,12 @@ private fun NotesPanel(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
-                            Text(section.heading.uppercase(), style = GlacierText.label(17, 0.06), color = accent)
+                            // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+                            Text(
+                                section.heading.uppercase(),
+                                style = GlacierText.label(17, 0.06),
+                                color = accent.asAccentText(),
+                            )
                             Box(Modifier.weight(1f).height(1.dp).background(GlacierColors.GlassBorder))
                         }
                         section.items.forEach { item ->
@@ -465,7 +473,8 @@ private fun VersionChip(text: String, highlight: Boolean) {
             } else {
                 GlacierText.mono(19)
             },
-            color = if (highlight) accent else GlacierColors.Mist,
+            // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+            color = if (highlight) accent.asAccentText() else GlacierColors.Mist,
         )
     }
 }

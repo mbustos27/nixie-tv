@@ -97,6 +97,7 @@ import io.github.glacier_jellyfin.androidtv.player.OsdSecondary
 import io.github.glacier_jellyfin.androidtv.player.osdScrim
 import io.github.glacier_jellyfin.androidtv.ui.CollectEvents
 import io.github.glacier_jellyfin.androidtv.ui.UiEvent
+import io.github.mbustos27.nixie.tv.designsystem.asAccentText
 import io.github.mbustos27.nixie.tv.play.NixieClock
 import java.time.Instant
 import java.time.ZoneId
@@ -710,7 +711,8 @@ private fun ProgramList(
                             Text(
                                 clockText(program.startMs),
                                 style = GlacierText.mono(19),
-                                color = if (airing) LocalAccent.current.main else GlacierColors.Mist,
+                                // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+                                color = if (airing) LocalAccent.current.main.asAccentText() else GlacierColors.Mist,
                             )
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Row(
@@ -788,7 +790,10 @@ private fun ChannelBanner(
                 ) {
                     // The one place that says how far behind live the picture is.
                     if (behind == null) LiveBadge() else BehindBadge(behind)
-                    channel.number?.let { Text(it, style = GlacierText.mono(22), color = LocalAccent.current.main) }
+                    // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+                    channel.number?.let {
+                        Text(it, style = GlacierText.mono(22), color = LocalAccent.current.main.asAccentText())
+                    }
                     Text(
                         channel.name,
                         style = GlacierText.body(22, FontWeight.SemiBold),

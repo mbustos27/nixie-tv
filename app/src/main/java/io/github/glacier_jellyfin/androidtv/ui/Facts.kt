@@ -23,6 +23,7 @@ import io.github.glacier_jellyfin.androidtv.core.designsystem.GlacierShapes
 import io.github.glacier_jellyfin.androidtv.core.designsystem.GlacierText
 import io.github.glacier_jellyfin.androidtv.core.designsystem.LocalAccent
 import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
+import io.github.mbustos27.nixie.tv.designsystem.asAccentText
 
 /**
  * The facts line of spotlight and detail pages: rating, age rating, the
@@ -43,8 +44,14 @@ fun FactsRow(
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
         item.communityRating?.let {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(GlacierIcons.Star, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
-                Text(ratingText(it), style = GlacierText.body(size, FontWeight.Bold), color = accent)
+                // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+                Icon(
+                    GlacierIcons.Star,
+                    contentDescription = null,
+                    tint = accent.asAccentText(),
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(ratingText(it), style = GlacierText.body(size, FontWeight.Bold), color = accent.asAccentText())
             }
         }
         ageRatingText(item.officialRating)?.let { FactBadge(it, GlacierColors.GlassBorder2, 17, GlacierColors.Ice) }

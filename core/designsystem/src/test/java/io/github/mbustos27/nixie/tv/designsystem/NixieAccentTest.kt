@@ -110,6 +110,31 @@ class NixieAccentTest {
         assertEquals(NixieAccent.Amber, NixieTheme.pickedAccent(NixieThemeId.Cinematic))
     }
 
+    /** Text in the accent: lightened on a dark page, darkened on a light one, left alone where it already reads. */
+    @Test
+    fun accentTextReadsAtFourAndAHalfOnEitherGround() {
+        for (accent in NixieAccent.entries) {
+            for (ground in listOf(Night, Paper, Color.Black, Color.White)) {
+                val text = NixieContrast.readable(accent.main, ground)
+                val ratio = NixieContrast.ratio(text, ground)
+                assertTrue("${accent.name} on $ground: %.2f:1".format(ratio), ratio >= NixieContrast.TEXT)
+                if (NixieContrast.ratio(accent.main, ground) >= NixieContrast.TEXT) assertEquals(accent.main, text)
+            }
+        }
+        val lifted = NixieContrast.readable(NixieAccent.Blue.main, Night)
+        assertTrue("Blue is lightened on Night", lifted.luminance() > NixieAccent.Blue.main.luminance())
+        val deepened = NixieContrast.readable(NixieAccent.Amber.main, Paper)
+        assertTrue("Amber is darkened on paper", deepened.luminance() < NixieAccent.Amber.main.luminance())
+
+        val tokens = NixieTokens(accentMain = Pink, void = Night)
+        NixieTheme.register(NixieThemeSpec(NixieThemeId.DriveIn, tokens, NixieSlots()))
+        NixieTheme.use(NixieThemeId.DriveIn)
+        assertEquals("the theme's own text stays", Pink, NixieTheme.accentText(Pink))
+        NixieTheme.pickAccent(NixieThemeId.DriveIn, NixieAccent.Violet)
+        assertEquals(NixieContrast.readable(NixieAccent.Violet.main, Night), NixieTheme.accentText(Pink))
+        assertEquals("the fill keeps the swatch", NixieAccent.Violet.main, NixieTheme.accent(Pink))
+    }
+
     /** The accent, its deep shade, and each with the badge plate Glacier lays on it (12% of the plate's tint). */
     private fun fills(accent: NixieAccent): List<Pair<String, Color>> = listOf(
         "the accent" to accent.main,
@@ -121,5 +146,6 @@ class NixieAccentTest {
     private companion object {
         val Pink = Color(0xFFF96985)
         val Night = Color(0xFF1A0710)
+        val Paper = Color(0xFFF3EBDD)
     }
 }

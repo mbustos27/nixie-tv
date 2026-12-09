@@ -32,6 +32,8 @@ versions, Glacier's release notes up to that version are kept as the base.
 - Each theme keeps its own pick, and a change shows at once
 - Text and icons on the picked colour are black or white, whichever reads better (at least 4.5:1), and the focus frame
   stays visible on every theme's page with every colour
+- Text in the picked colour, like a focused card's title, is lightened where needed so it also reads at 4.5:1; fills,
+  rings and bars keep the exact colour. The swatches show their names only
 
 ## [1.2.1] - 2026-12-08
 

@@ -74,6 +74,13 @@ object NixieTheme {
     /** For an accent use: [own] (the theme's accent), or the accent picked for the theme in use. */
     fun accent(own: Color): Color = pickedAccent?.main ?: own
 
+    /**
+     * Text in the accent (a focused card's title, the chosen swatch's name): [own], or the picked accent made to read
+     * at 4.5:1 on the theme's page, its raised sheets and its glass cards ([NixieAccent.textOn]), lightened on a dark
+     * page or darkened on a light one. Fills, rings and bars keep [accent]'s swatch.
+     */
+    fun accentText(own: Color): Color = pickedAccent?.textOn(tokens) ?: own
+
     /** The accent's deep shade (a primary control at rest): [own], or the picked accent's. */
     fun accentDeep(own: Color): Color = pickedAccent?.deep ?: own
 
@@ -96,6 +103,9 @@ object NixieTheme {
         return if (NixieContrast.ratio(picked.main, ground) >= NixieContrast.NON_TEXT) picked.main else instead
     }
 }
+
+/** This accent colour as text ([NixieTheme.accentText]): for Glacier's text drawn in `LocalAccent`'s colour. */
+fun Color.asAccentText(): Color = NixieTheme.accentText(this)
 
 /**
  * The brand, apart from the theme: Nixie's mark and loading tube replace Glacier's diamond in every theme. A flag

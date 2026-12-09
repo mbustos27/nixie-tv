@@ -6,6 +6,7 @@ import android.app.Application
 import android.content.Context
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.test.core.app.ApplicationProvider
 import io.github.glacier_jellyfin.androidtv.R
@@ -16,6 +17,8 @@ import io.github.mbustos27.nixie.tv.designsystem.NixieAccent
 import io.github.mbustos27.nixie.tv.designsystem.NixieContrast
 import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
 import io.github.mbustos27.nixie.tv.designsystem.NixieThemeId
+import io.github.mbustos27.nixie.tv.designsystem.asAccentText
+import io.github.mbustos27.nixie.tv.designsystem.textGrounds
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -138,6 +141,39 @@ class AccentColorTest {
                     mark(name, "the focus glow", NixieTheme.accent(look.outer), page)
                     mark(name, "the accent on the page", Accent.Crevasse.main, page)
                 }
+            }
+        }
+        assertTrue(problems.joinToString("\n"), problems.isEmpty())
+    }
+
+    /**
+     * Text in a picked accent (a focused card's title, the chosen swatch's name) reads at 4.5:1 on each theme's page,
+     * raised sheets and glass cards, Blue and Violet included (as swatches 3.6 to 3.8:1 there), while fills, rings and
+     * bars keep the exact swatch. With no pick the theme's own text colour stays.
+     */
+    @Test
+    fun accentTextReadsOnEveryThemesPageAndFillsKeepTheSwatch() {
+        for (id in THEMES) {
+            NixieThemes.choose(context, id)
+            val own = NixieTheme.tokens.accentMain
+            assertEquals("$id's own text colour stays", own, own.asAccentText())
+            for (accent in NixieAccent.entries) {
+                NixieThemes.chooseAccent(context, accent)
+                val name = "$id/${accent.name}"
+                val words = Accent.Crevasse.main.asAccentText()
+                for (page in NixieTheme.tokens.textGrounds()) {
+                    text(name, "accent text on the page", words, page)
+                }
+                assertEquals("$name: the fill keeps the swatch", accent.main, Accent.Crevasse.main)
+                assertEquals("$name: the glow keeps the swatch", accent.main, NixieTheme.accent(own))
+            }
+            for (accent in listOf(NixieAccent.Blue, NixieAccent.Violet)) {
+                NixieThemes.chooseAccent(context, accent)
+                val words = NixieTheme.accentText(own)
+                assertTrue(
+                    "$id/${accent.name} was below 4.5:1 and is lightened, not swapped",
+                    words != accent.main && words.luminance() > accent.main.luminance(),
+                )
             }
         }
         assertTrue(problems.joinToString("\n"), problems.isEmpty())

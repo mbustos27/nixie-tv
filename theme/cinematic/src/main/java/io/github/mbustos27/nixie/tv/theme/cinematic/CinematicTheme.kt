@@ -53,6 +53,9 @@ val CinematicTokens = NixieTokens(
  */
 internal val CinematicAccent: Color get() = NixieTheme.accent(CinematicPalette.Pink)
 
+/** Text in [CinematicAccent] (the rating): Pink, or a picked accent lightened to read at 4.5:1 on the page. */
+internal val CinematicAccentText: Color get() = NixieTheme.accentText(CinematicPalette.Pink)
+
 /** Text and icons on [CinematicAccent]: Night, or black or white for a picked accent. */
 internal val CinematicOnAccent: Color get() = NixieTheme.onAccent(CinematicPalette.Night)
 

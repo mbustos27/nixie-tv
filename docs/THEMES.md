@@ -32,7 +32,10 @@ Rules for a theme:
 - The accent colour setting (TV 1.3): whatever a theme draws in its accent goes through `NixieTheme.accent(own)`, and
   text or icons on an accent fill through `NixieTheme.onAccent(own)`, so a pick in Settings recolours it and the ink
   stays readable. `FocusLook.outer` is the theme's accent (the pick replaces it). Decoration that happens to share
-  the accent's colour (a sunset, a horizon) stays as it is. `AccentColorTest` checks every theme with every pick.
+  the accent's colour (a sunset, a horizon) stays as it is. Text in the accent goes through
+  `NixieTheme.accentText(own)` (Glacier's files: `Color.asAccentText()`): a pick is lightened on a dark page (darkened
+  on a light one) to 4.5:1, while fills, rings and bars keep the exact swatch. `AccentColorTest` checks every theme
+  with every pick.
 
 ## Writing a theme
 
@@ -79,7 +82,7 @@ Glacier's hooks that read the contract (each marked `// Nixie:`):
   every page keeps its data (`ThemeSwitchTest`).
 - **Accent color, under the Theme row:** "Theme's own" (the default) and the eight `NixieAccent` swatches. Each theme
   keeps its own pick on the device (`NixieThemes.chooseAccent`, prefs `nixie`, key `accent.<theme>`), worn at once.
-  Glacier's original look keeps Glacier's nine accents instead.
+  Glacier's original look keeps Glacier's nine accents instead. Swatches show their names only (no hex line).
 
 ## Checking a theme without the emulator
 

@@ -863,7 +863,13 @@ shows at 3:1). `themedFocusFrame` draws the glow in the picked accent (`FocusLoo
 inner rule stays). The themes route their accent uses through `DriveInAccent`/`DriveInOnAccent`,
 `CinematicAccent`/`CinematicOnAccent`/`CinematicChosenMark` (the chosen chip's underline on its plate, else white) and
 `EditorialAccent`/`EditorialMarkOnPaper` (the chosen mark on a focused paper tab, else ink); decoration in pink
-(Cinematic's horizon, the sunset rule) stays. `NixieThemes.chooseAccent` wears a pick at once and keeps it on the device (prefs `nixie`, `accent.<theme>`);
+(Cinematic's horizon, the sunset rule) stays. Text in a picked accent (a focused card's title, the chosen swatch's
+name, a rating) goes through `NixieTheme.accentText(own)` (`Color.asAccentText()` in Glacier's files,
+`CinematicAccentText`): the swatch lightened on a dark page, or darkened on a light one, until it reads at 4.5:1 on
+the page, the raised sheet and the glass cards (`NixieAccent.textOn`, `textGrounds`, `NixieContrast.readable`), as
+desktop 1.13 does; fills, rings and bars keep the
+exact swatch, and the themes' own text colour stays. `NixieThemes.chooseAccent` wears a pick at once and keeps it
+on the device (prefs `nixie`, `accent.<theme>`);
 `install` reads every theme's back. Strings `nixie_accent_*` and a new `nixie_settings_accent_theme` line (en, de, es).
 Tests: `NixieAccentTest` (the list pinned, the ink, the deep shade, picks per theme) and `AccentColorTest` (the choices,
 a pick per theme across a restart, the themes' own unchanged, every theme's text, labels, focus frame and marks with
@@ -876,3 +882,5 @@ every pick).
 | `core/designsystem/.../ActionButton.kt`, `Controls.kt` (`PillButton`, `KeyCap`), `OptionsPanel.kt`, `ToggleChip.kt` | Text and icons on an accent fill in `GlacierColors.OnAccent` (was `Void`); a badge's plate on the accent in `OnAccentTint`; `PillButton`'s tag swaps `OnAccent` and the accent | Black or white for 4.5:1 on a picked accent; `Void` (near black) reads 3.6:1 on Blue and Violet |
 | `app/.../detail/DetailComponents.kt`, `DetailScreen.kt`, `library/FolderScreen.kt`, `LibraryScreen.kt`, `PhotoScreen.kt`, `SortControls.kt`, `livetv/LiveTvComponents.kt`, `LiveTvGuide.kt`, `LiveTvPlayerScreen.kt`, `music/MusicPlayerScreen.kt`, `navigation/TopNav.kt`, `player/PlayerOsd.kt`, `PlayerPrompts.kt`, `settings/SettingsControls.kt`, `setup/SetupComponents.kt`, `trailer/TrailerScreen.kt`, `ui/Cards.kt`, `ui/FilterChip.kt`, `update/UpdateUi.kt` | The same: `Void` on an accent fill becomes `GlacierColors.OnAccent` (`OnAccentTint` for a plate), each marked `// Nixie:`; `FilterChip`'s hold mark takes the label's colour | The same. On a merge, a new `Void` on an accent fill upstream wants the same swap |
 | `app/.../settings/SettingsScreen.kt` | In a theme with its own accent, the Accent color row is Nixie's: "Theme's own" and the eight, kept per theme (`NixieThemes.chooseAccent`); Glacier's own look keeps Glacier's nine | The setting |
+| `app/.../detail/CollectionDetail.kt`, `DetailComponents.kt`, `DetailScreen.kt`, `PersonScreen.kt`, `diagnostics/LogShareScreen.kt`, `PlaybackCheckScreen.kt`, `home/LiveTvCards.kt`, `Spotlight.kt`, `library/FolderScreen.kt`, `livetv/LiveTvGuide.kt`, `LiveTvInfo.kt`, `LiveTvPlayerScreen.kt`, `LiveTvScreen.kt`, `music/MiniPlayer.kt`, `MusicInfo.kt`, `MusicPlayerScreen.kt`, `RadioPlayer.kt`, `SongRow.kt`, `parental/PinGate.kt`, `player/PlaybackFailure.kt`, `PlayerOsd.kt`, `PlayerOverlays.kt`, `PlayerPrompts.kt`, `profiles/ProfilesScreen.kt`, `seerr/SeerrScreen.kt`, `settings/SettingsControls.kt`, `SettingsCopies.kt`, `setup/ServerListScreen.kt`, `trailer/TrailerScreen.kt`, `ui/Cards.kt`, `ui/Facts.kt`, `update/UpdateUi.kt` | Text drawn in the accent (and an icon in a row with it, as the rating's star) takes `.asAccentText()`, each marked `// Nixie:` | Blue and Violet read 3.6 to 3.8:1 as text on the dark pages; lightened, 4.5:1. On a merge, new text in `LocalAccent`'s colour upstream wants the same call |
+| `app/.../settings/SettingsControls.kt` (`SwatchPicker`) | The hex line under each swatch ("#3e63dd") is gone; names only | Asked for 2026-12-08: names only |

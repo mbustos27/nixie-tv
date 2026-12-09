@@ -63,6 +63,7 @@ import io.github.glacier_jellyfin.androidtv.player.bitrateText
 import io.github.glacier_jellyfin.androidtv.player.formatTime
 import io.github.glacier_jellyfin.androidtv.player.streamStats
 import io.github.glacier_jellyfin.androidtv.ui.Artwork
+import io.github.mbustos27.nixie.tv.designsystem.asAccentText
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import kotlinx.coroutines.delay
@@ -397,7 +398,8 @@ internal fun LosslessBadge(modifier: Modifier = Modifier) {
     Text(
         stringResource(R.string.music_lossless).uppercase(),
         style = GlacierText.label(15, 0.09),
-        color = accent.main,
+        // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+        color = accent.main.asAccentText(),
         modifier = modifier.border(1.dp, accent.deep, shape).padding(horizontal = 10.dp, vertical = 4.dp),
     )
 }

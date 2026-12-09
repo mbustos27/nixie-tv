@@ -4,8 +4,10 @@ package io.github.mbustos27.nixie.tv.designsystem
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.takeOrElse
 
 /**
  * The accent colours Settings > Appearance offers for a theme, in the picker's order after "Theme's own" (no pick).
@@ -35,6 +37,13 @@ enum class NixieAccent(val main: Color) {
      * towards the text, which costs a colour with little to spare its 4.5:1; away from the text keeps it.
      */
     val plateTint: Color = if (onAccent == Color.Black) Color.White else Color.Black
+
+    /**
+     * This colour as text on [page]'s grounds ([textGrounds]): the swatch where it reads at 4.5:1 on all of them, else
+     * lightened (dark grounds) or darkened (light ones) until it does ([NixieContrast.readable]).
+     */
+    fun textOn(page: NixieTokens): Color =
+        page.textGrounds().fold(main) { text, ground -> NixieContrast.readable(text, ground) }
 }
 
 /** WCAG contrast, for the accent's rules and their tests. */
@@ -67,4 +76,29 @@ object NixieContrast {
         }
         return main
     }
+
+    /**
+     * [color] as text on [ground]: itself where it reads there at [min], else lightened (on a dark ground) or darkened
+     * (on a light one) a hundredth at a time until it does. The hue stays; only the lightness moves.
+     */
+    fun readable(
+        color: Color,
+        ground: Color,
+        min: Float = TEXT,
+    ): Color {
+        if (ratio(color, ground) >= min) return color
+        val toward = blackOrWhite(ground)
+        for (step in 1..100) {
+            val shade = lerp(color, toward, step / 100f)
+            if (ratio(shade, ground) >= min) return shade
+        }
+        return toward
+    }
+}
+
+/** Where text in the accent sits: the page, a raised sheet, and the glass cards on the page (Settings' sections). */
+fun NixieTokens.textGrounds(): List<Color> {
+    val page = void.takeOrElse { Color.Black }
+    val glass = listOf(glassFill, glassFill2).filter { it.isSpecified }.map { it.compositeOver(page) }
+    return listOf(page) + listOf(deep).filter { it.isSpecified } + glass
 }

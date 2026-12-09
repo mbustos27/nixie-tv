@@ -116,10 +116,10 @@ private fun Facts(
                 Icon(
                     GlacierIcons.Star,
                     contentDescription = null,
-                    tint = CinematicAccent,
+                    tint = CinematicAccentText,
                     modifier = Modifier.size(18.dp),
                 )
-                Text(rating, style = GlacierText.body(20, FontWeight.Bold), color = CinematicAccent)
+                Text(rating, style = GlacierText.body(20, FontWeight.Bold), color = CinematicAccentText)
             }
         }
         if (ageRating != null) Badge(ageRating, filled = false)

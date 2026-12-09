@@ -56,7 +56,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -96,6 +95,7 @@ import io.github.glacier_jellyfin.androidtv.core.designsystem.focusFrame
 import io.github.glacier_jellyfin.androidtv.player.subtitleTypeface
 import io.github.glacier_jellyfin.androidtv.player.usesNative
 import io.github.glacier_jellyfin.androidtv.ui.Artwork
+import io.github.mbustos27.nixie.tv.designsystem.asAccentText
 
 /** A category on the left (design `pill()`): accent when focused, tinted when it is the open one. */
 @Composable
@@ -232,7 +232,8 @@ internal fun OptionCard(
                 Text(
                     sub,
                     style = GlacierText.body(17, if (highlighted) FontWeight.SemiBold else FontWeight.Normal),
-                    color = if (highlighted) accent else GlacierColors.Mist,
+                    // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+                    color = if (highlighted) accent.asAccentText() else GlacierColors.Mist,
                 )
             }
             trailing?.invoke()
@@ -607,15 +608,11 @@ internal fun SwatchPicker(
                 Text(
                     swatch.label,
                     style = GlacierText.body(16, FontWeight.SemiBold),
-                    color = if (active) accent else GlacierColors.Ice,
+                    // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+                    color = if (active) accent.asAccentText() else GlacierColors.Ice,
                     modifier = Modifier.padding(top = 10.dp),
                 )
-                Text(
-                    "#%06x".format(swatch.color.toArgb() and 0xFFFFFF),
-                    style = GlacierText.mono(14),
-                    color = GlacierColors.Mist,
-                    modifier = Modifier.padding(top = 10.dp),
-                )
+                // Nixie: names only under the swatches; Glacier's hex line ("#3e63dd") is gone (TV 1.3).
             }
         }
     }
