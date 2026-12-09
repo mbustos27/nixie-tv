@@ -147,6 +147,8 @@ versions, Glacier's release notes up to that version are kept as the base.
   steps down to a smaller quality (on Silo it reopens the stream once), and with nothing smaller the player keeps
   waiting
 - A wrong Silo PIN doesn't say yet that more wrong ones lock the profile for a while
+- A DTS-UHD track (DTS:X Profile 2, found in some streaming files, not on Blu-ray) may play without sound on a box
+  that has no decoder for it; DTS and DTS-HD play through Nixie's own decoder
 
 ### Checked before release
 - Every test passes, 1,876 of them (app 859, data 798, player 93, the Jellyfin client 39, updater 34, themes 45,
