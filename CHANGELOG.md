@@ -39,9 +39,10 @@ versions, Glacier's release notes up to that version are kept as the base.
   Paper, Ink, Graphite. A palette colors the backgrounds, panels, glass and borders; pictures, the player and the
   accent color stay as they are. Each theme keeps its own pick, and a change shows at once
 - Text reads as easily in every palette as in the theme's own (at least 4.5:1), with every accent color
-- Drive-in's sky, hills and lot take your accent color too: with any accent but "Theme's own", the dusk sky, the hills,
-  the lot, the glow along the horizon and the sky behind the top bar are drawn in your color, each palette keeping its
-  own lightness. The sun and the stars keep their colors
+- Drive-in's whole scene takes your accent color too: with any accent but "Theme's own", the dusk sky, the sun, the
+  stars, the hills, the lot, the outdoor screen's frame, the projector's beam, the glow along the horizon and the sky
+  behind the top bar are drawn in your color, each keeping its own lightness, so the sun is still the brightest thing in
+  the sky and no pink is left
 
 ## [1.2.1] - 2026-12-08
 

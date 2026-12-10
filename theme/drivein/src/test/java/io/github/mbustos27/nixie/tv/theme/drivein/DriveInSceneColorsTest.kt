@@ -9,6 +9,7 @@ import io.github.mbustos27.nixie.tv.designsystem.NixieThemeId
 import io.github.mbustos27.nixie.tv.designsystem.OkLab
 import io.github.mbustos27.nixie.tv.designsystem.Rgb
 import io.github.mbustos27.nixie.tv.designsystem.ThemePalettes
+import java.io.File
 import kotlin.math.abs
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -16,9 +17,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * TV 1.3 (desktop 1.14.3, the owner: "Drive-in's background should change too"): with an accent picked for Drive-in,
- * its drawn scene's sky, hills, lot, shade, sky bar and horizon glow are in the accent's hue at the lightness the
- * palette gives them; the sun and the stars stay; "Theme's own" leaves the palette's colors as they are.
+ * TV 1.3 (desktop 1.14.3, the owner: "Drive-in's background should change too", and no pink left in it): with an
+ * accent picked for Drive-in, its whole drawn scene (the sky, the sun, the stars, the hills, the lot, the screen's
+ * frame and lit edge, the beam, the shade, the sky bar and the horizon's glow) is in the accent's hue at the lightness
+ * the palette gives it, so the sun stays the brightest thing in the sky; "Theme's own" leaves the palette's colors.
  */
 class DriveInSceneColorsTest {
 
@@ -30,7 +32,7 @@ class DriveInSceneColorsTest {
 
     private fun scene(): List<Color> = Dusk.skyStops.map { it.second } + Dusk.glowStops.take(2).map { it.second } +
         listOf(Dusk.ridges.first, Dusk.ridges.second, Dusk.lot, Dusk.night, Dusk.pageGlow) +
-        listOf(DriveInPalette.SkyBarTop, DriveInPalette.SkyBarBottom)
+        listOf(DriveInPalette.SkyBarTop, DriveInPalette.SkyBarBottom) + Dusk.sun + Dusk.star
 
     @Test
     fun theThemesOwnAccentLeavesTheSceneAsThePaletteDrawsIt() {
@@ -73,11 +75,78 @@ class DriveInSceneColorsTest {
     }
 
     @Test
-    fun theSunAndTheStarsStay() {
-        NixieTheme.pickPalette(NixieThemeId.DriveIn, "Dusk")
-        NixieTheme.pickAccent(NixieThemeId.DriveIn, NixieAccent.Green)
-        assertEquals(listOf(DriveInPalette.Sun, DriveInPalette.Coral), Dusk.sun)
-        assertEquals(Color(0xFFF5A8A5), Dusk.sun.first())
-        assertEquals(Color(0xFFFFF4EE), Dusk.star)
+    fun theSunAndTheStarsFollowTooAndTheSunStaysTheBrightestInTheSky() {
+        assertEquals("Theme's own: the sun as it was", listOf(DriveInPalette.Sun, DriveInPalette.Coral), Dusk.sun)
+        assertEquals(DriveInPalette.NeonCore, Dusk.star)
+        for (accent in NixieAccent.entries) {
+            NixieTheme.pickAccent(NixieThemeId.DriveIn, accent)
+            val sun = Rgb.of(Dusk.sun.first()).luminance
+            for ((_, band) in Dusk.skyStops + Dusk.glowStops.take(2)) {
+                assertTrue("${accent.name}: the sun under the sky", sun > Rgb.of(band).luminance)
+            }
+            val hue = OkLab.lch(Rgb.of(accent.main)).third
+            val (_, _, h) = OkLab.lch(Rgb.of(Dusk.sun.first()))
+            assertTrue("${accent.name}: the sun in the accent's hue", abs(((h - hue + 540) % 360) - 180) < 12)
+        }
+    }
+
+    /**
+     * Nothing in the scene is drawn as it is whatever the accent: every color literal and every Drive-in color named in
+     * DriveInScene.kt (the hero, the dusk, the sign-in lot) sits inside an inAccentHue(...) or sceneGround(...) call.
+     * [StaysAsItIs] is the allow-list of what may stay: empty since the sun, the stars and the beam follow too.
+     */
+    @Test
+    fun noColorInTheSceneIsDrawnAsItIs() {
+        val source = File(SCENE).readText()
+        val loose = unmapped(source).filterNot { found -> StaysAsItIs.any { it in found } }
+        assertTrue("drawn as it is whatever the accent: ${loose.joinToString(" | ")}", loose.isEmpty())
+        // the scan sees each color, not the line: a half-wrapped line is caught
+        assertEquals(
+            emptyList<String>(),
+            unmapped("val a = DriveInPalette.inAccentHue(if (x) Color(0xFF6A1736) else DriveInPalette.Coral)"),
+        )
+        val halfWrapped = "val a = if (x) DriveInPalette.inAccentHue(Color(0xFF6A1736)) else Color(0xFF3A0B1E)"
+        assertEquals(1, unmapped(halfWrapped).size)
+        assertEquals(1, unmapped("val sun = listOf(DriveInPalette.Sun)").size)
+    }
+
+    private companion object {
+        const val SCENE = "src/main/java/io/github/mbustos27/nixie/tv/theme/drivein/DriveInScene.kt"
+
+        /** What may be drawn as it is with an accent picked: nothing (the coordinator, 2026-12-10: no pink left). */
+        val StaysAsItIs = emptyList<String>()
+
+        val Mappers = listOf("inAccentHue(", "sceneGround(")
+        val Named = Regex("""Color\(0x[0-9A-Fa-f]{8}\)|DriveInPalette\.(?!inAccentHue|sceneGround)[A-Z][\w.]*""")
+
+        /** Each color in [source] (code, not comments) outside a mapping call: "<color> in <line>". */
+        fun unmapped(source: String): List<String> = source.lines().flatMap { raw ->
+            val line = raw.substringBefore("//").trim()
+            if (line.startsWith("*") || line.startsWith("/*")) emptyList() else unmappedIn(line)
+        }
+
+        private fun unmappedIn(line: String): List<String> {
+            val found = mutableListOf<String>()
+            val open = ArrayDeque<Boolean>()
+            var i = 0
+            while (i < line.length) {
+                val mapper = Mappers.firstOrNull { line.startsWith(it, i) }
+                val color = Named.find(line, i)?.takeIf { it.range.first == i }
+                when {
+                    mapper != null -> open.addLast(true).also { i += mapper.length - 1 }
+
+                    color != null -> {
+                        if (true !in open) found += "${color.value} in $line"
+                        i += color.value.length - 1
+                    }
+
+                    line[i] == '(' -> open.addLast(false)
+
+                    line[i] == ')' -> open.removeLastOrNull()
+                }
+                i++
+            }
+            return found
+        }
     }
 }

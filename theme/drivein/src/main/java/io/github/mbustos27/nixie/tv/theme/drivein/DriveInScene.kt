@@ -32,8 +32,9 @@ import kotlin.random.Random
  * one drawing fits every TV.
  *
  * TV 1.3 (desktop 1.14 and 1.14.3): the lot and the page's night are in the palette picked for Drive-in, and with an
- * accent picked (not "Theme's own") the sky, the hills, the lot, the shade and the horizon's glow are in the accent's
- * hue at the lightness they have ([DriveInPalette.inAccentHue]); the sun, the stars and the beam keep their colors.
+ * accent picked (not "Theme's own") the whole scene is in the accent's hue at the lightness it has
+ * ([DriveInPalette.inAccentHue]), so no pink is left and the sun stays the brightest thing in the sky: the sky, the
+ * sun, the stars, the hills, the lot, the screen's frame and lit edge, the beam, the shade and the horizon's glow.
  * The colors are read here, at draw time, so a pick in Settings redraws the scene at once.
  */
 internal object Dusk {
@@ -67,9 +68,10 @@ internal object Dusk {
     /** The last of the glow, low on the page ([ground]). */
     val pageGlow: Color get() = DriveInPalette.inAccentHue(DriveInPalette.Crimson.copy(alpha = 0.22f))
 
-    /** What stays in every palette and with every accent: the stars and the sun. */
-    val star: Color get() = DriveInPalette.NeonCore
-    val sun: List<Color> get() = listOf(DriveInPalette.Sun, DriveInPalette.Coral)
+    /** The stars and the sun, top to its foot: in the accent's hue too, each at its own lightness. */
+    val star: Color get() = DriveInPalette.inAccentHue(DriveInPalette.NeonCore)
+    val sun: List<Color>
+        get() = listOf(DriveInPalette.inAccentHue(DriveInPalette.Sun), DriveInPalette.inAccentHue(DriveInPalette.Coral))
 
     /** Stars as (x share, y share of the sky, radius dp, alpha), fixed so the sky never shuffles between frames. */
     private val stars: List<FloatArray> = Random(66).let { r ->
@@ -211,7 +213,9 @@ internal fun BoxScope.DriveInHero(
         }
         val frame = 12.dp.toPx() * k
         drawRoundRect(
-            Brush.verticalGradient(listOf(Color(0xFF3A1824), Color(0xFF1C0810)).map(DriveInPalette::inAccentHue)),
+            Brush.verticalGradient(
+                listOf(DriveInPalette.inAccentHue(Color(0xFF3A1824)), DriveInPalette.inAccentHue(Color(0xFF1C0810))),
+            ),
             Offset(left - frame, top - frame),
             Size(w + 2 * frame, h + 2 * frame),
             CornerRadius(4.dp.toPx()),
@@ -226,7 +230,7 @@ internal fun BoxScope.DriveInHero(
                 close()
             },
             Brush.linearGradient(
-                listOf(DriveInPalette.NeonCore.copy(alpha = 0.0f), DriveInPalette.NeonCore.copy(alpha = 0.07f)),
+                listOf(Dusk.star.copy(alpha = 0.0f), Dusk.star.copy(alpha = 0.07f)),
                 start = booth,
                 end = Offset(left, top + h / 2),
             ),
@@ -266,7 +270,7 @@ internal fun BoxScope.DriveInHero(
             .offset(screenLeft.dp, screenTop.dp)
             .size(screenWidth.dp, screenHeight.dp),
     ) {
-        drawRect(Color(0x8CFFF4EE), style = Stroke(1.dp.toPx()))
+        drawRect(DriveInPalette.inAccentHue(Color(0x8CFFF4EE)), style = Stroke(1.dp.toPx()))
     }
 }
 

@@ -903,14 +903,17 @@ paper white), the film strip, pictures and the player keep their colors (the pla
 player). Cinematic's dusk still (sky, ground, hills, road, cactus, vignette) takes the palette too; its sun, glow and
 sparkles stay. Drive-in's drawn scene (desktop 1.14.3, the owner: "Drive-in's background should change too"): its lot,
 page night, left shade and foot take the palette, and with an accent picked (not "Theme's own") the sky, the hills, the
-lot, the shade, the horizon's glow, the screen's frame and posts, and the sky bar move into the accent's hue at the
-lightness they have (`PaletteTone.inHue`, desktop's `AccentHue.Map`; `NixieHue` caches it); the sun, the stars and the
-projector's beam stay. `NixieThemes.choosePalette` keeps a pick as `Palette<theme>` = the palette's id (desktop's key)
+lot, the shade, the horizon's glow, the screen's frame, posts and lit edge, the sky bar, the sun, the stars and the
+projector's beam move into the accent's hue at the lightness they have (`PaletteTone.inHue`, desktop's `AccentHue.Map`;
+`NixieHue` caches it), so no pink is left and the sun stays the brightest in the sky (desktop 1.14.3 at ad7e5c4e).
+`NixieThemes.choosePalette` keeps a pick as `Palette<theme>` = the palette's id (desktop's key)
 in prefs `nixie`; nothing kept, an id the theme doesn't have, or a value that is not text is the theme's own, and
 reading never writes. Strings `nixie_settings_palette`, `nixie_settings_palette_sub`, `nixie_palette_*` (en, de, es).
 Tests: `ThemePalettesTest` (core: the 16 pinned, every chip and 144 mapped colors byte for byte as desktop computes
 them, the tone's rules, the black palettes, Charcoal near the logo's plate, the pick per theme), `DriveInSceneColorsTest`
-(the scene in the accent's hue at the palette's lightness in every palette, the sun and stars kept), `PaletteTest` (app:
+(the scene in the accent's hue at the palette's lightness in every palette, the sun brightest under every accent, and
+a scan of DriveInScene.kt: every color literal or Drive-in color inside `inAccentHue`/`sceneGround`, its allow-list
+empty), `PaletteTest` (app:
 the choices and names, a pick per theme across a restart, unknown ids and bad values, the D-pad moving without picking
 and OK picking, text at 4.5:1 in every theme, palette and accent, the accent and focus frame kept).
 
