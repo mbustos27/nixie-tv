@@ -22,32 +22,67 @@ versions.
 Nixie for TV is based on [Glacier](https://github.com/Glacier-Jellyfin/glacier-androidtv) 0.10.1. Below Nixie's own
 versions, Glacier's release notes up to that version are kept as the base.
 
-## Unreleased (TV 1.3, with desktop 1.13-1.14.3)
+## [1.3.0] - 2026-12-10
+
+### Install
+- On the TV: type `is.gd/nixietv` into Downloader or a similar downloader app, or enter the code `6673217` in
+  Downloader. Either way you get the newest release. Nixie 1.1.0 and 1.2.0 also offer this update by themselves when
+  you come back to them, unless their update check is off in Settings › System
+- Or download `Nixie-TV-1.3.0.apk` below and install it over 1.2.0 or 1.1.0 with a file manager on the box, or from a
+  computer with `adb install -r Nixie-TV-1.3.0.apk`. `Nixie-TV-1.3.0.apk.sha256` is its checksum (SECURITY.md shows
+  how to compare). Your sign-ins and settings stay
 
 ### New
-- Accent color, in Settings › Appearance under Theme: Nixie (the default), the theme's own color, or Red, Amber,
-  Green, Teal, Blue, Violet or Pink, the same nine in the same order as Nixie for desktop. The pick colors the focus
-  glow, buttons, the chosen tab and chip, progress bars, switches, and the player's controls and seek bar
-- Nixie's own color, the orange glow of its logo, is the default in every theme; the theme's own color is one pick
-  away
-- Palette, in Settings › Appearance between Theme and Accent color: each theme has four, the same as Nixie for desktop
-  1.14. Drive-in: Sunset (its own), Dusk, Diner, Midnight. Cinematic: Velvet (its own), Noir, Sepia, Steel. Editorial:
-  Rose (its own), Paper, Ink, Graphite. A palette colors the backgrounds, panels, glass and borders; pictures and the
-  player stay as they are, and the accent color is drawn to read on the palette's backgrounds
-- With any accent but the theme's own, everything a theme draws in its own pink follows it too: Editorial's sunset
-  rule, kickers and numbers; Drive-in's bulbs, board rims, kickers and rating; Cinematic's kickers, horizon line and
-  the seek bar's intro and credits. Drive-in's whole scene takes it as well: the dusk sky, the sun, the stars, the
-  hills, the lot, the outdoor screen's frame, the projector's beam, the glow along the horizon and the sky behind the
-  top bar. Each keeps its own brightness, so text stays as readable as before and the sun is still the brightest thing
-  in the sky
-- The logo on a warm charcoal plate: the launcher icon, the banner, and the logo on sign-in. The tube inside the app
-  (the logo and the loading tube) glows in the color you pick
-- Each theme keeps its own accent and palette, and a change shows at once
-- Text and icons on the picked color are black or white, whichever reads better (at least 4.5:1), and the focus frame
-  stays visible on every theme's page with every color
-- Text in the picked color, like a focused card's title, is lightened where needed so it also reads at 4.5:1 in every
-  palette; fills, rings and bars keep the exact color. The swatches show their names only
-- On a light mark, like Editorial's chosen tab, a pale pick is drawn in a deeper shade of itself instead of ink
+- Nixie has its own color: the warm orange glow of its logo. It is now the color of every theme, on the focus glow,
+  buttons, the chosen tab, progress bars, switches and the player's controls
+- A new logo: the glowing N tube on a warm charcoal plate, on the TV's home screen, the banner and the sign-in page.
+  Inside the app the tube glows in the color you pick, and in Nixie's orange with the theme's own
+- Pick your own color, in Settings › Appearance › Accent color: Nixie (the default), the theme's own, or Red, Amber,
+  Green, Teal, Blue, Violet or Pink, the same nine as Nixie for desktop
+- The color you pick reaches the whole theme, not only the buttons: Editorial's striped rule, headings and numbers,
+  Drive-in's light bulbs, signs and star ratings, Cinematic's headings and horizon line. Drive-in's whole evening sky
+  takes it too: the sky, the sun, the stars, the hills and the projector's beam. Pick "Theme's own" for the theme's
+  original pink
+- Palettes, in Settings › Appearance › Palette: each theme comes in four sets of background colors, the same as Nixie
+  for desktop. Drive-in: Sunset (its own), Dusk, Diner, Midnight. Cinematic: Velvet (its own), Noir, Sepia, Steel.
+  Editorial: Rose (its own), Paper, Ink, Graphite. A palette changes the backgrounds, panels and borders; your
+  pictures and the player stay as they are
+- Each theme keeps its own color and palette, and a change shows at once
+
+### Improved
+- Text stays easy to read with every color and palette: words in the picked color are lightened where needed, and
+  text on a colored button is black or white, whichever reads better
+- The color swatches in Settings show their names only
+
+### Known issues
+- On Silo, Settings' "Shows you're watching again" and Up next's one-year limit apply only when Silo keeps Next Up as a
+  row of its own; otherwise Continue watching is Silo's row as Silo has it
+- On Silo there is no theme music, no Seerr requests, no music, live TV or home videos, and no log upload: Silo has
+  none of them
+- A Silo profile picture that Silo names only as one of its presets shows the initial
+- A stream that stops sending is not reopened by itself yet, as Nixie for Windows 1.12.5 does: after 8 seconds Nixie
+  steps down to a smaller quality (on Silo it reopens the stream once), and with nothing smaller the player keeps
+  waiting
+- A wrong Silo PIN doesn't say yet that more wrong ones lock the profile for a while
+- A DTS-UHD track (DTS:X Profile 2, found in some streaming files, not on Blu-ray) may play without sound on a box
+  that has no decoder for it; DTS and DTS-HD play through Nixie's own decoder
+- The player keeps each theme's own background colors whatever the palette, as Nixie for desktop's does
+
+### Checked before release
+- Every test passes, 1,928 of them (app 879, data 798, player 93, the Jellyfin client 39, updater 34, design system
+  31, themes 49, logs 5; 10 skipped), and the code checks are clean
+- With each change taken out again, its tests failed: Nixie as the default, the theme colors in the accent and the
+  logo's glow 8 tests; the player's rim 1; a damaged saved color 1; the logo under "Theme's own" 1
+- Every theme color in the theme's own pink is found by a test over all the themes' code, and each one left as it is
+  says why (the accent itself, backgrounds that follow the palette, the sign-in pictures)
+- On the Android TV emulator, the TV basics checks this release could touch, in Cinematic and Editorial: Home's two
+  rows to their last title, Up next's OK and menu, Continue watching's menu with Remove and Undo, staying signed in
+  after a restart (password and Quick Connect), Back from a film to Home, and a server that refuses to convert: 18 of
+  18 passed
+- On the emulator, each theme with Nixie and with Green on its own palette, and with Nixie on Midnight, Steel and Ink:
+  Home, a row and a card in the color picked, the backgrounds in the palette; the sign-in page's logo on its plate.
+  One Drive-in card was covered by the emulator's own "Set up Device Lock" prompt
+- Not seen on a real TV: the colors were checked on the emulator only
 
 ## [1.2.0] - 2026-12-09
 
