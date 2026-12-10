@@ -138,6 +138,7 @@ import io.github.mbustos27.nixie.tv.NixieThemes
 import io.github.mbustos27.nixie.tv.data.NixieHomeSettings
 import io.github.mbustos27.nixie.tv.data.TopBarLibraries
 import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
+import io.github.mbustos27.nixie.tv.designsystem.ThemePalettes
 import io.github.mbustos27.nixie.tv.diagnostics.NixieReportScreen
 import io.github.mbustos27.nixie.tv.silo.SiloWords
 import java.text.DateFormat
@@ -911,6 +912,23 @@ private fun appearanceRows(
         themes.indexOf(NixieTheme.current.id).coerceAtLeast(0),
         onSelect = { i -> NixieThemes.choose(context, themes[i]) },
     )
+    // Nixie (TV 1.3, desktop 1.14): the theme's palettes under the theme, its own first: four chips (the page's ground
+    // with a surface on it), kept per theme and worn at once (NixieThemes.choosePalette); Glacier's look has none.
+    val paletteRow = ThemePalettes.of(NixieTheme.current.id)?.let { set ->
+        SettingRow.Swatches(
+            stringResource(R.string.nixie_settings_palette),
+            stringResource(
+                R.string.nixie_settings_palette_sub,
+                stringResource(NixieThemes.labelOf(NixieTheme.current.id)),
+            ),
+            set.all.map { palette ->
+                val (ground, surface) = set.swatch(palette)
+                Swatch(NixieThemes.paletteLabel(context, palette), ground.toColor(), inset = surface.toColor())
+            },
+            set.all.indexOf(NixieTheme.pickedPalette),
+            onSelect = { i -> NixieThemes.choosePalette(context, set.all[i]) },
+        )
+    }
     // Nixie (TV 1.3, desktop 1.13's list): a theme with its own accent offers "Theme's own" and eight swatches, kept
     // per theme and worn at once (NixieThemes.chooseAccent); Glacier's own look keeps Glacier's nine accents.
     val accentChoices = NixieThemes.accentChoices
@@ -936,8 +954,9 @@ private fun appearanceRows(
     return listOf(
         SettingGroup(
             stringResource(R.string.settings_group_look),
-            listOf(
+            listOfNotNull(
                 themeRow,
+                paletteRow, // Nixie (TV 1.3): under the theme, above the accent
                 accentRow,
                 SettingRow.Choice(
                     stringResource(R.string.settings_density),

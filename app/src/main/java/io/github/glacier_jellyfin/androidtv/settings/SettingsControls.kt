@@ -556,8 +556,15 @@ internal fun ChoicePills(
     }
 }
 
-/** One accent to pick: its name and colour. */
-internal data class Swatch(val label: String, val color: Color)
+/**
+ * One accent to pick: its name and color. Nixie (TV 1.3, desktop 1.14's palettes): with an [inset], a palette's chip
+ * instead: a rounded square of the page's ground ([color]) with a surface ([inset]) on it, chosen in the accent.
+ */
+internal data class Swatch(
+    val label: String,
+    val color: Color,
+    val inset: Color? = null,
+)
 
 /** The accent swatches (design: 150 wide, gradient chip, name and hex below; the active one in its colour). */
 @Composable
@@ -593,18 +600,24 @@ internal fun SwatchPicker(
                 onClick = { onSelect(index) },
                 modifier = Modifier.width(150.dp).then(if (active) Modifier.focusRequester(chosen) else Modifier),
             ) { focused ->
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(64.dp)
-                        .focusFrame(
-                            focused,
-                            shape,
-                            unfocusedBorder = if (active) swatch.color else GlacierColors.GlassBorder2,
-                        )
-                        .clip(shape)
-                        .background(Brush.linearGradient(listOf(swatch.color, swatch.color.copy(alpha = 0.53f)))),
-                )
+                val inset = swatch.inset
+                if (inset != null) {
+                    // Nixie (TV 1.3): a palette's chip, the chosen one ringed in the accent.
+                    PaletteChip(swatch.color, inset, focused, if (active) accent else GlacierColors.GlassBorder2)
+                } else {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(64.dp)
+                            .focusFrame(
+                                focused,
+                                shape,
+                                unfocusedBorder = if (active) swatch.color else GlacierColors.GlassBorder2,
+                            )
+                            .clip(shape)
+                            .background(Brush.linearGradient(listOf(swatch.color, swatch.color.copy(alpha = 0.53f)))),
+                    )
+                }
                 Text(
                     swatch.label,
                     style = GlacierText.body(16, FontWeight.SemiBold),
@@ -615,6 +628,30 @@ internal fun SwatchPicker(
                 // Nixie: names only under the swatches; Glacier's hex line ("#3e63dd") is gone (TV 1.3).
             }
         }
+    }
+}
+
+/**
+ * Nixie (TV 1.3, desktop 1.14): a palette's chip, a rounded square (never a pill) of the page's [ground] with a
+ * [surface] inset on it, as the palette draws them.
+ */
+@Composable
+private fun PaletteChip(
+    ground: Color,
+    surface: Color,
+    focused: Boolean,
+    border: Color,
+) {
+    val shape = RoundedCornerShape(GlacierShapes.RadiusMd)
+    Box(
+        Modifier
+            .size(112.dp)
+            .focusFrame(focused, shape, unfocusedBorder = border)
+            .clip(shape)
+            .background(ground)
+            .padding(start = 18.dp, top = 40.dp, end = 18.dp, bottom = 18.dp),
+    ) {
+        Box(Modifier.fillMaxSize().clip(RoundedCornerShape(6.dp)).background(surface))
     }
 }
 

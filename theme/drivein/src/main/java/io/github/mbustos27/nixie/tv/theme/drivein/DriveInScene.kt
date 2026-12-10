@@ -30,9 +30,46 @@ import kotlin.random.Random
  * Drive-in's dusk, drawn at run time from a few shapes (no image, no blur): a sky from night to a coral horizon, faint
  * stars, the sun low behind the lot, and two layers of mesas. Everything is in dp on the theme's 1920-wide grid, so
  * one drawing fits every TV.
+ *
+ * TV 1.3 (desktop 1.14 and 1.14.3): the lot and the page's night are in the palette picked for Drive-in, and with an
+ * accent picked (not "Theme's own") the sky, the hills, the lot, the shade and the horizon's glow are in the accent's
+ * hue at the lightness they have ([DriveInPalette.inAccentHue]); the sun, the stars and the beam keep their colors.
+ * The colors are read here, at draw time, so a pick in Settings redraws the scene at once.
  */
 internal object Dusk {
     private const val STAR_COUNT = 70
+
+    /** The sky's stops, top to bottom: night to the coral horizon. */
+    val skyStops: List<Pair<Float, Color>>
+        get() = listOf(
+            0f to DriveInPalette.sceneGround(DriveInPalette.Own.Night2),
+            0.4f to DriveInPalette.inAccentHue(Color(0xFF2E0A1C)),
+            0.72f to DriveInPalette.inAccentHue(Color(0xFF6A1736)),
+            1f to DriveInPalette.inAccentHue(Color(0xFFD0475E)),
+        )
+
+    /** The afterglow at the horizon under the sun. */
+    val glowStops: List<Pair<Float, Color>>
+        get() = listOf(
+            0f to DriveInPalette.inAccentHue(DriveInPalette.Coral.copy(alpha = 0.55f)),
+            0.5f to DriveInPalette.inAccentHue(DriveInPalette.Rose.copy(alpha = 0.16f)),
+            1f to Color.Transparent,
+        )
+
+    /** The far mesas and the near ridge. */
+    val ridges: Pair<Color, Color>
+        get() = DriveInPalette.inAccentHue(Color(0xFF3A0B1E)) to DriveInPalette.inAccentHue(Color(0xFF1E0610))
+
+    /** The lot below the horizon, and the page's night (top and bottom of [ground]). */
+    val lot: Color get() = DriveInPalette.sceneGround(DriveInPalette.Own.Night2)
+    val night: Color get() = DriveInPalette.sceneGround(DriveInPalette.Own.Night)
+
+    /** The last of the glow, low on the page ([ground]). */
+    val pageGlow: Color get() = DriveInPalette.inAccentHue(DriveInPalette.Crimson.copy(alpha = 0.22f))
+
+    /** What stays in every palette and with every accent: the stars and the sun. */
+    val star: Color get() = DriveInPalette.NeonCore
+    val sun: List<Color> get() = listOf(DriveInPalette.Sun, DriveInPalette.Coral)
 
     /** Stars as (x share, y share of the sky, radius dp, alpha), fixed so the sky never shuffles between frames. */
     private val stars: List<FloatArray> = Random(66).let { r ->
@@ -62,21 +99,13 @@ internal object Dusk {
     /** The sky down to [horizon] (px), with the sun's glow centred at [sunX] (share of the width). */
     fun DrawScope.sky(horizon: Float, sunX: Float) {
         drawRect(
-            Brush.verticalGradient(
-                0f to DriveInPalette.Night2,
-                0.4f to Color(0xFF2E0A1C),
-                0.72f to Color(0xFF6A1736),
-                1f to Color(0xFFD0475E),
-                endY = horizon,
-            ),
+            Brush.verticalGradient(*skyStops.toTypedArray(), endY = horizon),
             size = Size(size.width, horizon),
         )
         // The afterglow, widest at the horizon under the sun.
         drawRect(
             Brush.radialGradient(
-                0f to DriveInPalette.Coral.copy(alpha = 0.55f),
-                0.5f to DriveInPalette.Rose.copy(alpha = 0.16f),
-                1f to Color.Transparent,
+                *glowStops.toTypedArray(),
                 center = Offset(size.width * sunX, horizon),
                 radius = size.width * 0.42f,
             ),
@@ -85,7 +114,7 @@ internal object Dusk {
         val sky = horizon * 0.62f
         for (s in stars) {
             drawCircle(
-                DriveInPalette.NeonCore.copy(alpha = s[3]),
+                star.copy(alpha = s[3]),
                 radius = s[2].dp.toPx(),
                 center = Offset(s[0] * size.width, s[1] * sky),
             )
@@ -93,11 +122,7 @@ internal object Dusk {
         // The sun, half set.
         val r = 150.dp.toPx()
         drawCircle(
-            Brush.verticalGradient(
-                listOf(DriveInPalette.Sun, DriveInPalette.Coral),
-                startY = horizon - r,
-                endY = horizon,
-            ),
+            Brush.verticalGradient(sun, startY = horizon - r, endY = horizon),
             radius = r,
             center = Offset(size.width * sunX, horizon + r * 0.35f),
         )
@@ -105,9 +130,10 @@ internal object Dusk {
 
     /** Both ridges and the dark ground below [horizon] (px) to the bottom. */
     fun DrawScope.land(horizon: Float) {
-        drawPath(ridge(farRidge, horizon), Color(0xFF3A0B1E))
-        drawPath(ridge(nearRidge, horizon), Color(0xFF1E0610))
-        drawRect(DriveInPalette.Night2, Offset(0f, horizon), Size(size.width, size.height - horizon))
+        val (far, near) = ridges
+        drawPath(ridge(farRidge, horizon), far)
+        drawPath(ridge(nearRidge, horizon), near)
+        drawRect(lot, Offset(0f, horizon), Size(size.width, size.height - horizon))
     }
 
     private fun DrawScope.ridge(points: List<Pair<Float, Float>>, horizon: Float) = Path().apply {
@@ -119,10 +145,10 @@ internal object Dusk {
 
     /** The page ground: night sky, the last of the glow low down, a few stars. */
     fun DrawScope.ground() {
-        drawRect(Brush.verticalGradient(listOf(DriveInPalette.Night2, DriveInPalette.Night)))
+        drawRect(Brush.verticalGradient(listOf(lot, night)))
         drawRect(
             Brush.radialGradient(
-                0f to DriveInPalette.Crimson.copy(alpha = 0.22f),
+                0f to pageGlow,
                 1f to Color.Transparent,
                 center = Offset(size.width * 0.7f, size.height * 1.05f),
                 radius = size.width * 0.6f,
@@ -131,7 +157,7 @@ internal object Dusk {
         val sky = size.height * 0.4f
         for (s in stars) {
             drawCircle(
-                DriveInPalette.NeonCore.copy(alpha = s[3] * 0.6f),
+                star.copy(alpha = s[3] * 0.6f),
                 radius = s[2].dp.toPx(),
                 center = Offset(s[0] * size.width, s[1] * sky),
             )
@@ -179,12 +205,13 @@ internal fun BoxScope.DriveInHero(
         val h = screenHeight.dp.toPx()
         // The posts and the frame.
         val post = 18.dp.toPx() * k
+        val steel = DriveInPalette.inAccentHue(Color(0xFF1C0810))
         listOf(left + w * 0.2f, left + w * 0.8f - post).forEach { x ->
-            drawRect(Color(0xFF1C0810), Offset(x, top + h), Size(post, horizon - top - h + 6.dp.toPx()))
+            drawRect(steel, Offset(x, top + h), Size(post, horizon - top - h + 6.dp.toPx()))
         }
         val frame = 12.dp.toPx() * k
         drawRoundRect(
-            Brush.verticalGradient(listOf(Color(0xFF3A1824), Color(0xFF1C0810))),
+            Brush.verticalGradient(listOf(Color(0xFF3A1824), Color(0xFF1C0810)).map(DriveInPalette::inAccentHue)),
             Offset(left - frame, top - frame),
             Size(w + 2 * frame, h + 2 * frame),
             CornerRadius(4.dp.toPx()),
@@ -207,8 +234,8 @@ internal fun BoxScope.DriveInHero(
         // Shade at the left, where the text sits, so it reads at 4.5:1 or better over any sky.
         drawRect(
             Brush.horizontalGradient(
-                0f to DriveInPalette.Night.copy(alpha = 0.86f),
-                0.32f to DriveInPalette.Night.copy(alpha = 0.6f),
+                0f to Dusk.night.copy(alpha = 0.86f),
+                0.32f to Dusk.night.copy(alpha = 0.6f),
                 0.52f to Color.Transparent,
             ),
         )
@@ -216,7 +243,7 @@ internal fun BoxScope.DriveInHero(
             drawRect(
                 Brush.verticalGradient(
                     0f to Color.Transparent,
-                    1f to DriveInPalette.Night,
+                    1f to Dusk.night,
                     startY = horizon,
                     endY = size.height,
                 ),
@@ -253,7 +280,7 @@ internal fun BoxScope.DriveInLot() {
             drawRect(
                 Brush.verticalGradient(
                     0f to Color.Transparent,
-                    1f to Color(0xFF7A1F3A).copy(alpha = 0.55f),
+                    1f to DriveInPalette.inAccentHue(Color(0xFF7A1F3A).copy(alpha = 0.55f)),
                     startY = horizon - 220.dp.toPx(),
                     endY = horizon,
                 ),

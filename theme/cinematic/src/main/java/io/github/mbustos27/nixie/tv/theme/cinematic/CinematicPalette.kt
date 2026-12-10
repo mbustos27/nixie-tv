@@ -3,25 +3,47 @@
 package io.github.mbustos27.nixie.tv.theme.cinematic
 
 import androidx.compose.ui.graphics.Color
+import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
+import io.github.mbustos27.nixie.tv.designsystem.NixieThemeId
 
 /**
  * Cinematic's colours: the shared desert-sunset palette as Nixie for Windows' Cinematic theme uses it (its
  * Themes\Cinematic\Cards.xaml), dark only, as a TV is. The colour rule is every theme's: hot pink means "you can act
  * on this", text on pink is Night, peach is decoration. Whatever sits on artwork is near white over a dark scrim.
+ *
+ * TV 1.3 (desktop 1.14's palettes): the night, the grounds, the scrims over art, the plates, the island's tint and the
+ * text are read through the palette picked for Cinematic (Velvet, Noir, Sepia, Steel); the accent, the decoration (the
+ * horizon, peach), the film strip and the player stay. [Own] keeps the theme's own, for the tokens (NixieTheme maps
+ * those) and the player (which keeps them, as desktop's).
  */
 object CinematicPalette {
+    /** The colors a palette recolors, as Cinematic's own palette (Velvet) has them. */
+    object Own {
+        val Night = Color(0xFF1A0710)
+        val Ground = Color(0xFF12050B)
+        val ArtGround = Color(0xFF2A0F19)
+        val Text = Color(0xFFFFF6F3)
+        val TextSecondary = Color(0xFFE6D5D7)
+        val ChosenPlate = Color(0x29FFEDEF)
+        val BadgePlate = Color(0xB3170508)
+        val IslandTint = Color(0xD91E0812)
+    }
+
+    /** [own], one of Cinematic's grounds, sheets, glass or text, in the palette picked for Cinematic. */
+    fun paletted(own: Color): Color = NixieTheme.paletteColor(NixieThemeId.Cinematic, own)
+
     /** The page ground and the text on pink. */
-    val Night = Color(0xFF1A0710)
+    val Night: Color get() = paletted(Own.Night)
 
     /** The darkest ground, and the scrims' colour (the hero's side scrim on Windows). */
-    val Ground = Color(0xFF12050B)
+    val Ground: Color get() = paletted(Own.Ground)
 
     /** A raised sheet: the ground under artwork that has not loaded. */
-    val ArtGround = Color(0xFF2A0F19)
+    val ArtGround: Color get() = paletted(Own.ArtGround)
 
     /** Text, warm white (on art and on the page), and its secondary line. */
-    val Text = Color(0xFFFFF6F3)
-    val TextSecondary = Color(0xFFE6D5D7)
+    val Text: Color get() = paletted(Own.Text)
+    val TextSecondary: Color get() = paletted(Own.TextSecondary)
 
     /**
      * "You can act on this", and its deep shade: a primary control at rest, with Night text on it (Glacier draws its
@@ -41,10 +63,10 @@ object CinematicPalette {
     val ProgressTrack = Color(0x47FFFFFF)
 
     /** The chosen chip or letter: a faint warm-white plate under white text. */
-    val ChosenPlate = Color(0x29FFEDEF)
+    val ChosenPlate: Color get() = paletted(Own.ChosenPlate)
 
     /** Plates under small text on art (badges, an episode's runtime) and their edge. */
-    val BadgePlate = Color(0xB3170508)
+    val BadgePlate: Color get() = paletted(Own.BadgePlate)
     val BadgeStroke = Color(0x73FFFFFF)
 
     /** The player: the seek bar's film band, intro and credits on it, its perforations; Skip's plate; panels. */
@@ -59,7 +81,7 @@ object CinematicPalette {
      * The island (the top bar): Tier B glass everywhere, a dense plum tint with a lit top edge and a faint sheen, no
      * live blur (the plan's low-memory rule). Dense enough that its secondary text stays above 4.5:1 over a white still.
      */
-    val IslandTint = Color(0xD91E0812)
+    val IslandTint: Color get() = paletted(Own.IslandTint)
     val IslandSheenTop = Color(0x1AFFFFFF)
     val IslandSheenMid = Color(0x05FFFFFF)
     val IslandRimTop = Color(0x61FFFFFF)

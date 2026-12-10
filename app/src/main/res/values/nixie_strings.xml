@@ -13,6 +13,21 @@
     <string name="nixie_theme_cinematic">Cinematic</string>
     <string name="nixie_theme_editorial">Editorial</string>
     <string name="nixie_theme_glacier">Glacier (original)</string>
+    <!-- TV 1.3 (with desktop 1.14): the palette picker, under the theme, and its palettes' names (desktop's). -->
+    <string name="nixie_settings_palette">Palette</string>
+    <string name="nixie_settings_palette_sub">Colors the backgrounds, panels, glass and borders. Pictures, the player and the accent color stay as they are. Each theme keeps its own: this is %1$s\'s.</string>
+    <string name="nixie_palette_sunset">Sunset (default)</string>
+    <string name="nixie_palette_dusk">Dusk</string>
+    <string name="nixie_palette_diner">Diner</string>
+    <string name="nixie_palette_midnight">Midnight</string>
+    <string name="nixie_palette_velvet">Velvet (default)</string>
+    <string name="nixie_palette_noir">Noir</string>
+    <string name="nixie_palette_sepia">Sepia</string>
+    <string name="nixie_palette_steel">Steel</string>
+    <string name="nixie_palette_rose">Rose (default)</string>
+    <string name="nixie_palette_paper">Paper</string>
+    <string name="nixie_palette_ink">Ink</string>
+    <string name="nixie_palette_graphite">Graphite</string>
     <!-- TV 1.3: the accent picker's choices, desktop 1.13's names. -->
     <string name="nixie_accent_own">Theme\'s own</string>
     <string name="nixie_accent_red">Red</string>

@@ -16,6 +16,7 @@ Nixie for TV is Glacier's app with Nixie's looks laid over it. A theme never rew
 | `NixieModifiers.kt` | `underline` (a look's mark), `nixiePlayArea`, `nixiePanelChrome` |
 | `NixieVisuals.kt` | `GlassTier` (Live, Fake, Flat) and `VisualCapabilities` (`liveBlur`, `shadows`, `ambientMotion`, `blurredImageWidth`), detected at start from the box's memory; `NixieVisuals.preBlurred(url, width)`; `nixieShadow { }` gates a soft shadow. Themes read `NixieVisuals.current` and never blur live below Live. Debug: `--es nixie.glass Fake` |
 | `NixieTubes.kt` | Nixie tubes any theme may use (`NixieReadout`, `NixieTube`), Nixie's mark and loading tube |
+| `NixiePalettes.kt` | TV 1.3 (desktop 1.14): `ThemePalettes` (each theme's four palettes, desktop's data), `PaletteTone` (desktop's `PaletteTone.Map`: the palette's hue at the same luminance), `ThemePalette`, `OkLab`, `NixieHue` (a color in an accent's hue at its own lightness). `NixieTheme` keeps a pick per theme (`pickPalette`, `pickedPalette`, `paletteColor(id, own)`), and `NixieTheme.tokens` is the theme's tokens in the pick |
 | `NixieAccent.kt` | TV 1.3: `NixieAccent`, the eight accent colours Settings offers (desktop 1.13's list), each with its ink (`onAccent`, black or white), `deep` shade and `plateTint`; `NixieContrast` (the ratio, 4.5 and 3). `NixieTheme` keeps a pick per theme (`pickAccent`, `pickedAccent`) |
 
 `NixieTheme.current` is snapshot state: everything that read a token or a slot is redrawn when it changes, so a theme
@@ -36,6 +37,13 @@ Rules for a theme:
   `NixieTheme.accentText(own)` (Glacier's files: `Color.asAccentText()`): a pick is lightened on a dark page (darkened
   on a light one) to 4.5:1, while fills, rings and bars keep the exact swatch. `AccentColorTest` checks every theme
   with every pick.
+
+- The palette setting (TV 1.3): a theme's grounds, sheets, glass, borders, scrims and text go through
+  `NixieTheme.paletteColor(id, own)` (the theme modules' palette objects do it in their getters, keeping the theme's
+  own in `Own` for the tokens, which `NixieTheme.tokens` maps itself). The accent, decoration (sunsets, neon, kickers,
+  numerals), pictures and the player never do. A color read at draw time follows a pick at once; one captured in a
+  top-level `val` does not, so such stops are getters. `PaletteTest` checks every theme in every palette with every
+  accent.
 
 ## Writing a theme
 
@@ -80,6 +88,10 @@ Glacier's hooks that read the contract (each marked `// Nixie:`):
 - **In Settings > Appearance:** the Theme row offers Drive-in (the default), Cinematic and Editorial, and Glacier's
   original look in debug builds only (`NixieThemes.pickable`). The switch is live: the focus stays on the picker and
   every page keeps its data (`ThemeSwitchTest`).
+- **Palette, under the Theme row:** the theme's four palettes (`ThemePalettes`), its own first, as chips of the page's
+  ground with a surface on it; the D-pad moves along them, OK picks. Each theme keeps its own pick on the device
+  (`NixieThemes.choosePalette`, prefs `nixie`, key `Palette<theme>`, desktop's key), worn at once. Glacier's original look
+  has none.
 - **Accent color, under the Theme row:** "Theme's own" (the default) and the eight `NixieAccent` swatches. Each theme
   keeps its own pick on the device (`NixieThemes.chooseAccent`, prefs `nixie`, key `accent.<theme>`), worn at once.
   Glacier's original look keeps Glacier's nine accents instead. Swatches show their names only (no hex line).

@@ -22,15 +22,16 @@ internal val CinematicShape = RoundedCornerShape(CinematicRadius)
  * see from the couch: a 3 dp white rim inside a wide pink glow, on top of Glacier's focus zoom.
  */
 val CinematicTokens = NixieTokens(
-    void = CinematicPalette.Night,
-    deep = CinematicPalette.ArtGround,
+    // TV 1.3: the theme's own; NixieTheme.tokens puts them in the palette picked.
+    void = CinematicPalette.Own.Night,
+    deep = CinematicPalette.Own.ArtGround,
     // Glacier's alphas in a warm white: controls read as lit glass on the dark stage.
     glassFill = Color(0x17FFEDEF),
     glassBorder = Color(0x2EFFEDEF),
     glassFill2 = Color(0x21FFEDEF),
     glassBorder2 = Color(0x47FFEDEF),
-    ice = CinematicPalette.Text,
-    mist = CinematicPalette.TextSecondary,
+    ice = CinematicPalette.Own.Text,
+    mist = CinematicPalette.Own.TextSecondary,
     accentMain = CinematicPalette.Pink,
     accentDeep = CinematicPalette.DeepRose,
     radius = CinematicRadius,
@@ -42,7 +43,7 @@ val CinematicTokens = NixieTokens(
         glowWidth = 16.dp,
         glowStrokes = 4,
     ),
-    ground = CinematicPalette.Ground,
+    ground = CinematicPalette.Own.Ground,
     // Windows' Cinematic grows a focused still by a tenth (Glacier: 1.07).
     focusZoom = 1.1f,
 )

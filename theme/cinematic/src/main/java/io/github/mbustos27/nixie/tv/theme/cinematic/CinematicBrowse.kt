@@ -75,7 +75,12 @@ internal fun cinematicChip(focused: Boolean, active: Boolean): NavEntryLook = wh
         CinematicChosenMark,
     )
 
-    else -> NavEntryLook(CinematicTokens.glassFill, CinematicPalette.TextSecondary, Color.Transparent)
+    // TV 1.3: the glass in the palette picked, as the tokens Glacier reads.
+    else -> NavEntryLook(
+        CinematicPalette.paletted(CinematicTokens.glassFill),
+        CinematicPalette.TextSecondary,
+        Color.Transparent,
+    )
 }
 
 /**

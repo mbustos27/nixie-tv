@@ -22,7 +22,7 @@ versions.
 Nixie for TV is based on [Glacier](https://github.com/Glacier-Jellyfin/glacier-androidtv) 0.10.1. Below Nixie's own
 versions, Glacier's release notes up to that version are kept as the base.
 
-## Unreleased (with desktop 1.13)
+## Unreleased (TV 1.3, with desktop 1.13-1.14.3)
 
 ### New
 - Accent color, in Settings › Appearance under Theme: keep the theme's own colour, or pick Red, Orange, Amber, Green,
@@ -34,6 +34,14 @@ versions, Glacier's release notes up to that version are kept as the base.
   stays visible on every theme's page with every colour
 - Text in the picked colour, like a focused card's title, is lightened where needed so it also reads at 4.5:1; fills,
   rings and bars keep the exact colour. The swatches show their names only
+- Palette, in Settings › Appearance under Theme: each theme has four, the same as Nixie for desktop 1.14. Drive-in:
+  Sunset (its own), Dusk, Diner, Midnight. Cinematic: Velvet (its own), Noir, Sepia, Steel. Editorial: Rose (its own),
+  Paper, Ink, Graphite. A palette colors the backgrounds, panels, glass and borders; pictures, the player and the
+  accent color stay as they are. Each theme keeps its own pick, and a change shows at once
+- Text reads as easily in every palette as in the theme's own (at least 4.5:1), with every accent color
+- Drive-in's sky, hills and lot take your accent color too: with any accent but "Theme's own", the dusk sky, the hills,
+  the lot, the glow along the horizon and the sky behind the top bar are drawn in your color, each palette keeping its
+  own lightness. The sun and the stars keep their colors
 
 ## [1.2.1] - 2026-12-08
 

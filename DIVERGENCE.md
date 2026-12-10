@@ -884,3 +884,37 @@ every pick).
 | `app/.../settings/SettingsScreen.kt` | In a theme with its own accent, the Accent color row is Nixie's: "Theme's own" and the eight, kept per theme (`NixieThemes.chooseAccent`); Glacier's own look keeps Glacier's nine | The setting |
 | `app/.../detail/CollectionDetail.kt`, `DetailComponents.kt`, `DetailScreen.kt`, `PersonScreen.kt`, `diagnostics/LogShareScreen.kt`, `PlaybackCheckScreen.kt`, `home/LiveTvCards.kt`, `Spotlight.kt`, `library/FolderScreen.kt`, `livetv/LiveTvGuide.kt`, `LiveTvInfo.kt`, `LiveTvPlayerScreen.kt`, `LiveTvScreen.kt`, `music/MiniPlayer.kt`, `MusicInfo.kt`, `MusicPlayerScreen.kt`, `RadioPlayer.kt`, `SongRow.kt`, `parental/PinGate.kt`, `player/PlaybackFailure.kt`, `PlayerOsd.kt`, `PlayerOverlays.kt`, `PlayerPrompts.kt`, `profiles/ProfilesScreen.kt`, `seerr/SeerrScreen.kt`, `settings/SettingsControls.kt`, `SettingsCopies.kt`, `setup/ServerListScreen.kt`, `trailer/TrailerScreen.kt`, `ui/Cards.kt`, `ui/Facts.kt`, `update/UpdateUi.kt` | Text drawn in the accent (and an icon in a row with it, as the rating's star) takes `.asAccentText()`, each marked `// Nixie:` | Blue and Violet read 3.6 to 3.8:1 as text on the dark pages; lightened, 4.5:1. On a merge, new text in `LocalAccent`'s colour upstream wants the same call |
 | `app/.../settings/SettingsControls.kt` (`SwatchPicker`) | The hex line under each swatch ("#3e63dd") is gone; names only | Asked for 2026-12-08: names only |
+
+## TV 1.3: theme palettes, and Drive-in's scene in the accent (tv13-palette, with desktop 1.14 and 1.14.3, 2026-12-10)
+
+Desktop 1.14's palettes (the owner, 2026-12-09: "we should have different theme color variations"), ported with their
+data: `core/designsystem/.../NixiePalettes.kt` holds `OkLab`, `Rgb`, `PaletteTone` (desktop's `PaletteTone.Map` as it
+is: the palette's hue, its chroma scale and cap, the same relative luminance, neutrals under OKLCH chroma 0.004 left
+alone, the dark lift in full up to Y 0.03 and none from 0.12, the light lift none up to 0.60 and in full from 0.80, the
+light side's pale hue and chroma from 0.70), `ThemePalette`, `ThemePaletteSet` and `ThemePalettes` (the 16 palettes,
+desktop's ids, names, sentences and tones; Classic's kept for one list in both apps, TV has no Classic). `NixieTheme`
+keeps a palette per theme as snapshot state (`pickPalette`, `pickedPalette`), and `NixieTheme.tokens` is the theme's
+tokens with the page, sheet, glass, borders, text and ground mapped through the pick (the accent, the focus frame and
+the shapes as they are), so everything Glacier draws from `GlacierColors` follows, and the accent's text
+(`NixieAccent.textOn`) is built against the palette's grounds. In the themes, `DriveInPalette`, `CinematicPalette` and
+`EditorialPalette` read their grounds, tiles, boards, plates, scrims, rules and text through the pick (`Own` keeps the
+theme's own for the tokens); the accent, the decoration (the sunset, neon, kickers, numerals, the nixie orange, peach,
+paper white), the film strip, pictures and the player keep their colors (the player's slots read `Own`, as desktop's
+player). Cinematic's dusk still (sky, ground, hills, road, cactus, vignette) takes the palette too; its sun, glow and
+sparkles stay. Drive-in's drawn scene (desktop 1.14.3, the owner: "Drive-in's background should change too"): its lot,
+page night, left shade and foot take the palette, and with an accent picked (not "Theme's own") the sky, the hills, the
+lot, the shade, the horizon's glow, the screen's frame and posts, and the sky bar move into the accent's hue at the
+lightness they have (`PaletteTone.inHue`, desktop's `AccentHue.Map`; `NixieHue` caches it); the sun, the stars and the
+projector's beam stay. `NixieThemes.choosePalette` keeps a pick as `Palette<theme>` = the palette's id (desktop's key)
+in prefs `nixie`; nothing kept, an id the theme doesn't have, or a value that is not text is the theme's own, and
+reading never writes. Strings `nixie_settings_palette`, `nixie_settings_palette_sub`, `nixie_palette_*` (en, de, es).
+Tests: `ThemePalettesTest` (core: the 16 pinned, every chip and 144 mapped colors byte for byte as desktop computes
+them, the tone's rules, the black palettes, Charcoal near the logo's plate, the pick per theme), `DriveInSceneColorsTest`
+(the scene in the accent's hue at the palette's lightness in every palette, the sun and stars kept), `PaletteTest` (app:
+the choices and names, a pick per theme across a restart, unknown ids and bad values, the D-pad moving without picking
+and OK picking, text at 4.5:1 in every theme, palette and accent, the accent and focus frame kept).
+
+| File | Change | Why |
+|---|---|---|
+| `app/.../settings/SettingsScreen.kt` | Settings › Appearance gets a Palette row under Theme and above Accent color: the theme's four (`ThemePalettes.of`), chips of the page's ground with a surface on it, the theme's own first; a pick is worn at once and kept per theme (`NixieThemes.choosePalette`); none for Glacier's own look. The group's rows are `listOfNotNull` | The setting |
+| `app/.../settings/SettingsControls.kt` | `Swatch` takes an optional `inset`; with one, `SwatchPicker` draws a palette's chip (`PaletteChip`: a 112 dp rounded square, the ground with the surface inset, the chosen one ringed in the accent) in place of the gradient swatch | Desktop 1.14's chips: rounded squares, not pills, with the name under each |

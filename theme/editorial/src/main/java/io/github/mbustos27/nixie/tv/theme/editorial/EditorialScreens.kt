@@ -337,6 +337,7 @@ val EditorialItem = ItemSlots(
 )
 
 // --- Player -------------------------------------------------------------------------------------------------------
+// TV 1.3: the player keeps Editorial's own colors in every palette (EditorialPalette.Own), as desktop's does.
 
 /**
  * The OSD's shade in ink: deep where its text stands (the top's title and clock, the foot's times and buttons), clear
@@ -344,7 +345,7 @@ val EditorialItem = ItemSlots(
  */
 fun DrawScope.drawOsdScrim(top: Boolean) {
     val stops = (if (top) OsdTopShade else OsdFootShade)
-        .map { (at, alpha) -> at to EditorialPalette.Ink.copy(alpha = alpha) }
+        .map { (at, alpha) -> at to EditorialPalette.Own.Ink.copy(alpha = alpha) }
         .toTypedArray()
     drawRect(Brush.verticalGradient(*stops))
     if (top) drawSunsetRule(Offset.Zero, Size(size.width, 3.dp.toPx()))
@@ -383,8 +384,8 @@ fun DrawScope.drawSeekBar(
         drawRect(color, Offset(minOf(a, b), cy - h / 2), Size(kotlin.math.abs(b - a), h))
     }
     val track = (if (focused) 6.dp else 3.dp).toPx()
-    span(0f, 1f, EditorialPalette.Text.copy(alpha = 0.22f), track)
-    span(0f, buffered, EditorialPalette.Text.copy(alpha = 0.4f), track)
+    span(0f, 1f, EditorialPalette.Own.Text.copy(alpha = 0.22f), track)
+    span(0f, buffered, EditorialPalette.Own.Text.copy(alpha = 0.4f), track)
     segments.forEach { span(it.start, it.endInclusive, EditorialPalette.Kicker.copy(alpha = 0.6f), track) }
     span(0f, position, EditorialAccent, track)
     val tick = (if (focused) 20.dp else 14.dp).toPx()
@@ -402,17 +403,17 @@ fun EditorialTimes(
     remaining: String?,
 ) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(position, style = EditorialType.figures(24), color = EditorialPalette.Text, maxLines = 1)
+        Text(position, style = EditorialType.figures(24), color = EditorialPalette.Own.Text, maxLines = 1)
         Text(
             chapter,
             style = EditorialType.standfirst(21).copy(textAlign = TextAlign.Center),
-            color = EditorialPalette.TextSecondary,
+            color = EditorialPalette.Own.TextSecondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).padding(horizontal = 24.dp),
         )
         remaining?.let {
-            Text(it, style = EditorialType.figures(24), color = EditorialPalette.TextSecondary, maxLines = 1)
+            Text(it, style = EditorialType.figures(24), color = EditorialPalette.Own.TextSecondary, maxLines = 1)
         }
     }
 }
@@ -428,12 +429,12 @@ fun EditorialSkipButton(
     remainingSeconds: Long,
     played: () -> Float,
 ) {
-    val face = if (focused) EditorialPalette.Ink else EditorialPalette.Text
+    val face = if (focused) EditorialPalette.Own.Ink else EditorialPalette.Own.Text
     Row(
         Modifier
             .height(68.dp)
             .clip(EditorialShape)
-            .background(if (focused) EditorialPalette.Paper else EditorialPalette.Ink.copy(alpha = 0.9f))
+            .background(if (focused) EditorialPalette.Paper else EditorialPalette.Own.Ink.copy(alpha = 0.9f))
             .border(2.dp, EditorialPalette.Paper.copy(alpha = if (focused) 1f else 0.4f), EditorialShape)
             .drawBehind {
                 val h = 4.dp.toPx()
@@ -451,7 +452,7 @@ fun EditorialSkipButton(
         Text(
             remainingSeconds.toString(),
             style = EditorialType.figures(26),
-            color = if (focused) EditorialPalette.Ink else EditorialPalette.Numeral,
+            color = if (focused) EditorialPalette.Own.Ink else EditorialPalette.Numeral,
             maxLines = 1,
             modifier = Modifier.clearAndSetSemantics { },
         )
@@ -461,7 +462,7 @@ fun EditorialSkipButton(
 /** The player's cards and panels: the solid panel, radius 8, under the sunset rule. */
 private val EditorialPanelChrome: Modifier.() -> Modifier = {
     clip(EditorialShape)
-        .background(EditorialPalette.Panel)
+        .background(EditorialPalette.Own.Panel)
         .drawBehind { drawSunsetRule(Offset.Zero, Size(size.width, 4.dp.toPx()), alpha = 1f) }
 }
 
