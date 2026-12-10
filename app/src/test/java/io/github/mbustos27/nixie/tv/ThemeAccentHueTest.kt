@@ -115,11 +115,14 @@ class ThemeAccentHueTest {
         val problems = mutableListOf<String>()
         val listedFiles = mutableSetOf<String>()
         for (file in files) {
-            file.readLines().forEachIndexed { i, line ->
+            val lines = file.readLines()
+            val own = inOwn(lines)
+            lines.forEachIndexed { i, line ->
+                val inOwn = own[i]
                 if (unmapped(line)) {
                     LEFT_FILES[file.name]?.let { listedFiles += file.name } ?: run {
                         val member = MEMBER.find(line)?.groupValues?.get(1)
-                        val key = PALETTE_FILES[file.name]?.let { "$it.$member" }
+                        val key = PALETTE_FILES[file.name]?.let { if (inOwn) "$it.Own.$member" else "$it.$member" }
                         if (key == null || key !in LEFT) problems += "${file.name}:${i + 1}: ${line.trim()}"
                     }
                 }
@@ -130,17 +133,30 @@ class ThemeAccentHueTest {
         assertEquals("every listed file still has such a color", LEFT_FILES.keys, listedFiles)
     }
 
+    /** For each line, whether it sits in a palette's `object Own` (the theme's own values a palette reads through). */
+    private fun inOwn(lines: List<String>): List<Boolean> {
+        var inside = false
+        return lines.map { line ->
+            val trimmed = line.trim()
+            if (trimmed.startsWith("object Own")) inside = true
+            val here = inside
+            if (inside && trimmed == "}") inside = false
+            here
+        }
+    }
+
     /** A line with a color literal in a theme's hue that is not drawn through the accent's hue. */
     private fun unmapped(line: String): Boolean {
-        if (line.contains("hued(") || line.contains("inAccentHue(")) return false
+        if (MAPPED.any { line.contains(it) }) return false
         return LITERAL.findAll(line).any { inThemeHue(Color(it.groupValues[1].toLong(16))) }
     }
 
     /** Each listed member [file] draws outside the files listed with it. */
     private fun drawnOutside(file: File): List<String> {
-        val text = file.readText()
+        val lines = file.readLines().filterNot { line -> MAPPED.any { line.contains(it) } }
         return LEFT.filter { (key, left) ->
-            file.name !in left.files && Regex("""\b${Regex.escape(key)}\b""").containsMatchIn(text)
+            val use = Regex("""\b${Regex.escape(key)}\b""")
+            file.name !in left.files && lines.any { use.containsMatchIn(it) }
         }.map { (key, left) ->
             "${file.name} draws $key, kept in the theme's own hue (${left.why}) outside ${left.files}"
         }
@@ -173,6 +189,9 @@ class ThemeAccentHueTest {
         const val PINK_CENTRE = 2.5
         const val PINK_HALF = 32.5
 
+        /** The calls that put a color in the accent's hue: a palette's `hued(`, NixieTheme's or Drive-in's. */
+        val MAPPED = listOf("hued(", "inAccentHue(", "sceneGround(")
+
         val LITERAL = Regex("""0x([0-9A-Fa-f]{8})\b""")
         val MEMBER = Regex("""val (\w+)""")
 
@@ -196,9 +215,15 @@ class ThemeAccentHueTest {
                 "the boards' dark tiles: a ground",
                 setOf("DriveInTheme.kt", "DriveInScreens.kt"),
             ),
-            "DriveInPalette.SkyBarTop" to Left(
-                "the sky bar's dark glass: a ground (desktop 1.14.3 tints it with the scene: TV 1.3's palette work)",
-                setOf("DriveInMarquee.kt"),
+            "DriveInPalette.Own.Tile" to Left(OWN_GROUND, setOf("DriveInTheme.kt", "DriveInScreens.kt")),
+            "DriveInPalette.Own.BoardRim" to Left(
+                "the boards' rim as the theme has it: worn as BoardRim (in the palette, then the accent's hue), and " +
+                    "by the player only inside DriveInPalette.inAccentHue (the player keeps the theme's own palette)",
+                emptySet(),
+            ),
+            "DriveInPalette.Own.BoardHairline" to Left(
+                "the boards' hairline as the theme has it: worn only as BoardHairline (palette, then accent hue)",
+                emptySet(),
             ),
             "DriveInPalette.Coral" to Left(SCENE, setOf("DriveInScene.kt")),
             "DriveInPalette.Sun" to Left(SCENE, setOf("DriveInScene.kt")),
@@ -213,6 +238,7 @@ class ThemeAccentHueTest {
                 setOf("CinematicTheme.kt"),
             ),
             "CinematicPalette.ArtGround" to Left("the ground behind art before it loads", setOf("CinematicTheme.kt")),
+            "CinematicPalette.Own.ArtGround" to Left(OWN_GROUND, setOf("CinematicTheme.kt")),
             "CinematicPalette.Sprocket" to Left(FILM, setOf("CinematicFilmstrip.kt")),
             "CinematicPalette.FrameTop" to Left(FILM, setOf("CinematicFilmstrip.kt")),
             "EditorialPalette.Pink" to Left(
@@ -228,11 +254,12 @@ class ThemeAccentHueTest {
                 setOf("EditorialTheme.kt", "EditorialScreens.kt", "EditorialSlots.kt"),
             ),
             "EditorialPalette.Bar" to Left("the top bar's strip: the panel, a ground", setOf("EditorialSlots.kt")),
+            "EditorialPalette.Own.Panel" to Left(OWN_GROUND, setOf("EditorialTheme.kt", "EditorialScreens.kt")),
+            "EditorialPalette.Own.Bar" to Left(OWN_GROUND, emptySet()),
         )
 
         /** Files whose colors in a theme's hue stay under any accent, and why. */
         val LEFT_FILES: Map<String, String> = mapOf(
-            "DriveInScene.kt" to SCENE,
             "CinematicDusk.kt" to "the dusk still behind sign-in: a picture, as desktop's sign-in scenes",
             "NixieTubeInk.kt" to TUBE,
             "NixieAccent.kt" to "the swatches themselves (Red, Nixie)",
@@ -240,8 +267,10 @@ class ThemeAccentHueTest {
             "LiveTvComponents.kt" to "live TV's red: \"live\" and \"recording\", a signal, not the theme's",
         )
 
-        const val SCENE = "Drive-in's drawn scene (sky, sun, hills, lot, horizon glow, the outdoor screen): TV 1.3's " +
-            "palette work maps it into the accent (wip/tv13-palette)"
+        const val SCENE = "the scene's raw colors, drawn only in DriveInScene.kt and there only inside " +
+            "DriveInPalette.inAccentHue/sceneGround (this scan and DriveInSceneColorsTest check every line)"
+        const val OWN_GROUND = "a ground as the theme has it (its own palette): the tokens and the player read it, " +
+            "everything else through the palette picked"
         const val FILM = "Quick Connect's filmstrip on sign-in: the film's own dark base, as desktop's sign-in scenes"
         const val TUBE = "the nixie tube's own glow: Quick Connect's readouts keep it (desktop's Drive-in readout); " +
             "the brand's tube is tinted to the accent as it is drawn (NixieTubeInk.glowingIn)"

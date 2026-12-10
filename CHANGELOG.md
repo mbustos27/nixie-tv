@@ -27,20 +27,26 @@ versions, Glacier's release notes up to that version are kept as the base.
 ### New
 - Accent color, in Settings › Appearance under Theme: Nixie (the default), the theme's own color, or Red, Amber,
   Green, Teal, Blue, Violet or Pink, the same nine in the same order as Nixie for desktop. The pick colors the focus
-  glow, buttons, the chosen tab and chip, progress bars, switches, and the player's controls and seek bar. Pages, text
-  and pictures keep the theme's colors
+  glow, buttons, the chosen tab and chip, progress bars, switches, and the player's controls and seek bar
 - Nixie's own color, the orange glow of its logo, is the default in every theme; the theme's own color is one pick
   away
-- With any color but the theme's own, everything a theme draws in its own pink follows it too: Editorial's sunset rule,
-  kickers and numbers, Drive-in's bulbs, board rims, kickers and rating, Cinematic's kickers, horizon line and the
-  seek bar's intro and credits. Each keeps its brightness, so text stays as readable as before
+- Palette, in Settings › Appearance between Theme and Accent color: each theme has four, the same as Nixie for desktop
+  1.14. Drive-in: Sunset (its own), Dusk, Diner, Midnight. Cinematic: Velvet (its own), Noir, Sepia, Steel. Editorial:
+  Rose (its own), Paper, Ink, Graphite. A palette colors the backgrounds, panels, glass and borders; pictures and the
+  player stay as they are, and the accent color is drawn to read on the palette's backgrounds
+- With any accent but the theme's own, everything a theme draws in its own pink follows it too: Editorial's sunset
+  rule, kickers and numbers; Drive-in's bulbs, board rims, kickers and rating; Cinematic's kickers, horizon line and
+  the seek bar's intro and credits. Drive-in's whole scene takes it as well: the dusk sky, the sun, the stars, the
+  hills, the lot, the outdoor screen's frame, the projector's beam, the glow along the horizon and the sky behind the
+  top bar. Each keeps its own brightness, so text stays as readable as before and the sun is still the brightest thing
+  in the sky
 - The logo on a warm charcoal plate: the launcher icon, the banner, and the logo on sign-in. The tube inside the app
   (the logo and the loading tube) glows in the color you pick
-- Each theme keeps its own pick, and a change shows at once
+- Each theme keeps its own accent and palette, and a change shows at once
 - Text and icons on the picked color are black or white, whichever reads better (at least 4.5:1), and the focus frame
   stays visible on every theme's page with every color
-- Text in the picked color, like a focused card's title, is lightened where needed so it also reads at 4.5:1; fills,
-  rings and bars keep the exact color. The swatches show their names only
+- Text in the picked color, like a focused card's title, is lightened where needed so it also reads at 4.5:1 in every
+  palette; fills, rings and bars keep the exact color. The swatches show their names only
 - On a light mark, like Editorial's chosen tab, a pale pick is drawn in a deeper shade of itself instead of ink
 
 ## [1.2.1] - 2026-12-08

@@ -181,7 +181,7 @@ private const val NINE_SIXTEENTHS = 9f / 16f
 private const val SHEEN_SLOPE = 0.7f
 
 /** Clear over the upper art, deep under the words (the title from 56 % of the height, its line from 75 %). */
-internal val StillShadeStops = arrayOf(
+internal val StillShadeStops get() = arrayOf(
     0.22f to Color.Transparent,
     0.50f to CinematicPalette.Ground.copy(alpha = 0.80f),
     0.72f to CinematicPalette.Ground.copy(alpha = 0.90f),

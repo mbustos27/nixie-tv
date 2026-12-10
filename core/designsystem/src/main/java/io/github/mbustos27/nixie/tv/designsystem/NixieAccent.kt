@@ -8,7 +8,6 @@ import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.takeOrElse
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * The accent colors Settings > Appearance offers for a theme: the eight with a color of their own, names and values
@@ -53,12 +52,10 @@ enum class NixieAccent(val main: Color) {
         page.textGrounds().fold(main) { text, ground -> NixieContrast.readable(text, ground) }
 
     /**
-     * A theme's own accent-hue color [own] in this accent's hue, at its own luminance ([NixieAccentHue.map]),
-     * remembered: themes read these while they draw.
+     * A theme's own accent-hue color [own] in this accent's hue, at its own luminance and chroma (desktop's AccentHue,
+     * [NixieHue.inHue], remembered there: themes read these while they draw).
      */
-    fun inHue(own: Color): Color = hued.getOrPut(own.value) { NixieAccentHue.map(own, main) }
-
-    private val hued = ConcurrentHashMap<ULong, Color>()
+    fun inHue(own: Color): Color = NixieHue.inHue(own, main)
 
     companion object {
         /** What a theme never given a choice wears (desktop's AccentChoices.Default). */

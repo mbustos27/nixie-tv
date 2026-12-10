@@ -183,7 +183,7 @@ internal fun HeroScrims() {
     )
 }
 
-internal val HeroSideScrim = arrayOf(
+internal val HeroSideScrim get() = arrayOf(
     0f to CinematicPalette.Ground.copy(alpha = 0.94f),
     0.22f to CinematicPalette.Ground.copy(alpha = 0.90f),
     0.40f to CinematicPalette.Ground.copy(alpha = 0.82f),
@@ -193,12 +193,12 @@ internal val HeroSideScrim = arrayOf(
     0.84f to Color.Transparent,
 )
 
-internal val HeroTopScrim = arrayOf(
+internal val HeroTopScrim get() = arrayOf(
     0f to CinematicPalette.Ground.copy(alpha = 0.60f),
     0.24f to Color.Transparent,
 )
 
-internal val HeroFootScrim = arrayOf(
+internal val HeroFootScrim get() = arrayOf(
     0.62f to Color.Transparent,
     1f to CinematicPalette.Night.copy(alpha = 0.80f),
 )
@@ -211,7 +211,8 @@ private val StageSpillStops: Array<Pair<Float, Color>>
         1f to Color.Transparent,
     )
 
-private val StageFootStops = arrayOf(0.55f to Color.Transparent, 1f to CinematicPalette.Ground.copy(alpha = 0.85f))
+private val StageFootStops get() =
+    arrayOf(0.55f to Color.Transparent, 1f to CinematicPalette.Ground.copy(alpha = 0.85f))
 
 private val IslandSheenStops = arrayOf(
     0f to CinematicPalette.IslandSheenTop,

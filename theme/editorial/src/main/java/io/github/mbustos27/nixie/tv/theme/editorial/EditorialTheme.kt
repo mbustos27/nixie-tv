@@ -16,15 +16,16 @@ import io.github.mbustos27.nixie.tv.designsystem.NixieTokens
  * and a band of pink outside it, with no glow. Headings are set in the serif.
  */
 val EditorialTokens = NixieTokens(
-    void = EditorialPalette.Ink,
-    deep = EditorialPalette.Panel,
+    // TV 1.3: the theme's own; NixieTheme.tokens puts them in the palette picked.
+    void = EditorialPalette.Own.Ink,
+    deep = EditorialPalette.Own.Panel,
     // Flat tints of white over the ink, as the desktop theme's chips: a field or a button is a ruled box.
     glassFill = Color(0x12FFFFFF),
     glassBorder = Color(0x29FFFFFF),
     glassFill2 = Color(0x1AFFFFFF),
     glassBorder2 = Color(0x3DFFDCD2),
-    ice = EditorialPalette.Text,
-    mist = EditorialPalette.TextSecondary,
+    ice = EditorialPalette.Own.Text,
+    mist = EditorialPalette.Own.TextSecondary,
     accentMain = EditorialPalette.Pink,
     accentDeep = EditorialPalette.AccentDeep,
     radius = 8.dp,
@@ -36,7 +37,7 @@ val EditorialTokens = NixieTokens(
         glowWidth = 7.dp,
         glowStrokes = 1,
     ),
-    ground = EditorialPalette.InkDeep,
+    ground = EditorialPalette.Own.InkDeep,
     // Glacier's display text (the hero's title, the setup headings, page titles) in the serif, as the row heads.
     displayFont = EditorialType.Serif,
 )

@@ -16,15 +16,16 @@ import io.github.mbustos27.nixie.tv.designsystem.NixieTokens
  * hot pink for what you can act on, and a two-tone neon focus ring (a near-white core in a pink glow).
  */
 val DriveInTokens = NixieTokens(
-    void = DriveInPalette.Night,
-    deep = DriveInPalette.Tile,
+    // TV 1.3: the theme's own; NixieTheme.tokens puts them in the palette picked.
+    void = DriveInPalette.Own.Night,
+    deep = DriveInPalette.Own.Tile,
     // Glacier's alphas, in the sunset's peach white instead of ice blue.
     glassFill = Color(0x17FFDCD2),
     glassBorder = Color(0x2EFFDCD2),
     glassFill2 = Color(0x21FFDCD2),
     glassBorder2 = Color(0x47FFDCD2),
-    ice = DriveInPalette.Text,
-    mist = DriveInPalette.TextSecondary,
+    ice = DriveInPalette.Own.Text,
+    mist = DriveInPalette.Own.TextSecondary,
     accentMain = DriveInPalette.Pink,
     // Glacier writes Night on the deep accent (primary buttons): Rose lifted to 5.1:1, where Crimson gave 3.0:1.
     accentDeep = DriveInPalette.RoseLifted,
@@ -37,7 +38,7 @@ val DriveInTokens = NixieTokens(
         glowWidth = 12.dp,
         glowStrokes = 3,
     ),
-    ground = DriveInPalette.Night2,
+    ground = DriveInPalette.Own.Night2,
 )
 
 /**

@@ -271,21 +271,22 @@ internal val DriveInItem = ItemSlots(
 )
 
 // ---- the player ----------------------------------------------------------------------------------------------------
+// TV 1.3: the player keeps Drive-in's own colors in every palette (DriveInPalette.Own), as desktop's player does.
 
 /** The OSD's shade: night falling from the top and rising from the bottom, warm, never blurred. */
 private fun DrawScope.osdShade(top: Boolean) {
     drawRect(
         if (top) {
             Brush.verticalGradient(
-                0f to DriveInPalette.Night2.copy(alpha = 0.94f),
-                0.55f to DriveInPalette.Night.copy(alpha = 0.55f),
+                0f to DriveInPalette.Own.Night2.copy(alpha = 0.94f),
+                0.55f to DriveInPalette.Own.Night.copy(alpha = 0.55f),
                 1f to Color.Transparent,
             )
         } else {
             Brush.verticalGradient(
                 0f to Color.Transparent,
-                0.4f to DriveInPalette.Night.copy(alpha = 0.7f),
-                1f to DriveInPalette.Night2.copy(alpha = 0.96f),
+                0.4f to DriveInPalette.Own.Night.copy(alpha = 0.7f),
+                1f to DriveInPalette.Own.Night2.copy(alpha = 0.96f),
             )
         },
     )
@@ -304,9 +305,9 @@ private fun BoxScope.SeekBar(
         val track = (if (focused) 12.dp else 8.dp).toPx()
         val top = (size.height - track) / 2
         val corner = CornerRadius(2.dp.toPx())
-        drawRoundRect(DriveInPalette.Tile, Offset(0f, top), Size(size.width, track), corner)
+        drawRoundRect(DriveInPalette.Own.Tile, Offset(0f, top), Size(size.width, track), corner)
         drawRoundRect(
-            DriveInPalette.TextSecondary.copy(alpha = 0.28f),
+            DriveInPalette.Own.TextSecondary.copy(alpha = 0.28f),
             Offset(0f, top),
             Size(size.width * buffered, track),
             corner,
@@ -329,7 +330,7 @@ private fun BoxScope.SeekBar(
         }
         for (c in chapters) {
             drawRect(
-                DriveInPalette.Night,
+                DriveInPalette.Own.Night,
                 Offset(size.width * c - 1.dp.toPx(), top - 2.dp.toPx()),
                 Size(2.dp.toPx(), track + 4.dp.toPx()),
             )
@@ -363,7 +364,7 @@ private fun Times(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).padding(horizontal = 24.dp),
         )
-        remaining?.let { Text(it, style = GlacierText.mono(22), color = DriveInPalette.TextSecondary) }
+        remaining?.let { Text(it, style = GlacierText.mono(22), color = DriveInPalette.Own.TextSecondary) }
     }
 }
 
@@ -378,8 +379,13 @@ private fun SkipFace(
         Modifier
             .height(68.dp)
             .clip(Radius)
-            .background(if (focused) DriveInAccent else DriveInPalette.BoardTop.copy(alpha = 0.92f))
-            .border(2.dp, if (focused) DriveInPalette.NeonCore else DriveInPalette.BoardRim, Radius)
+            .background(if (focused) DriveInAccent else DriveInPalette.Own.BoardTop.copy(alpha = 0.92f))
+            // Nixie TV 1.3: the player keeps the theme's own palette; its rim takes the accent's hue as the boards' do
+            .border(
+                2.dp,
+                if (focused) DriveInPalette.NeonCore else DriveInPalette.inAccentHue(DriveInPalette.Own.BoardRim),
+                Radius,
+            )
             .padding(start = 28.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(18.dp),
@@ -408,10 +414,10 @@ internal fun Modifier.panelBoard(): Modifier = this
     .clip(Radius)
     .background(
         Brush.verticalGradient(
-            listOf(DriveInPalette.BoardTop.copy(alpha = 0.96f), DriveInPalette.BoardBottom.copy(alpha = 0.98f)),
+            listOf(DriveInPalette.Own.BoardTop.copy(alpha = 0.96f), DriveInPalette.Own.BoardBottom.copy(alpha = 0.98f)),
         ),
     )
-    .border(1.dp, DriveInPalette.BoardRim, Radius)
+    .border(1.dp, DriveInPalette.inAccentHue(DriveInPalette.Own.BoardRim), Radius) // Nixie TV 1.3: as SkipFace's
 
 internal val DriveInPlayer = PlayerSlots(
     osdScrim = { top -> osdShade(top) },

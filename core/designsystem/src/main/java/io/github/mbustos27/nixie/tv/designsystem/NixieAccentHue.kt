@@ -13,25 +13,12 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * TV 1.3 (with desktop 1.14.2, its AccentHue): a theme's own accent-hue decoration (Editorial's sunset rule, kickers,
- * numbers; Drive-in's rims, hairlines, bulbs and kickers; Cinematic's kickers and horizon) under an accent other than
- * "Theme's own". Each color goes to the swatch's OKLCH hue at the SAME relative luminance and its own chroma (lowered
- * only to fit sRGB), so a stepped rule stays stepped, in the accent's tones, and text keeps every contrast it had
- * (WCAG contrast is luminance only): 4.5:1 stays 4.5:1. A neutral (white, black, a grey) is left as it is; alpha is
- * kept. The same maths as desktop's OkLab and PaletteTone.AtLuminance (Bjorn Ottosson's OKLab matrices).
+ * TV 1.3: OKLCH measures for the accent's colors (desktop's OkLab, Bjorn Ottosson's matrices): a color's lightness,
+ * chroma and hue, hue distance, WCAG luminance, and a color from OKLCH with its chroma lowered to fit sRGB. The tube's
+ * glow ([NixieTubeInk]) is drawn with them, and the tests measure every mapped color with them. Moving a color into an
+ * accent's hue is [NixieHue.inHue] (desktop's AccentHue, pinned byte for byte by ThemePalettesTest).
  */
 object NixieAccentHue {
-    /** Below this OKLCH chroma a color is a neutral (white, black, a grey): nothing recolors it (desktop's). */
-    const val NEUTRAL_CHROMA = 0.004
-
-    /** [own] in [swatch]'s hue, at [own]'s luminance and chroma, its alpha kept. */
-    fun map(own: Color, swatch: Color): Color {
-        val (_, chroma, _) = lch(own)
-        if (chroma < NEUTRAL_CHROMA) return own
-        val (_, _, hue) = lch(swatch)
-        return atLuminance(luminance(own), chroma, hue).copy(alpha = own.alpha)
-    }
-
     /** OKLCH lightness, chroma and hue (degrees, 0 to 360) of an opaque sRGB color (alpha ignored). */
     fun lch(color: Color): Triple<Double, Double, Double> {
         val r = toLinear(color.red.toDouble())
@@ -57,28 +44,6 @@ object NixieAccentHue {
     fun luminance(color: Color): Double =
         0.2126 * toLinear(color.red.toDouble()) + 0.7152 * toLinear(color.green.toDouble()) +
             0.0722 * toLinear(color.blue.toDouble())
-
-    /**
-     * The sRGB color of OKLCH [chroma] and [hue] (chroma lowered to fit the gamut) whose relative luminance is
-     * nearest [target]: black at 0, white at 1 (desktop's PaletteTone.AtLuminance).
-     */
-    fun atLuminance(
-        target: Double,
-        chroma: Double,
-        hue: Double,
-    ): Color {
-        if (target <= 0) return Color.Black
-        if (target >= 1) return Color.White
-        var lo = 0.0
-        var hi = 1.0
-        repeat(BISECTIONS) {
-            val mid = (lo + hi) / 2
-            if (luminance(fromLch(mid, chroma, hue)) < target) lo = mid else hi = mid
-        }
-        val below = fromLch(lo, chroma, hue)
-        val above = fromLch(hi, chroma, hue)
-        return if (abs(luminance(below) - target) <= abs(luminance(above) - target)) below else above
-    }
 
     /** The sRGB color at this OKLCH lightness, chroma and hue; chroma is lowered (never lightness) to fit sRGB. */
     fun fromLch(
@@ -130,7 +95,6 @@ object NixieAccentHue {
 
     private fun toLinear(c: Double): Double = if (c <= 0.04045) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
 
-    private const val BISECTIONS = 40
     private const val GAMUT_BISECTIONS = 24
     private const val GAMUT_SLACK = 0.0005
 }

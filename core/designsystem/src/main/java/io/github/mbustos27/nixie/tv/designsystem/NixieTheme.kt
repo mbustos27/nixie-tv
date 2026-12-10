@@ -35,16 +35,68 @@ val GlacierLook = NixieThemeSpec(NixieThemeId.Glacier, NixieTokens(), NixieSlots
  * shown is redrawn when it changes: switching themes at run time needs no restart (Settings gets the picker in
  * phase 3). The theme modules register themselves from the app; nothing here knows them.
  */
-// Nixie TV 1.3: the accent's helpers (pick, wear, hue, ink, marks) stay together with the theme they belong to.
-@Suppress("TooManyFunctions")
+@Suppress("TooManyFunctions") // TV 1.3: the theme, its accent and its palette, read and picked in one place
 object NixieTheme {
     private val themes = mutableMapOf(NixieThemeId.Glacier to GlacierLook)
 
     var current: NixieThemeSpec by mutableStateOf(GlacierLook)
         private set
 
-    val tokens: NixieTokens get() = current.tokens
+    /**
+     * The theme's tokens in the palette picked for it (TV 1.3, [pickPalette]): its page, sheets, glass and text
+     * recolored ([inPalette]); the accent, the focus frame and the shapes as the theme has them. The theme's own
+     * palette is the theme's tokens as they are.
+     */
+    val tokens: NixieTokens get() = current.let { spec -> spec.tokens.inPalette(pickedPalette(spec.id)) }
     val slots: NixieSlots get() = current.slots
+
+    /** The palette picked for each theme (its id; TV 1.3, desktop 1.14); a theme missing here wears its own. */
+    private var palettePicks: Map<NixieThemeId, String> by mutableStateOf(emptyMap())
+
+    /** The palette [id] wears: the one picked for it, or its own; null for a theme without palettes (Glacier's). */
+    fun pickedPalette(id: NixieThemeId): ThemePalette? = ThemePalettes.of(id)?.find(palettePicks[id])
+
+    /** The palette the theme in use wears. Snapshot state, as [current]. */
+    val pickedPalette: ThemePalette? get() = pickedPalette(current.id)
+
+    /**
+     * Picks the palette [paletteId] for [id] (null, blank or one [id] doesn't have: its own). Every ground, sheet,
+     * glass and text drawn in the theme's colors follows at once.
+     */
+    fun pickPalette(id: NixieThemeId, paletteId: String?) {
+        val set = ThemePalettes.of(id) ?: return
+        val palette = set.find(paletteId)
+        palettePicks = if (palette.isThemeOwn) palettePicks - id else palettePicks + (id to palette.id)
+    }
+
+    /**
+     * [own], one of theme [id]'s grounds, sheets, glass, borders, scrims or text, in the palette picked for [id] (its
+     * alpha kept). The accent, decoration (neon, kickers, numbers, the sun), pictures and the player never come here.
+     */
+    fun paletteColor(id: NixieThemeId, own: Color): Color = pickedPalette(id)?.map(own) ?: own
+
+    /** The last tokens put in a palette: (the theme's, the palette, the result), compared by identity. */
+    @Volatile
+    private var lastInPalette: Triple<NixieTokens, ThemePalette, NixieTokens>? = null
+
+    /** These tokens in [palette]: the page, sheets, glass and text through it; everything else as it is. */
+    private fun NixieTokens.inPalette(palette: ThemePalette?): NixieTokens {
+        if (palette == null || palette.isThemeOwn) return this
+        lastInPalette?.let { (own, worn, mapped) -> if (own === this && worn === palette) return mapped }
+        val mapped = copy(
+            void = palette.map(void),
+            deep = palette.map(deep),
+            glassFill = palette.map(glassFill),
+            glassBorder = palette.map(glassBorder),
+            glassFill2 = palette.map(glassFill2),
+            glassBorder2 = palette.map(glassBorder2),
+            ice = palette.map(ice),
+            mist = palette.map(mist),
+            ground = palette.map(ground),
+        )
+        lastInPalette = Triple(this, palette, mapped)
+        return mapped
+    }
 
     /** Makes [spec] available under its id. */
     fun register(spec: NixieThemeSpec) {

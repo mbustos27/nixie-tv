@@ -11,6 +11,21 @@
     <string name="nixie_theme_cinematic">Cinematic</string>
     <string name="nixie_theme_editorial">Editorial</string>
     <string name="nixie_theme_glacier">Glacier (original)</string>
+    <!-- TV 1.3 (con el escritorio 1.14): las paletas, bajo el tema. -->
+    <string name="nixie_settings_palette">Paleta</string>
+    <string name="nixie_settings_palette_sub">Colorea los fondos, los paneles, el cristal y los bordes. Las imágenes, el reproductor y el color de acento no cambian. Cada tema guarda la suya: esta es la de %1$s.</string>
+    <string name="nixie_palette_sunset">Atardecer (predeterminada)</string>
+    <string name="nixie_palette_dusk">Anochecer</string>
+    <string name="nixie_palette_diner">Diner</string>
+    <string name="nixie_palette_midnight">Medianoche</string>
+    <string name="nixie_palette_velvet">Terciopelo (predeterminada)</string>
+    <string name="nixie_palette_noir">Noir</string>
+    <string name="nixie_palette_sepia">Sepia</string>
+    <string name="nixie_palette_steel">Acero</string>
+    <string name="nixie_palette_rose">Rosa (predeterminada)</string>
+    <string name="nixie_palette_paper">Papel</string>
+    <string name="nixie_palette_ink">Tinta</string>
+    <string name="nixie_palette_graphite">Grafito</string>
     <string name="nixie_accent_own">Propio del tema</string>
     <string name="nixie_accent_red">Rojo</string>
     <string name="nixie_accent_nixie">Nixie (predeterminado)</string>

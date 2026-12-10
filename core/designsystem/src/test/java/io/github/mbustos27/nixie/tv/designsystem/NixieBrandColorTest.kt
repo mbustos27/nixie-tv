@@ -68,7 +68,7 @@ class NixieBrandColorTest {
         for (accent in NixieAccent.entries) {
             val (_, _, want) = NixieAccentHue.lch(accent.main)
             for (own in owns) {
-                val mapped = NixieAccentHue.map(own, accent.main)
+                val mapped = NixieHue.inHue(own, accent.main)
                 assertEquals("alpha kept", own.alpha, mapped.alpha)
                 val y0 = NixieAccentHue.luminance(own)
                 val y1 = NixieAccentHue.luminance(mapped)
@@ -86,8 +86,8 @@ class NixieBrandColorTest {
                 }
             }
         }
-        assertEquals("white stays", Color.White, NixieAccentHue.map(Color.White, NixieAccent.Green.main))
-        assertEquals("grey stays", Color(0xFF808080), NixieAccentHue.map(Color(0xFF808080), NixieAccent.Green.main))
+        assertEquals("white stays", Color.White, NixieHue.inHue(Color.White, NixieAccent.Green.main))
+        assertEquals("grey stays", Color(0xFF808080), NixieHue.inHue(Color(0xFF808080), NixieAccent.Green.main))
     }
 
     /** Text in a mapped color keeps 4.5:1 where its own had it (WCAG contrast is luminance only). */

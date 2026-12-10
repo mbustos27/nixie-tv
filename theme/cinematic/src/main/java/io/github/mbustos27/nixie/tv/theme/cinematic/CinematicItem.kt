@@ -259,7 +259,7 @@ private const val HORIZON_GAP = 18
 private val TitleShadow = Color(0x99000000)
 
 /** Long enough for an 84 sp title two lines wide (to 66 % of the width) over a white still. */
-internal val ItemSideScrim = arrayOf(
+internal val ItemSideScrim get() = arrayOf(
     0f to CinematicPalette.Ground.copy(alpha = 0.94f),
     0.30f to CinematicPalette.Ground.copy(alpha = 0.88f),
     0.50f to CinematicPalette.Ground.copy(alpha = 0.80f),
@@ -269,7 +269,8 @@ internal val ItemSideScrim = arrayOf(
 )
 
 /** The foot settles fully into Night, where the page's rows begin. */
-internal val ItemFootScrim = arrayOf(0.58f to Color.Transparent, 1f to CinematicPalette.Night)
+internal val ItemFootScrim get() = arrayOf(0.58f to Color.Transparent, 1f to CinematicPalette.Night)
 
 /** An episode still's foot shade: only under its progress and check (its title stays under the card). */
-internal val EpisodeShadeStops = arrayOf(0.55f to Color.Transparent, 1f to CinematicPalette.Ground.copy(alpha = 0.7f))
+internal val EpisodeShadeStops get() =
+    arrayOf(0.55f to Color.Transparent, 1f to CinematicPalette.Ground.copy(alpha = 0.7f))
