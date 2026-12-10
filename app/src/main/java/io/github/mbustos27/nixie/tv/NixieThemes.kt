@@ -197,8 +197,10 @@ object NixieThemes {
 
     /**
      * The words kept for [id]'s accent, null when it was never given one (it wears Nixie). [NixieAccent.fromSaved]
-     * reads them: a retired Orange, or a name this build doesn't know, is Nixie.
+     * reads them: a retired Orange, or a name this build doesn't know, is Nixie. A value that is not text reads as
+     * nothing kept (Nixie), as [storedPalette]'s does: a start never fails on it. Reading never writes.
      */
-    private fun storedAccent(context: Context, id: NixieThemeId): String? =
+    private fun storedAccent(context: Context, id: NixieThemeId): String? = runCatching {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(accentKey(id), null)
+    }.getOrNull()
 }

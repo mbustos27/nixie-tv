@@ -238,7 +238,7 @@ private const val MARK_CORNER = 0.2f
 /**
  * Nixie's mark: one tube with a glowing N on the logo's warm charcoal plate ([NixiePlate]), the glow lighting the plate
  * round it, as the launcher icon. It replaces Glacier's diamond in the setup screens. TV 1.3 (desktop 1.13's brand):
- * the tube glows in the accent worn ([NixieTheme.tubeGlow]: Nixie by default, the theme's own for "Theme's own").
+ * the tube glows in the accent worn ([NixieTheme.tubeGlow]: Nixie by default; its own Nixie glow for "Theme's own").
  */
 @Composable
 fun NixieMark(size: Int, modifier: Modifier = Modifier) {

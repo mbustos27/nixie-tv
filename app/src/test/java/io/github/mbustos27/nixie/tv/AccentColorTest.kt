@@ -97,6 +97,22 @@ class AccentColorTest {
         assertNull(NixieTheme.pickedAccent(NixieThemeId.Editorial))
     }
 
+    /** TV 1.3 review: a kept accent that is not text (a damaged or hand-edited file) never stops the start. */
+    @Test
+    fun aSavedAccentThatIsNotTextStartsOnNixie() {
+        context.getSharedPreferences("nixie", Context.MODE_PRIVATE).edit()
+            .putInt("accent.DriveIn", 3)
+            .putBoolean("accent.Cinematic", true)
+            .putString("accent.Editorial", "Teal")
+            .apply()
+        restart()
+        assertEquals(NixieAccent.Nixie, NixieTheme.pickedAccent(NixieThemeId.DriveIn))
+        assertEquals(NixieAccent.Nixie, NixieTheme.pickedAccent(NixieThemeId.Cinematic))
+        assertEquals("the others are read", NixieAccent.Teal, NixieTheme.pickedAccent(NixieThemeId.Editorial))
+        val kept = context.getSharedPreferences("nixie", Context.MODE_PRIVATE).getInt("accent.DriveIn", 0)
+        assertEquals("reading never writes", 3, kept)
+    }
+
     @Test
     fun eachThemeKeepsItsPickAcrossARestart() {
         NixieThemes.choose(context, NixieThemeId.DriveIn)

@@ -151,11 +151,11 @@ object NixieTheme {
     fun inAccentHue(own: Color): Color = pickedAccent?.inHue(own) ?: own
 
     /**
-     * The color the brand's tube glows in (the in-app logo and the loading tube, desktop 1.13's TubeTint.GlowFor):
-     * the accent worn, or for "Theme's own" the theme's own accent; Glacier's look keeps the tube's own glow (null).
+     * The color the brand's tube glows in (the in-app logo and the loading tube, desktop 1.13's TubeTint): a picked
+     * accent; for "Theme's own" and in Glacier's look null, the tube's own glow (Nixie's #FF801C, the logo's).
      */
     val tubeGlow: Color?
-        get() = pickedAccent?.main ?: tokens.accentMain.takeIf { tokens.ownAccent }
+        get() = pickedAccent?.main
 
     /**
      * Text in the accent (a focused card's title, the chosen swatch's name): [own], or the picked accent made to read

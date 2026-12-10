@@ -933,8 +933,8 @@ getters. Left, each with why (`ThemeAccentHueTest`): the accent itself, the grou
 pictures (Cinematic's dusk, the filmstrip) and the readouts' tube. The logo: the launcher
 icon and banner come from desktop's `tools/icons/make_tv.py` (warm charcoal plate, `PLATE_TOP`/`PLATE_BOTTOM`);
 `NixieMark` draws the tube on that plate (`NixiePlate`) with the glow on it, and the mark and the loading tube glow in
-the accent worn (`NixieTubeInk.glowingIn(NixieTheme.tubeGlow)`, desktop's TubeTint; the theme's own accent for
-"Theme's own"). Strings `nixie_accent_nixie` replace `nixie_accent_orange` (en, de, es). Tests: `NixieBrandColorTest`
+the accent worn (`NixieTubeInk.glowingIn(NixieTheme.tubeGlow)`, desktop's TubeTint); under "Theme's own" the tube
+keeps Nixie's own glow (#FF801C, the logo's), not the theme's pink (review, 2026-12-10). Strings `nixie_accent_nixie` replace `nixie_accent_orange` (en, de, es). Tests: `NixieBrandColorTest`
 (designsystem), `ThemeAccentHueTest` and the updated `AccentColorTest`, `NixieAccentTest`, `ThemeContrastTest` (app).
 
 | File | Change | Why |
