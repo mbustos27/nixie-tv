@@ -39,6 +39,7 @@ import io.github.glacier_jellyfin.androidtv.livetv.minutesLeft
 import io.github.glacier_jellyfin.androidtv.ui.Artwork
 import io.github.glacier_jellyfin.androidtv.ui.LocalCardSizes
 import io.github.glacier_jellyfin.androidtv.ui.ProgressBar
+import io.github.mbustos27.nixie.tv.designsystem.asAccentText
 import kotlinx.coroutines.delay
 
 /** The time for the progress bars of the Live TV rows; moves on every half minute. */
@@ -103,7 +104,8 @@ fun OnNowCard(
             MarqueeText(
                 program.title,
                 style = GlacierText.body(19, FontWeight.SemiBold),
-                color = if (focused) accent else GlacierColors.Ice,
+                // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+                color = if (focused) accent.asAccentText() else GlacierColors.Ice,
                 active = focused,
             )
             Text(
@@ -140,7 +142,8 @@ fun ChannelCard(
         MarqueeText(
             name,
             style = GlacierText.body(19, FontWeight.SemiBold),
-            color = if (focused) accent else GlacierColors.Ice,
+            // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+            color = if (focused) accent.asAccentText() else GlacierColors.Ice,
             active = focused,
             modifier = Modifier.padding(top = 12.dp),
         )

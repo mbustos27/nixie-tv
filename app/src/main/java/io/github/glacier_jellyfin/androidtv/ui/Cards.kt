@@ -54,6 +54,7 @@ import io.github.glacier_jellyfin.androidtv.core.designsystem.focusFrame
 import io.github.glacier_jellyfin.androidtv.core.designsystem.startGradient
 import io.github.glacier_jellyfin.androidtv.parental.LockBadge
 import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
+import io.github.mbustos27.nixie.tv.designsystem.asAccentText
 import kotlinx.coroutines.delay
 
 /** Card sizes of the design's two row densities (Settings › Appearance). */
@@ -244,7 +245,8 @@ fun ContinueCard(
                 Icon(
                     GlacierIcons.Play,
                     contentDescription = null,
-                    tint = GlacierColors.Void,
+                    // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
+                    tint = GlacierColors.OnAccent,
                     modifier = Modifier.size(24.dp),
                 )
             }
@@ -253,7 +255,8 @@ fun ContinueCard(
             MarqueeText(
                 title,
                 style = GlacierText.body(19, FontWeight.SemiBold),
-                color = if (focused) accent else GlacierColors.Ice,
+                // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+                color = if (focused) accent.asAccentText() else GlacierColors.Ice,
                 active = focused,
             )
             Text(
@@ -348,7 +351,12 @@ fun PosterCard(
                         .padding(horizontal = 10.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(badge.toString(), style = GlacierText.body(16, FontWeight.Bold), color = GlacierColors.Void)
+                    // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
+                    Text(
+                        badge.toString(),
+                        style = GlacierText.body(16, FontWeight.Bold),
+                        color = GlacierColors.OnAccent,
+                    )
                 }
             }
         }
@@ -357,7 +365,8 @@ fun PosterCard(
                 MarqueeText(
                     title,
                     style = GlacierText.display(20),
-                    color = if (focused) accent else GlacierColors.Ice,
+                    // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+                    color = if (focused) accent.asAccentText() else GlacierColors.Ice,
                     active = focused,
                 )
                 Text(
@@ -371,7 +380,8 @@ fun PosterCard(
                 MarqueeText(
                     caption,
                     style = GlacierText.body(18),
-                    color = if (focused) accent else GlacierColors.Ice,
+                    // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+                    color = if (focused) accent.asAccentText() else GlacierColors.Ice,
                     active = focused,
                 )
             }
@@ -519,7 +529,8 @@ fun GridCard(
                     Icon(
                         GlacierIcons.Check,
                         contentDescription = null,
-                        tint = GlacierColors.Void,
+                        // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
+                        tint = GlacierColors.OnAccent,
                         modifier = Modifier.size(18.dp),
                     )
                 }
@@ -529,7 +540,8 @@ fun GridCard(
             MarqueeText(
                 title,
                 style = GlacierText.display(20),
-                color = if (focused) accent else GlacierColors.Ice,
+                // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+                color = if (focused) accent.asAccentText() else GlacierColors.Ice,
                 active = focused,
             )
             if (caption != null) {
@@ -561,6 +573,7 @@ private fun Badge(
             .padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, style = GlacierText.body(16, FontWeight.Bold), color = GlacierColors.Void)
+        // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
+        Text(text, style = GlacierText.body(16, FontWeight.Bold), color = GlacierColors.OnAccent)
     }
 }

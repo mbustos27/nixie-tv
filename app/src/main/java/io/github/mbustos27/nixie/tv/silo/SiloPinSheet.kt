@@ -27,6 +27,7 @@ import io.github.glacier_jellyfin.androidtv.core.designsystem.PillButton
 import io.github.glacier_jellyfin.androidtv.core.designsystem.SystemTextInput
 import io.github.glacier_jellyfin.androidtv.setup.InputField
 import io.github.glacier_jellyfin.androidtv.ui.Toaster
+import io.github.mbustos27.nixie.tv.designsystem.asAccentText
 
 /**
  * TV 1.1 (E): a Silo PIN profile's PIN on "Who's watching". Silo's PINs are any length (1 to 72 bytes), so it is typed
@@ -51,7 +52,7 @@ fun SiloPinSheet(
             Text(
                 wordsOf(ask.words),
                 style = GlacierText.body(17),
-                color = if (ask.words != null) LocalAccent.current.main else GlacierColors.Mist,
+                color = if (ask.words != null) LocalAccent.current.main.asAccentText() else GlacierColors.Mist,
                 textAlign = TextAlign.Center,
             )
         }

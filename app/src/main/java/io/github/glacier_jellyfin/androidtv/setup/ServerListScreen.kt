@@ -47,6 +47,7 @@ import io.github.glacier_jellyfin.androidtv.core.designsystem.PillButton
 import io.github.glacier_jellyfin.androidtv.core.designsystem.blockKeysWhile
 import io.github.glacier_jellyfin.androidtv.ui.CollectEvents
 import io.github.glacier_jellyfin.androidtv.ui.UiEvent
+import io.github.mbustos27.nixie.tv.designsystem.asAccentText
 import io.github.mbustos27.nixie.tv.start.NixieRemoveServerQuestion
 import io.github.mbustos27.nixie.tv.start.NixieServerCardFocus
 import io.github.mbustos27.nixie.tv.start.NixieServerMenu
@@ -240,7 +241,8 @@ private fun ServerCard(
                 Text(
                     entry.server.name,
                     style = GlacierText.display(26),
-                    color = if (focused) accent else GlacierColors.Ice,
+                    // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+                    color = if (focused) accent.asAccentText() else GlacierColors.Ice,
                     maxLines = 1,
                 )
                 Text(entry.server.address, style = GlacierText.mono(17), color = GlacierColors.Mist, maxLines = 1)

@@ -110,17 +110,17 @@ internal fun Modifier.island(): Modifier = this
  */
 internal fun islandEntry(focused: Boolean, active: Boolean): NavEntryLook = when {
     focused -> NavEntryLook(
-        background = CinematicPalette.Pink,
-        foreground = CinematicPalette.Night,
+        background = CinematicAccent,
+        foreground = CinematicOnAccent,
         border = CinematicPalette.Rim,
-        underline = if (active) CinematicPalette.Night else Color.Unspecified,
+        underline = if (active) CinematicOnAccent else Color.Unspecified,
     )
 
     active -> NavEntryLook(
         background = Color.Transparent,
         foreground = CinematicPalette.Text,
         border = Color.Transparent,
-        underline = CinematicPalette.Pink,
+        underline = CinematicAccent,
     )
 
     else -> NavEntryLook(Color.Transparent, CinematicPalette.TextSecondary, Color.Transparent)
@@ -183,7 +183,7 @@ internal fun HeroScrims() {
     )
 }
 
-internal val HeroSideScrim = arrayOf(
+internal val HeroSideScrim get() = arrayOf(
     0f to CinematicPalette.Ground.copy(alpha = 0.94f),
     0.22f to CinematicPalette.Ground.copy(alpha = 0.90f),
     0.40f to CinematicPalette.Ground.copy(alpha = 0.82f),
@@ -193,23 +193,26 @@ internal val HeroSideScrim = arrayOf(
     0.84f to Color.Transparent,
 )
 
-internal val HeroTopScrim = arrayOf(
+internal val HeroTopScrim get() = arrayOf(
     0f to CinematicPalette.Ground.copy(alpha = 0.60f),
     0.24f to Color.Transparent,
 )
 
-internal val HeroFootScrim = arrayOf(
+internal val HeroFootScrim get() = arrayOf(
     0.62f to Color.Transparent,
     1f to CinematicPalette.Night.copy(alpha = 0.80f),
 )
 
-private val StageSpillStops = arrayOf(
-    0f to CinematicPalette.Peach.copy(alpha = 0.10f),
-    0.55f to CinematicPalette.Coral.copy(alpha = 0.04f),
-    1f to Color.Transparent,
-)
+// TV 1.3: read each time it is drawn, so the spill takes a picked accent's hue (CinematicPalette's decoration).
+private val StageSpillStops: Array<Pair<Float, Color>>
+    get() = arrayOf(
+        0f to CinematicPalette.Peach.copy(alpha = 0.10f),
+        0.55f to CinematicPalette.Coral.copy(alpha = 0.04f),
+        1f to Color.Transparent,
+    )
 
-private val StageFootStops = arrayOf(0.55f to Color.Transparent, 1f to CinematicPalette.Ground.copy(alpha = 0.85f))
+private val StageFootStops get() =
+    arrayOf(0.55f to Color.Transparent, 1f to CinematicPalette.Ground.copy(alpha = 0.85f))
 
 private val IslandSheenStops = arrayOf(
     0f to CinematicPalette.IslandSheenTop,

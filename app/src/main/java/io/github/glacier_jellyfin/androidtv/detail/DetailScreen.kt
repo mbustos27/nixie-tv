@@ -111,6 +111,7 @@ import io.github.glacier_jellyfin.androidtv.ui.runtimeText
 import io.github.glacier_jellyfin.androidtv.ui.seasonLabel
 import io.github.glacier_jellyfin.androidtv.ui.yearText
 import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
+import io.github.mbustos27.nixie.tv.designsystem.asAccentText
 import io.github.mbustos27.nixie.tv.designsystem.nixiePlayArea
 import io.github.mbustos27.nixie.tv.detail.CardReturn
 import io.github.mbustos27.nixie.tv.detail.cardReturn
@@ -431,7 +432,8 @@ private fun EpisodeDetail(
                                 Text(
                                     stringResource(R.string.episode_progress, (progress * 100).toInt(), left),
                                     style = GlacierText.body(18, FontWeight.SemiBold),
-                                    color = LocalAccent.current.main,
+                                    // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+                                    color = LocalAccent.current.main.asAccentText(),
                                 )
                             }
                             Row(
@@ -1030,7 +1032,8 @@ private fun EpisodeStill(episode: MediaItem) {
                 Icon(
                     GlacierIcons.Check,
                     contentDescription = null,
-                    tint = GlacierColors.Void,
+                    // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
+                    tint = GlacierColors.OnAccent,
                     modifier = Modifier.size(20.dp),
                 )
             }

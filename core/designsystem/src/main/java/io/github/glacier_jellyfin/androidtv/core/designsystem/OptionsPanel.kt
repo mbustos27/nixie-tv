@@ -185,7 +185,8 @@ fun OptionsPanelScope.OptionRow(
             .fillMaxWidth()
             .onFocusChanged { focused = it.hasFocus },
     ) { isFocused ->
-        val foreground = if (isFocused) GlacierColors.Void else GlacierColors.Ice
+        // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
+        val foreground = if (isFocused) GlacierColors.OnAccent else GlacierColors.Ice
         Row(
             Modifier
                 .fillMaxWidth()
@@ -210,7 +211,9 @@ fun OptionsPanelScope.OptionRow(
                     Modifier
                         .height(30.dp)
                         .clip(RoundedCornerShape(15.dp))
-                        .background(if (isFocused) GlacierColors.Void.copy(alpha = 0.12f) else GlacierColors.GlassFill2)
+                        .background(
+                            if (isFocused) GlacierColors.OnAccentTint.copy(alpha = 0.12f) else GlacierColors.GlassFill2,
+                        )
                         .padding(horizontal = 12.dp),
                     contentAlignment = Alignment.Center,
                 ) {

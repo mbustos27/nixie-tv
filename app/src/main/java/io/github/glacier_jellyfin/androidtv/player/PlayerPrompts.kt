@@ -56,6 +56,7 @@ import io.github.glacier_jellyfin.androidtv.core.designsystem.LocalAccent
 import io.github.glacier_jellyfin.androidtv.core.designsystem.PillShape
 import io.github.glacier_jellyfin.androidtv.ui.Artwork
 import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
+import io.github.mbustos27.nixie.tv.designsystem.asAccentText
 import io.github.mbustos27.nixie.tv.designsystem.nixiePanelChrome
 import io.github.mbustos27.nixie.tv.play.skipSource
 
@@ -118,7 +119,8 @@ fun SkipButton(
             }
             return@GlacierClickable
         }
-        val color = if (focused) GlacierColors.Void else GlacierColors.Ice
+        // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
+        val color = if (focused) GlacierColors.OnAccent else GlacierColors.Ice
         Row(
             Modifier
                 .height(68.dp)
@@ -221,7 +223,8 @@ fun UpNextCard(
             NixieTheme.slots.player.upNextCountdown?.invoke(countdownText, countdownSeconds) ?: Text(
                 countdownText.uppercase(),
                 style = GlacierText.body(16, FontWeight.Bold).copy(letterSpacing = 0.09.em),
-                color = accent,
+                // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+                color = accent.asAccentText(),
             )
             Box(
                 Modifier
@@ -370,7 +373,8 @@ private fun CardButton(
             Text(
                 text,
                 style = GlacierText.body(19, FontWeight.SemiBold),
-                color = if (focused || primary) GlacierColors.Void else GlacierColors.Ice,
+                // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
+                color = if (focused || primary) GlacierColors.OnAccent else GlacierColors.Ice,
                 maxLines = 1,
             )
         }

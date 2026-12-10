@@ -111,6 +111,7 @@ import io.github.glacier_jellyfin.androidtv.ui.UiEvent
 import io.github.glacier_jellyfin.androidtv.ui.ageRatingText
 import io.github.glacier_jellyfin.androidtv.ui.runtimeText
 import io.github.glacier_jellyfin.androidtv.ui.yearText
+import io.github.mbustos27.nixie.tv.designsystem.asAccentText
 import io.github.mbustos27.nixie.tv.play.rememberEndsAtClock
 import io.github.mbustos27.nixie.tv.trailer.TmdbLookup
 import io.github.mbustos27.nixie.tv.trailer.TrailerWarmup
@@ -685,11 +686,17 @@ private fun TrailerChip() {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Icon(GlacierIcons.Film, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+        // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+        Icon(
+            GlacierIcons.Film,
+            contentDescription = null,
+            tint = accent.asAccentText(),
+            modifier = Modifier.size(16.dp),
+        )
         Text(
             stringResource(R.string.detail_trailer).uppercase(),
             style = GlacierText.body(15, FontWeight.Bold).copy(letterSpacing = 0.09.em),
-            color = accent,
+            color = accent.asAccentText(),
         )
     }
 }
@@ -737,13 +744,14 @@ private fun TrailerThumb(
                     Icon(
                         GlacierIcons.Play,
                         contentDescription = null,
-                        tint = GlacierColors.Void,
+                        // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
+                        tint = GlacierColors.OnAccent,
                         modifier = Modifier.size(11.dp),
                     )
                     Text(
                         stringResource(R.string.trailer_now),
                         style = GlacierText.body(14, FontWeight.Bold),
-                        color = GlacierColors.Void,
+                        color = GlacierColors.OnAccent,
                     )
                 }
             }
@@ -776,7 +784,8 @@ private fun TrailerThumb(
         Text(
             name,
             style = GlacierText.body(18, FontWeight.SemiBold),
-            color = if (focused) accent else GlacierColors.Ice,
+            // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+            color = if (focused) accent.asAccentText() else GlacierColors.Ice,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 10.dp),
@@ -824,7 +833,8 @@ private fun EndScreen(
             Text(
                 stringResource(R.string.trailer_ended, trailerName(state, state.index)).uppercase(),
                 style = GlacierText.body(17, FontWeight.Bold).copy(letterSpacing = 0.09.em),
-                color = accent,
+                // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+                color = accent.asAccentText(),
             )
             Text(
                 item.title,
@@ -946,7 +956,8 @@ private fun NextCard(
             Text(
                 stringResource(R.string.trailer_up_next).uppercase(),
                 style = GlacierText.body(16, FontWeight.Bold).copy(letterSpacing = 0.09.em),
-                color = accent,
+                // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+                color = accent.asAccentText(),
             )
             Spacer(Modifier.weight(1f))
             Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {

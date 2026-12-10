@@ -97,6 +97,7 @@ import io.github.glacier_jellyfin.androidtv.player.OsdSecondary
 import io.github.glacier_jellyfin.androidtv.player.osdScrim
 import io.github.glacier_jellyfin.androidtv.ui.CollectEvents
 import io.github.glacier_jellyfin.androidtv.ui.UiEvent
+import io.github.mbustos27.nixie.tv.designsystem.asAccentText
 import io.github.mbustos27.nixie.tv.play.NixieClock
 import java.time.Instant
 import java.time.ZoneId
@@ -710,7 +711,8 @@ private fun ProgramList(
                             Text(
                                 clockText(program.startMs),
                                 style = GlacierText.mono(19),
-                                color = if (airing) LocalAccent.current.main else GlacierColors.Mist,
+                                // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+                                color = if (airing) LocalAccent.current.main.asAccentText() else GlacierColors.Mist,
                             )
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Row(
@@ -788,7 +790,10 @@ private fun ChannelBanner(
                 ) {
                     // The one place that says how far behind live the picture is.
                     if (behind == null) LiveBadge() else BehindBadge(behind)
-                    channel.number?.let { Text(it, style = GlacierText.mono(22), color = LocalAccent.current.main) }
+                    // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+                    channel.number?.let {
+                        Text(it, style = GlacierText.mono(22), color = LocalAccent.current.main.asAccentText())
+                    }
                     Text(
                         channel.name,
                         style = GlacierText.body(22, FontWeight.SemiBold),
@@ -1060,7 +1065,8 @@ private fun TimeButton(
         Icon(
             icon,
             contentDescription = description,
-            tint = if (selected) GlacierColors.Void else GlacierColors.Ice,
+            // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
+            tint = if (selected) GlacierColors.OnAccent else GlacierColors.Ice,
             modifier = Modifier.size(if (big) 30.dp else 24.dp),
         )
     }
@@ -1084,7 +1090,8 @@ private fun TimeLabelButton(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        val color = if (selected) GlacierColors.Void else GlacierColors.Ice
+        // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
+        val color = if (selected) GlacierColors.OnAccent else GlacierColors.Ice
         Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(23.dp))
         Text(label, style = GlacierText.body(19, FontWeight.SemiBold), color = color)
     }

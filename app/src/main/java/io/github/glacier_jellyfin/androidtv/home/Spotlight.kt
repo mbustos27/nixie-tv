@@ -71,6 +71,7 @@ import io.github.glacier_jellyfin.androidtv.ui.episodeText
 import io.github.glacier_jellyfin.androidtv.ui.runtimeText
 import io.github.glacier_jellyfin.androidtv.ui.yearText
 import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
+import io.github.mbustos27.nixie.tv.designsystem.asAccentText
 import io.github.mbustos27.nixie.tv.play.playLabelText
 const val SpotlightHeight = 680
 
@@ -295,11 +296,17 @@ private fun ResumeChip() {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Icon(GlacierIcons.Play, contentDescription = null, tint = accent, modifier = Modifier.size(14.dp))
+        // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+        Icon(
+            GlacierIcons.Play,
+            contentDescription = null,
+            tint = accent.asAccentText(),
+            modifier = Modifier.size(14.dp),
+        )
         Text(
             stringResource(R.string.home_continue_watching).uppercase(),
             style = GlacierText.body(15, FontWeight.Bold).copy(letterSpacing = 0.09.em),
-            color = accent,
+            color = accent.asAccentText(),
         )
     }
 }

@@ -112,31 +112,43 @@ private const val VIGNETTE_X = 0.5f
 private const val VIGNETTE_Y = 0.45f
 private const val VIGNETTE_REACH = 0.75f
 
-/** Deep plum overhead, rose only in the last band above the horizon. */
-private val SkyStops = arrayOf(
-    0f to Color(0xFF14040C),
-    0.30f to Color(0xFF1F0715),
-    0.60f to Color(0xFF330C22),
-    0.85f to Color(0xFF5C1D36),
-    1f to Color(0xFF742C44),
+/**
+ * Deep plum overhead, rose only in the last band above the horizon. TV 1.3: the sky, the ground, the hills, the road,
+ * the cactus and the vignette are in the palette picked for Cinematic; the sun, its glow and the sparkles stay.
+ */
+private val SkyStops get() = arrayOf(
+    0f to CinematicPalette.paletted(Color(0xFF14040C)),
+    0.30f to CinematicPalette.paletted(Color(0xFF1F0715)),
+    0.60f to CinematicPalette.paletted(Color(0xFF330C22)),
+    0.85f to CinematicPalette.paletted(Color(0xFF5C1D36)),
+    1f to CinematicPalette.paletted(Color(0xFF742C44)),
 )
+
+// The dusk's own sunset tones: a picture behind sign-in, as desktop's sign-in scenes, so a picked accent leaves it
+// (TV 1.3; CinematicPalette's decoration follows the accent).
+private val DuskPeach = Color(0xFFF7AA9C)
+private val DuskCoral = Color(0xFFEC6A79)
 private val SunGlowStops = arrayOf(
-    0f to CinematicPalette.Peach.copy(alpha = 0.32f),
-    0.25f to CinematicPalette.Coral.copy(alpha = 0.10f),
+    0f to DuskPeach.copy(alpha = 0.32f),
+    0.25f to DuskCoral.copy(alpha = 0.10f),
     1f to Color.Transparent,
 )
-private val HazeStops = arrayOf(0f to Color.Transparent, 1f to CinematicPalette.Peach.copy(alpha = 0.14f))
+private val HazeStops = arrayOf(0f to Color.Transparent, 1f to DuskPeach.copy(alpha = 0.14f))
 private val SunStops = arrayOf(0f to Color(0xFFFFE6BE), 0.55f to Color(0xFFFCC89A), 1f to Color(0xFFF5A88E))
-private val GroundStops = arrayOf(0f to Color(0xFF4A1428), 0.12f to Color(0xFF300C1C), 1f to Color(0xFF14040C))
+private val GroundStops get() = arrayOf(
+    0f to CinematicPalette.paletted(Color(0xFF4A1428)),
+    0.12f to CinematicPalette.paletted(Color(0xFF300C1C)),
+    1f to CinematicPalette.paletted(Color(0xFF14040C)),
+)
 private val DashStops = arrayOf(0f to Color(0xFFB7826E), 1f to Color(0xFFE0B49A))
-private val ShadowStops = arrayOf(0f to Color(0x66080206), 1f to Color.Transparent)
-private val VignetteStops = arrayOf(0.6f to Color.Transparent, 1f to CinematicPalette.Ground.copy(alpha = 0.5f))
-private val SparkleColor = CinematicPalette.Peach.copy(alpha = 0.7f)
-private val ButteColor = Color(0xFF4E1529)
-private val MesaColor = Color(0xFF3E1022)
-private val RoadColor = Color(0xFF210913)
-private val RoadEdgeColor = Color(0xFF7E3648)
-private val CactusColor = Color(0xFF250815)
+private val ShadowStops get() = arrayOf(0f to CinematicPalette.paletted(Color(0x66080206)), 1f to Color.Transparent)
+private val VignetteStops get() = arrayOf(0.6f to Color.Transparent, 1f to CinematicPalette.Ground.copy(alpha = 0.5f))
+private val SparkleColor = DuskPeach.copy(alpha = 0.7f)
+private val ButteColor get() = CinematicPalette.paletted(Color(0xFF4E1529))
+private val MesaColor get() = CinematicPalette.paletted(Color(0xFF3E1022))
+private val RoadColor get() = CinematicPalette.paletted(Color(0xFF210913))
+private val RoadEdgeColor get() = CinematicPalette.paletted(Color(0xFF7E3648))
+private val CactusColor get() = CinematicPalette.paletted(Color(0xFF250815))
 
 /** The still's shapes as path data on the design grid (the horizon at y 905), parsed once when first drawn. */
 private class DuskShapes {

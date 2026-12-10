@@ -45,6 +45,7 @@ import io.github.mbustos27.nixie.tv.designsystem.Artwork
 import io.github.mbustos27.nixie.tv.designsystem.BrowseSlots
 import io.github.mbustos27.nixie.tv.designsystem.ItemSlots
 import io.github.mbustos27.nixie.tv.designsystem.NavEntryLook
+import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
 import io.github.mbustos27.nixie.tv.designsystem.PlayerSlots
 
 /*
@@ -61,9 +62,10 @@ const val ITEM_WASH = 0.62f
 
 /**
  * The tone an item page's picture is printed in (multiplied over it): a dusty rose, so the picture reads as a
- * one-ink print on the page and its highlights stop at the rose's lightness.
+ * one-ink print on the page and its highlights stop at the rose's lightness. TV 1.3 (desktop 1.14.2): a picked
+ * accent's hue at the rose's lightness, so the highlights stop at the same lightness and the wash still holds.
  */
-val PrintTone = Color(0xFFD07A8E)
+val PrintTone: Color get() = NixieTheme.inAccentHue(Color(0xFFD07A8E))
 
 // --- Browse -------------------------------------------------------------------------------------------------------
 
@@ -113,11 +115,11 @@ internal val EditorialChip: (Boolean, Boolean) -> NavEntryLook = { focused, acti
         focused -> NavEntryLook(
             background = EditorialPalette.Paper,
             foreground = EditorialPalette.Ink,
-            border = EditorialPalette.Pink,
-            underline = if (active) EditorialPalette.Crimson else Color.Unspecified,
+            border = EditorialAccent,
+            underline = if (active) EditorialMarkOnPaper else Color.Unspecified,
         )
 
-        active -> NavEntryLook(Color.Transparent, EditorialPalette.Text, EditorialPalette.Rule, EditorialPalette.Pink)
+        active -> NavEntryLook(Color.Transparent, EditorialPalette.Text, EditorialPalette.Rule, EditorialAccent)
 
         else -> NavEntryLook(Color.Transparent, EditorialPalette.TextSecondary, EditorialPalette.Rule)
     }
@@ -182,7 +184,7 @@ private const val ITEM_FADE_FROM = 0.55f
 @Composable
 fun EditorialCrumb(text: String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        Box(Modifier.size(36.dp, 3.dp).background(EditorialPalette.Pink))
+        Box(Modifier.size(36.dp, 3.dp).background(EditorialAccent))
         Text(
             text,
             style = EditorialType.kicker(17),
@@ -320,7 +322,7 @@ fun BoxScope.EditorialEpisodeStill(
                 .align(Alignment.BottomStart)
                 .fillMaxWidth(it.coerceIn(0f, 1f))
                 .height(5.dp)
-                .background(EditorialPalette.Pink),
+                .background(EditorialAccent),
         )
     }
 }
@@ -337,6 +339,7 @@ val EditorialItem = ItemSlots(
 )
 
 // --- Player -------------------------------------------------------------------------------------------------------
+// TV 1.3: the player keeps Editorial's own colors in every palette (EditorialPalette.Own), as desktop's does.
 
 /**
  * The OSD's shade in ink: deep where its text stands (the top's title and clock, the foot's times and buttons), clear
@@ -344,7 +347,7 @@ val EditorialItem = ItemSlots(
  */
 fun DrawScope.drawOsdScrim(top: Boolean) {
     val stops = (if (top) OsdTopShade else OsdFootShade)
-        .map { (at, alpha) -> at to EditorialPalette.Ink.copy(alpha = alpha) }
+        .map { (at, alpha) -> at to EditorialPalette.Own.Ink.copy(alpha = alpha) }
         .toTypedArray()
     drawRect(Brush.verticalGradient(*stops))
     if (top) drawSunsetRule(Offset.Zero, Size(size.width, 3.dp.toPx()))
@@ -383,10 +386,10 @@ fun DrawScope.drawSeekBar(
         drawRect(color, Offset(minOf(a, b), cy - h / 2), Size(kotlin.math.abs(b - a), h))
     }
     val track = (if (focused) 6.dp else 3.dp).toPx()
-    span(0f, 1f, EditorialPalette.Text.copy(alpha = 0.22f), track)
-    span(0f, buffered, EditorialPalette.Text.copy(alpha = 0.4f), track)
+    span(0f, 1f, EditorialPalette.Own.Text.copy(alpha = 0.22f), track)
+    span(0f, buffered, EditorialPalette.Own.Text.copy(alpha = 0.4f), track)
     segments.forEach { span(it.start, it.endInclusive, EditorialPalette.Kicker.copy(alpha = 0.6f), track) }
-    span(0f, position, EditorialPalette.Pink, track)
+    span(0f, position, EditorialAccent, track)
     val tick = (if (focused) 20.dp else 14.dp).toPx()
     val tickColor = EditorialPalette.Paper.copy(alpha = 0.7f)
     chapters.forEach { c -> drawRect(tickColor, Offset(x(c) - 1.dp.toPx(), cy - tick / 2), Size(2.dp.toPx(), tick)) }
@@ -402,17 +405,17 @@ fun EditorialTimes(
     remaining: String?,
 ) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(position, style = EditorialType.figures(24), color = EditorialPalette.Text, maxLines = 1)
+        Text(position, style = EditorialType.figures(24), color = EditorialPalette.Own.Text, maxLines = 1)
         Text(
             chapter,
             style = EditorialType.standfirst(21).copy(textAlign = TextAlign.Center),
-            color = EditorialPalette.TextSecondary,
+            color = EditorialPalette.Own.TextSecondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).padding(horizontal = 24.dp),
         )
         remaining?.let {
-            Text(it, style = EditorialType.figures(24), color = EditorialPalette.TextSecondary, maxLines = 1)
+            Text(it, style = EditorialType.figures(24), color = EditorialPalette.Own.TextSecondary, maxLines = 1)
         }
     }
 }
@@ -428,18 +431,18 @@ fun EditorialSkipButton(
     remainingSeconds: Long,
     played: () -> Float,
 ) {
-    val face = if (focused) EditorialPalette.Ink else EditorialPalette.Text
+    val face = if (focused) EditorialPalette.Own.Ink else EditorialPalette.Own.Text
     Row(
         Modifier
             .height(68.dp)
             .clip(EditorialShape)
-            .background(if (focused) EditorialPalette.Paper else EditorialPalette.Ink.copy(alpha = 0.9f))
+            .background(if (focused) EditorialPalette.Paper else EditorialPalette.Own.Ink.copy(alpha = 0.9f))
             .border(2.dp, EditorialPalette.Paper.copy(alpha = if (focused) 1f else 0.4f), EditorialShape)
             .drawBehind {
                 val h = 4.dp.toPx()
                 val share = played().coerceIn(0f, 1f)
                 val left = if (layoutDirection == LayoutDirection.Rtl) size.width * (1 - share) else 0f
-                drawRect(EditorialPalette.Pink, Offset(left, size.height - h), Size(size.width * share, h))
+                drawRect(EditorialAccent, Offset(left, size.height - h), Size(size.width * share, h))
             }
             .padding(start = 28.dp, end = 26.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -451,7 +454,7 @@ fun EditorialSkipButton(
         Text(
             remainingSeconds.toString(),
             style = EditorialType.figures(26),
-            color = if (focused) EditorialPalette.Ink else EditorialPalette.Numeral,
+            color = if (focused) EditorialPalette.Own.Ink else EditorialPalette.Numeral,
             maxLines = 1,
             modifier = Modifier.clearAndSetSemantics { },
         )
@@ -461,7 +464,7 @@ fun EditorialSkipButton(
 /** The player's cards and panels: the solid panel, radius 8, under the sunset rule. */
 private val EditorialPanelChrome: Modifier.() -> Modifier = {
     clip(EditorialShape)
-        .background(EditorialPalette.Panel)
+        .background(EditorialPalette.Own.Panel)
         .drawBehind { drawSunsetRule(Offset.Zero, Size(size.width, 4.dp.toPx()), alpha = 1f) }
 }
 

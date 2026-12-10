@@ -26,6 +26,7 @@ import io.github.glacier_jellyfin.androidtv.core.designsystem.PinKey
 import io.github.glacier_jellyfin.androidtv.core.designsystem.PinWheel
 import io.github.glacier_jellyfin.androidtv.ui.TvPlatform
 import io.github.glacier_jellyfin.androidtv.ui.UiEvent
+import io.github.mbustos27.nixie.tv.designsystem.asAccentText
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -188,7 +189,8 @@ fun PinDialog(
             Text(
                 sub,
                 style = GlacierText.body(17),
-                color = if (prompt.error != null) LocalAccent.current.main else GlacierColors.Mist,
+                // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+                color = if (prompt.error != null) LocalAccent.current.main.asAccentText() else GlacierColors.Mist,
                 textAlign = TextAlign.Center,
             )
         }

@@ -116,10 +116,10 @@ private fun Facts(
                 Icon(
                     GlacierIcons.Star,
                     contentDescription = null,
-                    tint = CinematicPalette.Pink,
+                    tint = CinematicAccentText,
                     modifier = Modifier.size(18.dp),
                 )
-                Text(rating, style = GlacierText.body(20, FontWeight.Bold), color = CinematicPalette.Pink)
+                Text(rating, style = GlacierText.body(20, FontWeight.Bold), color = CinematicAccentText)
             }
         }
         if (ageRating != null) Badge(ageRating, filled = false)
@@ -205,13 +205,13 @@ private fun BoxScope.EpisodeStill(
                 .padding(14.dp)
                 .size(34.dp)
                 .clip(CinematicShape)
-                .background(CinematicPalette.Pink),
+                .background(CinematicAccent),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 GlacierIcons.Check,
                 contentDescription = null,
-                tint = CinematicPalette.Night,
+                tint = CinematicOnAccent,
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -224,7 +224,7 @@ private fun BoxScope.EpisodeStill(
                 .height(4.dp)
                 .drawBehind {
                     drawRect(CinematicPalette.ProgressTrack)
-                    drawRect(CinematicPalette.Pink, size = Size(size.width * progress.coerceIn(0f, 1f), size.height))
+                    drawRect(CinematicAccent, size = Size(size.width * progress.coerceIn(0f, 1f), size.height))
                 },
         )
     }
@@ -240,14 +240,14 @@ private fun Plate(
     Box(
         modifier
             .clip(CinematicShape)
-            .background(if (highlighted) CinematicPalette.Pink else CinematicPalette.BadgePlate)
+            .background(if (highlighted) CinematicAccent else CinematicPalette.BadgePlate)
             .border(1.dp, if (highlighted) Color.Transparent else CinematicPalette.BadgeStroke, CinematicShape)
             .padding(horizontal = 10.dp, vertical = 4.dp),
     ) {
         Text(
             text,
             style = GlacierText.body(16, FontWeight.Bold).copy(letterSpacing = 0.04.em),
-            color = if (highlighted) CinematicPalette.Night else CinematicPalette.Text,
+            color = if (highlighted) CinematicOnAccent else CinematicPalette.Text,
         )
     }
 }
@@ -259,7 +259,7 @@ private const val HORIZON_GAP = 18
 private val TitleShadow = Color(0x99000000)
 
 /** Long enough for an 84 sp title two lines wide (to 66 % of the width) over a white still. */
-internal val ItemSideScrim = arrayOf(
+internal val ItemSideScrim get() = arrayOf(
     0f to CinematicPalette.Ground.copy(alpha = 0.94f),
     0.30f to CinematicPalette.Ground.copy(alpha = 0.88f),
     0.50f to CinematicPalette.Ground.copy(alpha = 0.80f),
@@ -269,7 +269,8 @@ internal val ItemSideScrim = arrayOf(
 )
 
 /** The foot settles fully into Night, where the page's rows begin. */
-internal val ItemFootScrim = arrayOf(0.58f to Color.Transparent, 1f to CinematicPalette.Night)
+internal val ItemFootScrim get() = arrayOf(0.58f to Color.Transparent, 1f to CinematicPalette.Night)
 
 /** An episode still's foot shade: only under its progress and check (its title stays under the card). */
-internal val EpisodeShadeStops = arrayOf(0.55f to Color.Transparent, 1f to CinematicPalette.Ground.copy(alpha = 0.7f))
+internal val EpisodeShadeStops get() =
+    arrayOf(0.55f to Color.Transparent, 1f to CinematicPalette.Ground.copy(alpha = 0.7f))

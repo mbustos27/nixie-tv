@@ -38,8 +38,9 @@ private fun DrawScope.bulbs(
     y: Float,
 ) {
     var x = inset
+    val halo = DriveInPalette.Peach.copy(alpha = 0.16f)
     while (x <= size.width - inset) {
-        drawCircle(DriveInPalette.Peach.copy(alpha = 0.16f), radius = 4.5.dp.toPx(), center = Offset(x, y))
+        drawCircle(halo, radius = 4.5.dp.toPx(), center = Offset(x, y))
         drawCircle(DriveInPalette.NeonCore.copy(alpha = 0.8f), radius = 1.8.dp.toPx(), center = Offset(x, y))
         x += spacing
     }
@@ -60,8 +61,8 @@ internal fun Modifier.driveInBar(): Modifier = this
  * in pink, the rest in the secondary text colour on the glass.
  */
 internal fun driveInEntry(focused: Boolean, active: Boolean): NavEntryLook = when {
-    focused -> NavEntryLook(DriveInPalette.Pink, DriveInPalette.Night, DriveInPalette.Pink)
-    active -> NavEntryLook(Color.Transparent, DriveInPalette.NeonCore, Color.Transparent, DriveInPalette.Pink)
+    focused -> NavEntryLook(DriveInAccent, DriveInOnAccent, DriveInAccent)
+    active -> NavEntryLook(Color.Transparent, DriveInPalette.NeonCore, Color.Transparent, DriveInAccent)
     else -> NavEntryLook(Color.Transparent, DriveInPalette.TextSecondary, Color.Transparent)
 }
 

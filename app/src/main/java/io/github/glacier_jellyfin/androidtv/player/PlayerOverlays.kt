@@ -79,6 +79,7 @@ import io.github.glacier_jellyfin.androidtv.detail.TrackKind
 import io.github.glacier_jellyfin.androidtv.detail.TrackPanel
 import io.github.glacier_jellyfin.androidtv.detail.trackOptions
 import io.github.glacier_jellyfin.androidtv.ui.Artwork
+import io.github.mbustos27.nixie.tv.designsystem.asAccentText
 
 /** The detail page's track sheet, applied immediately while playing. */
 @Composable
@@ -200,7 +201,8 @@ private fun ChapterCard(
         Text(
             chapter.name,
             style = GlacierText.body(18, FontWeight.SemiBold),
-            color = if (focused) accent else GlacierColors.Ice,
+            // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+            color = if (focused) accent.asAccentText() else GlacierColors.Ice,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 10.dp),

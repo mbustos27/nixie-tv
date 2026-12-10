@@ -2,7 +2,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Nixie contributors -->
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <resources>
-    <string name="nixie_settings_accent_theme">Este tema tiene sus propios colores, así que el color de acento no se ve en él.</string>
+    <string name="nixie_settings_accent_theme">El foco, los botones, las pestañas elegidas, las barras de progreso y los controles del reproductor. Cada tema guarda el suyo.</string>
     <string name="nixie_based_on">Basado en Glacier</string>
     <string name="nixie_based_on_sub">Nixie for TV se basa en Glacier de sus autores, bajo la GPL-3.0</string>
     <string name="nixie_settings_theme">Tema</string>
@@ -11,6 +11,30 @@
     <string name="nixie_theme_cinematic">Cinematic</string>
     <string name="nixie_theme_editorial">Editorial</string>
     <string name="nixie_theme_glacier">Glacier (original)</string>
+    <!-- TV 1.3 (con el escritorio 1.14): las paletas, bajo el tema. -->
+    <string name="nixie_settings_palette">Paleta</string>
+    <string name="nixie_settings_palette_sub">Colorea los fondos, los paneles, el cristal y los bordes. Las imágenes, el reproductor y el color de acento no cambian. Cada tema guarda la suya: esta es la de %1$s.</string>
+    <string name="nixie_palette_sunset">Atardecer (predeterminada)</string>
+    <string name="nixie_palette_dusk">Anochecer</string>
+    <string name="nixie_palette_diner">Diner</string>
+    <string name="nixie_palette_midnight">Medianoche</string>
+    <string name="nixie_palette_velvet">Terciopelo (predeterminada)</string>
+    <string name="nixie_palette_noir">Noir</string>
+    <string name="nixie_palette_sepia">Sepia</string>
+    <string name="nixie_palette_steel">Acero</string>
+    <string name="nixie_palette_rose">Rosa (predeterminada)</string>
+    <string name="nixie_palette_paper">Papel</string>
+    <string name="nixie_palette_ink">Tinta</string>
+    <string name="nixie_palette_graphite">Grafito</string>
+    <string name="nixie_accent_own">Propio del tema</string>
+    <string name="nixie_accent_red">Rojo</string>
+    <string name="nixie_accent_nixie">Nixie (predeterminado)</string>
+    <string name="nixie_accent_amber">Ámbar</string>
+    <string name="nixie_accent_green">Verde</string>
+    <string name="nixie_accent_teal">Verde azulado</string>
+    <string name="nixie_accent_blue">Azul</string>
+    <string name="nixie_accent_violet">Violeta</string>
+    <string name="nixie_accent_pink">Rosa</string>
     <string name="nixie_server_menu_remove">Quitar de esta TV</string>
     <string name="nixie_server_remove_title">¿Quitar %1$s de esta TV?</string>
     <string name="nixie_server_remove_body">Sus perfiles aquí se cierran y se olvidan. Las cuentas del servidor siguen, y el servidor se puede volver a añadir.</string>

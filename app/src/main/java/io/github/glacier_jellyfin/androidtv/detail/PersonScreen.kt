@@ -88,6 +88,7 @@ import io.github.glacier_jellyfin.androidtv.ui.PageEdge
 import io.github.glacier_jellyfin.androidtv.ui.PosterCard
 import io.github.glacier_jellyfin.androidtv.ui.UiEvent
 import io.github.glacier_jellyfin.androidtv.ui.yearText
+import io.github.mbustos27.nixie.tv.designsystem.asAccentText
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -447,7 +448,8 @@ private fun PersonFacts(person: PersonDetails) {
             Text(
                 stringResource(R.string.detail_cast).uppercase(),
                 style = GlacierText.body(15, FontWeight.Bold).copy(letterSpacing = 0.09.em),
-                color = accent,
+                // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+                color = accent.asAccentText(),
             )
         }
         val count = person.credits.size

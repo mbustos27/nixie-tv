@@ -74,6 +74,7 @@ import io.github.glacier_jellyfin.androidtv.ui.UiEvent
 import io.github.glacier_jellyfin.androidtv.ui.ratingText
 import io.github.glacier_jellyfin.androidtv.ui.runtimeText
 import io.github.glacier_jellyfin.androidtv.ui.seasonLabel
+import io.github.mbustos27.nixie.tv.designsystem.asAccentText
 
 private const val BACKDROP = 760
 
@@ -259,8 +260,14 @@ private fun Facts(details: SeerrDetails) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
         details.rating?.let {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(GlacierIcons.Star, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
-                Text(ratingText(it), style = GlacierText.body(20, FontWeight.Bold), color = accent)
+                // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+                Icon(
+                    GlacierIcons.Star,
+                    contentDescription = null,
+                    tint = accent.asAccentText(),
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(ratingText(it), style = GlacierText.body(20, FontWeight.Bold), color = accent.asAccentText())
             }
         }
         if (facts.isNotEmpty()) {

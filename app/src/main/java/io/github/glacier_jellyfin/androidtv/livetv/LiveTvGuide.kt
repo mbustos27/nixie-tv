@@ -69,6 +69,7 @@ import io.github.glacier_jellyfin.androidtv.core.designsystem.SpinningDiamond
 import io.github.glacier_jellyfin.androidtv.core.designsystem.endKey
 import io.github.glacier_jellyfin.androidtv.core.designsystem.startKey
 import io.github.glacier_jellyfin.androidtv.ui.HoldOkMark
+import io.github.mbustos27.nixie.tv.designsystem.asAccentText
 import java.util.UUID
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -400,7 +401,8 @@ private fun GuideRow(
                     Text(
                         it,
                         style = GlacierText.mono(16),
-                        color = if (selected) accent else GlacierColors.Mist,
+                        // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+                        color = if (selected) accent.asAccentText() else GlacierColors.Mist,
                     )
                 }
                 Row(
@@ -483,8 +485,9 @@ private fun GuideBox(
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        val ink = if (focused) GlacierColors.Void else GlacierColors.Ice
-        val soft = if (focused) GlacierColors.Void.copy(alpha = 0.75f) else GlacierColors.Mist
+        // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
+        val ink = if (focused) GlacierColors.OnAccent else GlacierColors.Ice
+        val soft = if (focused) GlacierColors.OnAccent.copy(alpha = 0.75f) else GlacierColors.Mist
         if (program != null) {
             Row(
                 Modifier.fillMaxWidth(),

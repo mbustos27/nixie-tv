@@ -86,8 +86,8 @@ private fun LibraryHeader(
 
 /** Chips: pink with Night text when focused; the chosen one underlined in pink; the rest on a dark tile. */
 internal fun driveInChip(focused: Boolean, active: Boolean): NavEntryLook = when {
-    focused -> NavEntryLook(DriveInPalette.Pink, DriveInPalette.Night, DriveInPalette.Pink)
-    active -> NavEntryLook(DriveInPalette.Tile, DriveInPalette.NeonCore, DriveInPalette.BoardRim, DriveInPalette.Pink)
+    focused -> NavEntryLook(DriveInAccent, DriveInOnAccent, DriveInAccent)
+    active -> NavEntryLook(DriveInPalette.Tile, DriveInPalette.NeonCore, DriveInPalette.BoardRim, DriveInAccent)
     else -> NavEntryLook(DriveInPalette.Tile, DriveInPalette.TextSecondary, Color.Transparent)
 }
 
@@ -97,8 +97,8 @@ internal fun driveInLetter(
     current: Boolean,
     available: Boolean,
 ): NavEntryLook = when {
-    focused -> NavEntryLook(DriveInPalette.Pink, DriveInPalette.Night, Color.Transparent)
-    current -> NavEntryLook(Color.Transparent, DriveInPalette.NeonCore, Color.Transparent, DriveInPalette.Pink)
+    focused -> NavEntryLook(DriveInAccent, DriveInOnAccent, Color.Transparent)
+    current -> NavEntryLook(Color.Transparent, DriveInPalette.NeonCore, Color.Transparent, DriveInAccent)
     available -> NavEntryLook(Color.Transparent, DriveInPalette.TextSecondary, Color.Transparent)
     else -> NavEntryLook(Color.Transparent, DriveInPalette.TextSecondary.copy(alpha = 0.3f), Color.Transparent)
 }
@@ -132,7 +132,7 @@ internal val DriveInBrowse = BrowseSlots(
 @Composable
 private fun Crumb(text: String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(DriveInPalette.Pink))
+        Box(Modifier.size(8.dp).clip(CircleShape).background(DriveInAccent))
         Text(
             text,
             style = GlacierText.body(17, FontWeight.Bold).copy(letterSpacing = 0.18.em),
@@ -228,14 +228,14 @@ private fun BoxScope.EpisodeStill(
     }
     if (played) {
         Canvas(Modifier.align(Alignment.BottomEnd).padding(14.dp).size(30.dp)) {
-            drawRoundRect(DriveInPalette.Pink, cornerRadius = CornerRadius(6.dp.toPx()))
+            drawRoundRect(DriveInAccent, cornerRadius = CornerRadius(6.dp.toPx()))
             val s = size.width
             val path = Path().apply {
                 moveTo(s * 0.26f, s * 0.52f)
                 lineTo(s * 0.43f, s * 0.68f)
                 lineTo(s * 0.74f, s * 0.34f)
             }
-            drawPath(path, DriveInPalette.Night, style = Stroke(2.6.dp.toPx()))
+            drawPath(path, DriveInOnAccent, style = Stroke(2.6.dp.toPx()))
         }
     } else if (progress != null) {
         Bar(progress, Modifier.align(Alignment.BottomCenter).padding(start = 14.dp, end = 14.dp, bottom = 14.dp))
@@ -252,7 +252,7 @@ private fun Bar(
     Canvas(modifier.fillMaxWidth().height(height)) {
         drawRoundRect(DriveInPalette.Tile, cornerRadius = CornerRadius(1.dp.toPx()))
         drawRoundRect(
-            DriveInPalette.Pink,
+            DriveInAccent,
             size = Size(size.width * progress.coerceIn(0f, 1f), size.height),
             cornerRadius = CornerRadius(1.dp.toPx()),
         )
@@ -271,21 +271,22 @@ internal val DriveInItem = ItemSlots(
 )
 
 // ---- the player ----------------------------------------------------------------------------------------------------
+// TV 1.3: the player keeps Drive-in's own colors in every palette (DriveInPalette.Own), as desktop's player does.
 
 /** The OSD's shade: night falling from the top and rising from the bottom, warm, never blurred. */
 private fun DrawScope.osdShade(top: Boolean) {
     drawRect(
         if (top) {
             Brush.verticalGradient(
-                0f to DriveInPalette.Night2.copy(alpha = 0.94f),
-                0.55f to DriveInPalette.Night.copy(alpha = 0.55f),
+                0f to DriveInPalette.Own.Night2.copy(alpha = 0.94f),
+                0.55f to DriveInPalette.Own.Night.copy(alpha = 0.55f),
                 1f to Color.Transparent,
             )
         } else {
             Brush.verticalGradient(
                 0f to Color.Transparent,
-                0.4f to DriveInPalette.Night.copy(alpha = 0.7f),
-                1f to DriveInPalette.Night2.copy(alpha = 0.96f),
+                0.4f to DriveInPalette.Own.Night.copy(alpha = 0.7f),
+                1f to DriveInPalette.Own.Night2.copy(alpha = 0.96f),
             )
         },
     )
@@ -304,21 +305,22 @@ private fun BoxScope.SeekBar(
         val track = (if (focused) 12.dp else 8.dp).toPx()
         val top = (size.height - track) / 2
         val corner = CornerRadius(2.dp.toPx())
-        drawRoundRect(DriveInPalette.Tile, Offset(0f, top), Size(size.width, track), corner)
+        drawRoundRect(DriveInPalette.Own.Tile, Offset(0f, top), Size(size.width, track), corner)
         drawRoundRect(
-            DriveInPalette.TextSecondary.copy(alpha = 0.28f),
+            DriveInPalette.Own.TextSecondary.copy(alpha = 0.28f),
             Offset(0f, top),
             Size(size.width * buffered, track),
             corner,
         )
-        drawRoundRect(DriveInPalette.Pink, Offset(0f, top), Size(size.width * position, track), corner)
+        drawRoundRect(DriveInAccent, Offset(0f, top), Size(size.width * position, track), corner)
+        val hatch = DriveInPalette.Kicker.copy(alpha = 0.7f)
         for (segment in segments) {
             val x0 = size.width * segment.start
             val x1 = size.width * segment.endInclusive
             var x = x0
             while (x < x1) {
                 drawLine(
-                    DriveInPalette.Kicker.copy(alpha = 0.7f),
+                    hatch,
                     Offset(x, top + track),
                     Offset((x + track).coerceAtMost(x1), top),
                     1.5.dp.toPx(),
@@ -328,7 +330,7 @@ private fun BoxScope.SeekBar(
         }
         for (c in chapters) {
             drawRect(
-                DriveInPalette.Night,
+                DriveInPalette.Own.Night,
                 Offset(size.width * c - 1.dp.toPx(), top - 2.dp.toPx()),
                 Size(2.dp.toPx(), track + 4.dp.toPx()),
             )
@@ -337,10 +339,10 @@ private fun BoxScope.SeekBar(
         val center = Offset(size.width * position, size.height / 2)
         if (focused) {
             for (i in 3 downTo 1) {
-                drawCircle(DriveInPalette.Pink.copy(alpha = 0.16f * (4 - i)), knob + i * 4.dp.toPx(), center)
+                drawCircle(DriveInAccent.copy(alpha = 0.16f * (4 - i)), knob + i * 4.dp.toPx(), center)
             }
         }
-        drawCircle(DriveInPalette.Pink, knob, center)
+        drawCircle(DriveInAccent, knob, center)
         drawCircle(DriveInPalette.NeonCore, knob * 0.5f, center)
     }
 }
@@ -362,7 +364,7 @@ private fun Times(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).padding(horizontal = 24.dp),
         )
-        remaining?.let { Text(it, style = GlacierText.mono(22), color = DriveInPalette.TextSecondary) }
+        remaining?.let { Text(it, style = GlacierText.mono(22), color = DriveInPalette.Own.TextSecondary) }
     }
 }
 
@@ -377,8 +379,13 @@ private fun SkipFace(
         Modifier
             .height(68.dp)
             .clip(Radius)
-            .background(if (focused) DriveInPalette.Pink else DriveInPalette.BoardTop.copy(alpha = 0.92f))
-            .border(2.dp, if (focused) DriveInPalette.NeonCore else DriveInPalette.BoardRim, Radius)
+            .background(if (focused) DriveInAccent else DriveInPalette.Own.BoardTop.copy(alpha = 0.92f))
+            // Nixie TV 1.3: the player keeps the theme's own palette; its rim takes the accent's hue as the boards' do
+            .border(
+                2.dp,
+                if (focused) DriveInPalette.NeonCore else DriveInPalette.inAccentHue(DriveInPalette.Own.BoardRim),
+                Radius,
+            )
             .padding(start = 28.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(18.dp),
@@ -386,7 +393,7 @@ private fun SkipFace(
         Text(
             label,
             style = GlacierText.body(22, FontWeight.SemiBold),
-            color = if (focused) DriveInPalette.Night else DriveInPalette.NeonCore,
+            color = if (focused) DriveInOnAccent else DriveInPalette.NeonCore,
         )
         NixieReadout(remainingSeconds.toString(), height = 44.dp)
     }
@@ -407,10 +414,10 @@ internal fun Modifier.panelBoard(): Modifier = this
     .clip(Radius)
     .background(
         Brush.verticalGradient(
-            listOf(DriveInPalette.BoardTop.copy(alpha = 0.96f), DriveInPalette.BoardBottom.copy(alpha = 0.98f)),
+            listOf(DriveInPalette.Own.BoardTop.copy(alpha = 0.96f), DriveInPalette.Own.BoardBottom.copy(alpha = 0.98f)),
         ),
     )
-    .border(1.dp, DriveInPalette.BoardRim, Radius)
+    .border(1.dp, DriveInPalette.inAccentHue(DriveInPalette.Own.BoardRim), Radius) // Nixie TV 1.3: as SkipFace's
 
 internal val DriveInPlayer = PlayerSlots(
     osdScrim = { top -> osdShade(top) },
@@ -439,8 +446,9 @@ internal fun Modifier.marqueeBoard(): Modifier = this
     .drawBehind {
         val y = size.height - 4.dp.toPx()
         var x = 14.dp.toPx()
+        val halo = DriveInPalette.Peach.copy(alpha = 0.14f)
         while (x <= size.width - 14.dp.toPx()) {
-            drawCircle(DriveInPalette.Peach.copy(alpha = 0.14f), 4.dp.toPx(), Offset(x, y))
+            drawCircle(halo, 4.dp.toPx(), Offset(x, y))
             drawCircle(DriveInPalette.NeonCore.copy(alpha = 0.7f), 1.6.dp.toPx(), Offset(x, y))
             x += 22.dp.toPx()
         }

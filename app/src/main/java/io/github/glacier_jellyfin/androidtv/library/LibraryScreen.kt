@@ -1218,8 +1218,9 @@ private fun RailLetter(
         Text(
             letter.toString(),
             style = GlacierText.body(14, FontWeight.Bold),
+            // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
             color = look?.foreground ?: when {
-                focused -> GlacierColors.Void
+                focused -> GlacierColors.OnAccent
                 current -> GlacierColors.Ice
                 available -> GlacierColors.Mist
                 else -> Color(0x38E8F4F7)

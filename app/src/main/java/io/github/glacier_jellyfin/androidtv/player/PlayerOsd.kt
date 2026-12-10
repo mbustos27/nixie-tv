@@ -68,6 +68,7 @@ import io.github.glacier_jellyfin.androidtv.core.designsystem.LocalAccent
 import io.github.glacier_jellyfin.androidtv.core.designsystem.PillShape
 import io.github.glacier_jellyfin.androidtv.ui.seasonLabel
 import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
+import io.github.mbustos27.nixie.tv.designsystem.asAccentText
 import io.github.mbustos27.nixie.tv.play.rememberEndsAtClock
 import java.time.LocalTime
 import java.util.Locale
@@ -491,7 +492,8 @@ private fun ScrubPreview(
                 Text(
                     (if (deltaMs >= 0) "+" else "−") + formatTime(kotlin.math.abs(deltaMs)),
                     style = GlacierText.mono(18),
-                    color = accent,
+                    // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+                    color = accent.asAccentText(),
                 )
             }
         }
@@ -542,7 +544,8 @@ internal fun LabelButton(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            val color = if (focused || primary) GlacierColors.Void else GlacierColors.Ice
+            // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
+            val color = if (focused || primary) GlacierColors.OnAccent else GlacierColors.Ice
             Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(23.dp))
             Text(label, style = GlacierText.body(19, FontWeight.SemiBold), color = color)
         }
@@ -577,7 +580,8 @@ internal fun ControlButton(
             Icon(
                 icon,
                 contentDescription = description,
-                tint = if (focused) GlacierColors.Void else GlacierColors.Ice,
+                // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
+                tint = if (focused) GlacierColors.OnAccent else GlacierColors.Ice,
                 modifier = Modifier.size(if (big) 30.dp else 24.dp),
             )
         }

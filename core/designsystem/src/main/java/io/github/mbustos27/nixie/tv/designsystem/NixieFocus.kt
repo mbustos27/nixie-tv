@@ -28,6 +28,8 @@ fun Modifier.themedFocusFrame(
     if (!focused) return if (unfocusedBorder.alpha == 0f) this else border(borderWidth.dp, unfocusedBorder, shape)
     return this
         .drawWithContent {
+            // The glow is the theme's accent: an accent picked in Settings takes its place. The inner border stays.
+            val outer = NixieTheme.accent(look.outer)
             val glow = look.glowWidth.toPx()
             val strokes = look.glowStrokes.coerceAtLeast(1)
             for (i in strokes downTo 1) {
@@ -35,7 +37,7 @@ fun Modifier.themedFocusFrame(
                 val reach = glow * i / strokes
                 val outline = shape.createOutline(Size(size.width + reach, size.height + reach), layoutDirection, this)
                 translate(-reach / 2, -reach / 2) {
-                    drawOutline(outline, look.outer.copy(alpha = look.outer.alpha * (0.55f / i)), style = Stroke(reach))
+                    drawOutline(outline, outer.copy(alpha = outer.alpha * (0.55f / i)), style = Stroke(reach))
                 }
             }
             drawContent()

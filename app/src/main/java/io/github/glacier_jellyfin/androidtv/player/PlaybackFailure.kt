@@ -44,6 +44,7 @@ import io.github.glacier_jellyfin.androidtv.core.designsystem.PillButton
 import io.github.glacier_jellyfin.androidtv.diagnostics.LogShare
 import io.github.glacier_jellyfin.androidtv.diagnostics.QrImage
 import io.github.glacier_jellyfin.androidtv.update.DialogMark
+import io.github.mbustos27.nixie.tv.designsystem.asAccentText
 import io.github.mbustos27.nixie.tv.diagnostics.NixieLogAsk
 
 /**
@@ -86,7 +87,8 @@ internal fun PlaybackFailureCard(
                         Text(
                             it.uppercase(),
                             style = GlacierText.label(17, 0.08),
-                            color = LocalAccent.current.main,
+                            // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+                            color = LocalAccent.current.main.asAccentText(),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )

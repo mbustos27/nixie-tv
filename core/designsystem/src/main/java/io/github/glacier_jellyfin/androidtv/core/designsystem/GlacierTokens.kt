@@ -37,6 +37,11 @@ object GlacierColors {
 
     val Ice get() = NixieTheme.tokens.ice.takeOrElse { Color(0xFFE8F4F7) }
     val Mist get() = NixieTheme.tokens.mist.takeOrElse { Color(0xFF8FA6B3) }
+
+    // Nixie: text and icons on an accent fill, and a plate's tint there. Glacier writes Void on the accent; with an
+    // accent picked in Settings (NixieAccent) it is black or white, whichever reads at 4.5:1.
+    val OnAccent get() = NixieTheme.onAccent(Void)
+    val OnAccentTint get() = NixieTheme.onAccentTint(Void)
 }
 
 /**
@@ -62,9 +67,10 @@ enum class Accent(
     Firn(Color(0xFFCFE4EC), Color(0xFF8FB3C2)),
     ;
 
-    // Nixie: a theme with an accent of its own (Drive-in's hot pink) shows it in place of the profile's pick.
-    val main: Color get() = NixieTheme.tokens.accentMain.takeOrElse { swatchMain }
-    val deep: Color get() = NixieTheme.tokens.accentDeep.takeOrElse { swatchDeep }
+    // Nixie: a theme with an accent of its own (Drive-in's hot pink) shows it in place of the profile's pick, and an
+    // accent picked for the theme in Settings (NixieAccent) in place of both.
+    val main: Color get() = NixieTheme.accent(NixieTheme.tokens.accentMain.takeOrElse { swatchMain })
+    val deep: Color get() = NixieTheme.accentDeep(NixieTheme.tokens.accentDeep.takeOrElse { swatchDeep })
 }
 
 // Nixie: a theme's one radius (Drive-in: 8) replaces all three.

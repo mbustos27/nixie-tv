@@ -56,7 +56,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -96,6 +95,7 @@ import io.github.glacier_jellyfin.androidtv.core.designsystem.focusFrame
 import io.github.glacier_jellyfin.androidtv.player.subtitleTypeface
 import io.github.glacier_jellyfin.androidtv.player.usesNative
 import io.github.glacier_jellyfin.androidtv.ui.Artwork
+import io.github.mbustos27.nixie.tv.designsystem.asAccentText
 
 /** A category on the left (design `pill()`): accent when focused, tinted when it is the open one. */
 @Composable
@@ -114,8 +114,9 @@ internal fun CategoryPill(
         modifier = modifier.fillMaxWidth(),
     ) { focused ->
         if (focused) LaunchedEffect(Unit) { onFocused() }
+        // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
         val color = when {
-            focused -> GlacierColors.Void
+            focused -> GlacierColors.OnAccent
             active -> GlacierColors.Ice
             else -> GlacierColors.Mist
         }
@@ -231,7 +232,8 @@ internal fun OptionCard(
                 Text(
                     sub,
                     style = GlacierText.body(17, if (highlighted) FontWeight.SemiBold else FontWeight.Normal),
-                    color = if (highlighted) accent else GlacierColors.Mist,
+                    // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+                    color = if (highlighted) accent.asAccentText() else GlacierColors.Mist,
                 )
             }
             trailing?.invoke()
@@ -341,7 +343,8 @@ private fun CardIconButton(
             Icon(
                 icon,
                 contentDescription = contentDescription,
-                tint = if (on) GlacierColors.Void else GlacierColors.Mist,
+                // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
+                tint = if (on) GlacierColors.OnAccent else GlacierColors.Mist,
                 modifier = Modifier.size(24.dp),
             )
         }
@@ -467,7 +470,8 @@ internal fun ToggleSwitch(
                     .offset { IntOffset((knob + 2.dp).roundToPx(), 6.dp.roundToPx()) }
                     .size(36.dp)
                     .clip(CircleShape)
-                    .background(if (checked) GlacierColors.Void else GlacierColors.Ice),
+                    // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
+                    .background(if (checked) GlacierColors.OnAccent else GlacierColors.Ice),
             )
         }
     }
@@ -498,8 +502,9 @@ internal fun ChoicePills(
                 enabled = enabled,
                 unfocusedBorder = if (active) accent.copy(alpha = 0.45f) else Color.Transparent,
             ) { focused ->
+                // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
                 val color = when {
-                    focused -> GlacierColors.Void
+                    focused -> GlacierColors.OnAccent
                     active -> GlacierColors.Ice
                     else -> GlacierColors.Mist
                 }
@@ -551,8 +556,15 @@ internal fun ChoicePills(
     }
 }
 
-/** One accent to pick: its name and colour. */
-internal data class Swatch(val label: String, val color: Color)
+/**
+ * One accent to pick: its name and color. Nixie (TV 1.3, desktop 1.14's palettes): with an [inset], a palette's chip
+ * instead: a rounded square of the page's ground ([color]) with a surface ([inset]) on it, chosen in the accent.
+ */
+internal data class Swatch(
+    val label: String,
+    val color: Color,
+    val inset: Color? = null,
+)
 
 /** The accent swatches (design: 150 wide, gradient chip, name and hex below; the active one in its colour). */
 @Composable
@@ -588,32 +600,58 @@ internal fun SwatchPicker(
                 onClick = { onSelect(index) },
                 modifier = Modifier.width(150.dp).then(if (active) Modifier.focusRequester(chosen) else Modifier),
             ) { focused ->
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(64.dp)
-                        .focusFrame(
-                            focused,
-                            shape,
-                            unfocusedBorder = if (active) swatch.color else GlacierColors.GlassBorder2,
-                        )
-                        .clip(shape)
-                        .background(Brush.linearGradient(listOf(swatch.color, swatch.color.copy(alpha = 0.53f)))),
-                )
+                val inset = swatch.inset
+                if (inset != null) {
+                    // Nixie (TV 1.3): a palette's chip, the chosen one ringed in the accent.
+                    PaletteChip(swatch.color, inset, focused, if (active) accent else GlacierColors.GlassBorder2)
+                } else {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(64.dp)
+                            .focusFrame(
+                                focused,
+                                shape,
+                                unfocusedBorder = if (active) swatch.color else GlacierColors.GlassBorder2,
+                            )
+                            .clip(shape)
+                            .background(Brush.linearGradient(listOf(swatch.color, swatch.color.copy(alpha = 0.53f)))),
+                    )
+                }
                 Text(
                     swatch.label,
                     style = GlacierText.body(16, FontWeight.SemiBold),
-                    color = if (active) accent else GlacierColors.Ice,
+                    // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+                    color = if (active) accent.asAccentText() else GlacierColors.Ice,
                     modifier = Modifier.padding(top = 10.dp),
                 )
-                Text(
-                    "#%06x".format(swatch.color.toArgb() and 0xFFFFFF),
-                    style = GlacierText.mono(14),
-                    color = GlacierColors.Mist,
-                    modifier = Modifier.padding(top = 10.dp),
-                )
+                // Nixie: names only under the swatches; Glacier's hex line ("#3e63dd") is gone (TV 1.3).
             }
         }
+    }
+}
+
+/**
+ * Nixie (TV 1.3, desktop 1.14): a palette's chip, a rounded square (never a pill) of the page's [ground] with a
+ * [surface] inset on it, as the palette draws them.
+ */
+@Composable
+private fun PaletteChip(
+    ground: Color,
+    surface: Color,
+    focused: Boolean,
+    border: Color,
+) {
+    val shape = RoundedCornerShape(GlacierShapes.RadiusMd)
+    Box(
+        Modifier
+            .size(112.dp)
+            .focusFrame(focused, shape, unfocusedBorder = border)
+            .clip(shape)
+            .background(ground)
+            .padding(start = 18.dp, top = 40.dp, end = 18.dp, bottom = 18.dp),
+    ) {
+        Box(Modifier.fillMaxSize().clip(RoundedCornerShape(6.dp)).background(surface))
     }
 }
 
@@ -636,7 +674,8 @@ internal fun ValueButton(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            val color = if (focused) GlacierColors.Void else GlacierColors.Ice
+            // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
+            val color = if (focused) GlacierColors.OnAccent else GlacierColors.Ice
             Text(value, style = GlacierText.body(19, FontWeight.SemiBold), color = color)
             Icon(GlacierIcons.ChevronRight, contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
         }
@@ -792,8 +831,9 @@ private fun LanguageRow(
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val shape = RoundedCornerShape(GlacierShapes.RadiusMd)
+    // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
     val foreground = when {
-        focused -> GlacierColors.Void
+        focused -> GlacierColors.OnAccent
         selected -> accent
         else -> GlacierColors.Ice
     }
@@ -815,7 +855,11 @@ private fun LanguageRow(
             color = foreground,
             modifier = Modifier.weight(1f),
         )
-        Text(entry.hint, style = GlacierText.mono(15), color = if (focused) GlacierColors.Void else GlacierColors.Mist)
+        Text(
+            entry.hint,
+            style = GlacierText.mono(15),
+            color = if (focused) GlacierColors.OnAccent else GlacierColors.Mist,
+        )
         Box(Modifier.size(22.dp)) {
             if (selected) {
                 Icon(

@@ -61,8 +61,9 @@ fun FilterChip(
     val holdMark = onLongClick != null && focused
     // Nixie: a theme's chip colours and its mark for the active chip (NixieSlots.browse.chip).
     val look = NixieTheme.slots.browse.chip?.invoke(focused, active)
+    // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
     val labelColor = look?.foreground ?: when {
-        focused -> GlacierColors.Void
+        focused -> GlacierColors.OnAccent
         active -> GlacierColors.Ice
         else -> GlacierColors.Mist
     }
@@ -117,7 +118,8 @@ fun FilterChip(
                 Text(label, style = GlacierText.body(fontSize, FontWeight.SemiBold), color = labelColor)
             }
             // With options, the focused chip shows the mark that says holding OK opens them; unfocused it takes no room.
-            if (holdMark) HoldOkMark(true, GlacierColors.Void, size = 22)
+            // Nixie: in the label's colour, which is the focused fill's text colour (GlacierColors.OnAccent).
+            if (holdMark) HoldOkMark(true, labelColor, size = 22)
         }
     }
 }

@@ -68,7 +68,8 @@ fun SortButton(
     val accent = LocalAccent.current.main
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val foreground = if (focused) GlacierColors.Void else GlacierColors.Ice
+    // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
+    val foreground = if (focused) GlacierColors.OnAccent else GlacierColors.Ice
     Row(
         modifier
             .focusScale(focused)
@@ -122,7 +123,8 @@ fun ToolbarButton(
     val accent = LocalAccent.current.main
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val foreground = if (focused) GlacierColors.Void else GlacierColors.Ice
+    // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
+    val foreground = if (focused) GlacierColors.OnAccent else GlacierColors.Ice
     Row(
         modifier
             .focusScale(focused)
@@ -209,8 +211,9 @@ private fun SortOption(
     val accent = LocalAccent.current.main
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
+    // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
     val foreground = when {
-        focused -> GlacierColors.Void
+        focused -> GlacierColors.OnAccent
         active -> accent
         else -> GlacierColors.Ice
     }

@@ -203,8 +203,9 @@ private fun Caret() {
 private fun FieldTag(focused: Boolean, editing: Boolean) {
     val accent = LocalAccent.current.main
     val solid = focused && !editing
+    // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
     val foreground = when {
-        solid -> GlacierColors.Void
+        solid -> GlacierColors.OnAccent
         focused -> GlacierColors.Ice
         else -> GlacierColors.Mist
     }

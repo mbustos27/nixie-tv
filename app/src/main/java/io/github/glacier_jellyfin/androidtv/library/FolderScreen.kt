@@ -134,6 +134,7 @@ import io.github.glacier_jellyfin.androidtv.ui.LocalCardSizes
 import io.github.glacier_jellyfin.androidtv.ui.PageEdge
 import io.github.glacier_jellyfin.androidtv.ui.UiEvent
 import io.github.glacier_jellyfin.androidtv.ui.runtimeText
+import io.github.mbustos27.nixie.tv.designsystem.asAccentText
 import io.github.mbustos27.nixie.tv.library.nixieFocusFirst
 import java.time.LocalDateTime
 import java.time.YearMonth
@@ -795,7 +796,8 @@ private fun Backdrop(media: FolderMedia?, video: InlineVideoState, inFront: Bool
                                 Icon(
                                     GlacierIcons.Play,
                                     contentDescription = null,
-                                    tint = GlacierColors.Void,
+                                    // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
+                                    tint = GlacierColors.OnAccent,
                                     modifier = Modifier.size(32.dp),
                                 )
                             }
@@ -998,7 +1000,8 @@ internal fun FolderTile(
             MarqueeText(
                 folder.name,
                 style = GlacierText.body(19, FontWeight.SemiBold),
-                color = if (focused) accent.main else GlacierColors.Ice,
+                // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+                color = if (focused) accent.main.asAccentText() else GlacierColors.Ice,
                 active = focused,
                 modifier = Modifier.weight(1f),
             )
@@ -1039,7 +1042,8 @@ private fun PhotoCard(
         MarqueeText(
             photo.name,
             style = GlacierText.body(19, FontWeight.SemiBold),
-            color = if (focused) accent.main else GlacierColors.Ice,
+            // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+            color = if (focused) accent.main.asAccentText() else GlacierColors.Ice,
             active = focused,
             modifier = Modifier.padding(top = 12.dp),
         )

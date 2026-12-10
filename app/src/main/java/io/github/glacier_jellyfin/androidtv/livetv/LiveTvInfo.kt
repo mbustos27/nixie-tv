@@ -60,6 +60,7 @@ import io.github.glacier_jellyfin.androidtv.player.audioOutput
 import io.github.glacier_jellyfin.androidtv.player.streamStats
 import io.github.glacier_jellyfin.androidtv.ui.Artwork
 import io.github.glacier_jellyfin.androidtv.ui.runtimeText
+import io.github.mbustos27.nixie.tv.designsystem.asAccentText
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
@@ -405,7 +406,8 @@ private fun StationLabel(
         append(clockText(program.startMs))
         if (left != null) {
             append(" · ")
-            withStyle(SpanStyle(color = accent)) { append(left) }
+            // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+            withStyle(SpanStyle(color = accent.asAccentText())) { append(left) }
         }
     }
     val showThumb = reserveThumb && program.imageUrl != null && width >= THUMB_MIN_LABEL

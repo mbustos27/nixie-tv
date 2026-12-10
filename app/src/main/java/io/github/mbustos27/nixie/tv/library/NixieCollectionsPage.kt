@@ -102,7 +102,7 @@ fun NixieOrderButton(
     val accent = LocalAccent.current.main
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val foreground = if (focused) GlacierColors.Void else GlacierColors.Ice
+    val foreground = if (focused) GlacierColors.OnAccent else GlacierColors.Ice
     Row(
         modifier
             .testTag(NixieCollectionsPage.ORDER_TAG)

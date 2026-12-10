@@ -78,6 +78,7 @@ import io.github.glacier_jellyfin.androidtv.ui.ProgressBar
 import io.github.glacier_jellyfin.androidtv.ui.ratingText
 import io.github.glacier_jellyfin.androidtv.ui.runtimeText
 import io.github.glacier_jellyfin.androidtv.ui.yearText
+import io.github.mbustos27.nixie.tv.designsystem.asAccentText
 import io.github.mbustos27.nixie.tv.detail.cardReturn
 import io.github.mbustos27.nixie.tv.detail.cardReturnPage
 import io.github.mbustos27.nixie.tv.detail.rememberCardReturn
@@ -154,7 +155,8 @@ fun CollectionDetail(
                                     Text(
                                         stringResource(R.string.collection_chip).uppercase(),
                                         style = GlacierText.body(15, FontWeight.Bold).copy(letterSpacing = 0.09.em),
-                                        color = accent,
+                                        // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+                                        color = accent.asAccentText(),
                                     )
                                 }
                                 val kindLabel = when {
@@ -337,11 +339,17 @@ private fun CollectionFacts(collection: MediaItem, items: List<MediaItem>) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
         if (ratings.isNotEmpty()) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(GlacierIcons.Star, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+                // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+                Icon(
+                    GlacierIcons.Star,
+                    contentDescription = null,
+                    tint = accent.asAccentText(),
+                    modifier = Modifier.size(18.dp),
+                )
                 Text(
                     stringResource(R.string.collection_average, ratingText(ratings.average().toFloat())),
                     style = GlacierText.body(20, FontWeight.Bold),
-                    color = accent,
+                    color = accent.asAccentText(),
                 )
             }
         }

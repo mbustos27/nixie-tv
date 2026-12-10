@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Launcher banner: 320 x 180 px at xhdpi (160 x 90 dp). The 2026-12-06 logo's nixie tube on its dark plate and NIXIE
+<!-- Launcher banner: 320 x 180 px at xhdpi (160 x 90 dp). The logo's nixie tube on its warm charcoal plate (TV 1.3, with desktop 1.13) and NIXIE
      in the tube's neon, so the banner carries the app's name as the TV icon guidelines ask. The picture is
      drawable-xhdpi/nixie_banner.png, made by nixie's tools/icons/make_icons.py (make_tv.py); this wrapper keeps the
      banner's name, so it still overrides the main source set's banner at every density. -->

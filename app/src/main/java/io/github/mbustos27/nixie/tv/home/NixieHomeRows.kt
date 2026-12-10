@@ -58,6 +58,7 @@ import io.github.glacier_jellyfin.androidtv.ui.yearText
 import io.github.mbustos27.nixie.tv.data.ContinueWatchingRemovals
 import io.github.mbustos27.nixie.tv.data.NixieRowIds
 import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
+import io.github.mbustos27.nixie.tv.designsystem.asAccentText
 import java.util.UUID
 
 /*
@@ -118,7 +119,7 @@ fun NixieUndoCard(
                 Text(
                     stringResource(R.string.nixie_cw_undo),
                     style = GlacierText.body(17),
-                    color = if (focused) LocalAccent.current.main else GlacierColors.Mist,
+                    color = if (focused) LocalAccent.current.main.asAccentText() else GlacierColors.Mist,
                 )
             }
             ProgressBar(

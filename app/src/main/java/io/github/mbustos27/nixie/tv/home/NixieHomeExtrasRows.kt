@@ -52,6 +52,7 @@ import io.github.mbustos27.nixie.tv.data.NixieHoliday
 import io.github.mbustos27.nixie.tv.data.NixieHomeExtras
 import io.github.mbustos27.nixie.tv.data.NixieRowIds
 import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
+import io.github.mbustos27.nixie.tv.designsystem.asAccentText
 
 /*
  * TV 1.2 (rows): Home past Continue watching and Up next on a Silo profile (desktop 1.12's B6 and B7, desktop 1.13's
@@ -271,7 +272,7 @@ fun NixieTitleCard(
                 MarqueeText(
                     title,
                     style = GlacierText.body(19, FontWeight.SemiBold),
-                    color = if (focused) accent else GlacierColors.Ice,
+                    color = if (focused) accent.asAccentText() else GlacierColors.Ice,
                     active = focused,
                 )
                 Text(
@@ -305,12 +306,12 @@ fun NixieSeeAllCard(onClick: () -> Unit, modifier: Modifier = Modifier) {
                 Text(
                     stringResource(R.string.nixie_home_see_all),
                     style = GlacierText.body(22, FontWeight.SemiBold),
-                    color = if (focused) GlacierColors.Void else GlacierColors.Ice,
+                    color = if (focused) GlacierColors.OnAccent else GlacierColors.Ice,
                 )
                 Icon(
                     GlacierIcons.ChevronRight,
                     contentDescription = null,
-                    tint = if (focused) GlacierColors.Void else GlacierColors.Ice,
+                    tint = if (focused) GlacierColors.OnAccent else GlacierColors.Ice,
                     modifier = Modifier.size(26.dp),
                 )
             }

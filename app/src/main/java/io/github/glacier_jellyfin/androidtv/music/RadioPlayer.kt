@@ -65,6 +65,7 @@ import io.github.glacier_jellyfin.androidtv.livetv.clockText
 import io.github.glacier_jellyfin.androidtv.livetv.minutesLeft
 import io.github.glacier_jellyfin.androidtv.livetv.timeRange
 import io.github.glacier_jellyfin.androidtv.ui.HoldOkMark
+import io.github.mbustos27.nixie.tv.designsystem.asAccentText
 import kotlinx.coroutines.delay
 
 /**
@@ -129,7 +130,8 @@ internal fun BoxScope.RadioPlayer(
                         },
                     ).uppercase(),
                     style = GlacierText.body(16, FontWeight.Bold).copy(letterSpacing = 0.09.em),
-                    color = accent,
+                    // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+                    color = accent.asAccentText(),
                 )
             }
             Text(
@@ -413,7 +415,8 @@ private fun StationMain(
             Text(
                 station.name,
                 style = GlacierText.body(19, FontWeight.SemiBold),
-                color = if (current) accent else GlacierColors.Ice,
+                // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+                color = if (current) accent.asAccentText() else GlacierColors.Ice,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

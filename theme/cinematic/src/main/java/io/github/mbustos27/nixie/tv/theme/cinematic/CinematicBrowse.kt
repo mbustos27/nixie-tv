@@ -62,20 +62,25 @@ private fun LibraryHeader(
  */
 internal fun cinematicChip(focused: Boolean, active: Boolean): NavEntryLook = when {
     focused -> NavEntryLook(
-        background = CinematicPalette.Pink,
-        foreground = CinematicPalette.Night,
+        background = CinematicAccent,
+        foreground = CinematicOnAccent,
         border = CinematicPalette.Rim,
-        underline = if (active) CinematicPalette.Night else Color.Unspecified,
+        underline = if (active) CinematicOnAccent else Color.Unspecified,
     )
 
     active -> NavEntryLook(
         CinematicPalette.ChosenPlate,
         CinematicPalette.Text,
         Color.Transparent,
-        CinematicPalette.Pink,
+        CinematicChosenMark,
     )
 
-    else -> NavEntryLook(CinematicTokens.glassFill, CinematicPalette.TextSecondary, Color.Transparent)
+    // TV 1.3: the glass in the palette picked, as the tokens Glacier reads.
+    else -> NavEntryLook(
+        CinematicPalette.paletted(CinematicTokens.glassFill),
+        CinematicPalette.TextSecondary,
+        Color.Transparent,
+    )
 }
 
 /**
@@ -87,7 +92,7 @@ internal fun cinematicLetter(
     current: Boolean,
     available: Boolean,
 ): NavEntryLook = when {
-    focused -> NavEntryLook(CinematicPalette.Pink, CinematicPalette.Night, CinematicPalette.Rim)
+    focused -> NavEntryLook(CinematicAccent, CinematicOnAccent, CinematicPalette.Rim)
     current -> NavEntryLook(CinematicPalette.ChosenPlate, CinematicPalette.Text, Color.Transparent)
     available -> NavEntryLook(Color.Transparent, CinematicPalette.TextSecondary, Color.Transparent)
     else -> NavEntryLook(Color.Transparent, CinematicPalette.TextSecondary.copy(alpha = 0.32f), Color.Transparent)
@@ -105,12 +110,16 @@ private fun BoxScope.PosterArt(
     if (focused) Box(Modifier.fillMaxSize().drawBehind { drawRect(sheen(size)) })
 }
 
-/** The horizon: coral into pink, fading out (the shelf titles' line). */
-internal val HorizonStops = arrayOf(
-    0f to CinematicPalette.Coral.copy(alpha = 0.55f),
-    0.35f to CinematicPalette.Pink.copy(alpha = 0.35f),
-    1f to Color.Transparent,
-)
+/**
+ * The horizon: coral into pink, fading out (the shelf titles' line). TV 1.3: read each time it is drawn, so it takes
+ * a picked accent's hue (CinematicPalette's decoration, desktop 1.14.2's horizon line).
+ */
+internal val HorizonStops: Array<Pair<Float, Color>>
+    get() = arrayOf(
+        0f to CinematicPalette.Coral.copy(alpha = 0.55f),
+        0.35f to CinematicPalette.HorizonPink.copy(alpha = 0.35f),
+        1f to Color.Transparent,
+    )
 
 /** A print's lit edge: brightest along the top. */
 internal val ArtEdgeStops = arrayOf(0f to Color(0x2EFFFFFF), 0.2f to Color(0x1AFFFFFF), 1f to Color(0x0FFFFFFF))

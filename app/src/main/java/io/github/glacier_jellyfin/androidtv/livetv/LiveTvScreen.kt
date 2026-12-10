@@ -90,6 +90,7 @@ import io.github.glacier_jellyfin.androidtv.ui.FilterChip
 import io.github.glacier_jellyfin.androidtv.ui.HoldOkMark
 import io.github.glacier_jellyfin.androidtv.ui.PageEdge
 import io.github.glacier_jellyfin.androidtv.ui.UiEvent
+import io.github.mbustos27.nixie.tv.designsystem.asAccentText
 import io.github.mbustos27.nixie.tv.library.nixieFocusFirst
 
 private val RowShape = RoundedCornerShape(18.dp)
@@ -607,7 +608,8 @@ private fun ChannelRow(
                         Text(
                             it,
                             style = GlacierText.mono(19),
-                            color = if (focused) accent else GlacierColors.Mist,
+                            // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+                            color = if (focused) accent.asAccentText() else GlacierColors.Mist,
                         )
                     }
                     Text(

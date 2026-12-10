@@ -42,6 +42,7 @@ import io.github.glacier_jellyfin.androidtv.core.designsystem.GlacierText
 import io.github.glacier_jellyfin.androidtv.core.designsystem.LocalAccent
 import io.github.glacier_jellyfin.androidtv.core.designsystem.PillButton
 import io.github.glacier_jellyfin.androidtv.diagnostics.QrImage
+import io.github.mbustos27.nixie.tv.designsystem.asAccentText
 import java.net.URLEncoder
 
 /*
@@ -149,7 +150,7 @@ fun NixieReportScreen(report: NixieReport, onClose: () -> Unit) {
                         Text(
                             stringResource(R.string.settings_group_diagnostics).uppercase(),
                             style = GlacierText.label(18, 0.08),
-                            color = LocalAccent.current.main,
+                            color = LocalAccent.current.main.asAccentText(),
                         )
                         Text(
                             stringResource(R.string.nixie_report),
@@ -240,7 +241,11 @@ private fun Step(number: Int, text: String) {
                 .border(1.dp, accent.copy(alpha = 0.5f), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Text(number.toString(), style = GlacierText.mono(20).copy(fontWeight = FontWeight.SemiBold), color = accent)
+            Text(
+                number.toString(),
+                style = GlacierText.mono(20).copy(fontWeight = FontWeight.SemiBold),
+                color = accent.asAccentText(),
+            )
         }
         Text(text, style = GlacierText.body(21), color = GlacierColors.Ice, modifier = Modifier.weight(1f))
     }

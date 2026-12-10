@@ -51,6 +51,7 @@ import io.github.glacier_jellyfin.androidtv.core.player.PlaybackCheck
 import io.github.glacier_jellyfin.androidtv.player.InfoOk
 import io.github.glacier_jellyfin.androidtv.player.InfoWarn
 import io.github.glacier_jellyfin.androidtv.ui.ProgressBar
+import io.github.mbustos27.nixie.tv.designsystem.asAccentText
 
 /**
  * Settings › System › Check playback, full screen like the log download: what
@@ -86,7 +87,8 @@ fun PlaybackCheckScreen(viewModel: PlaybackCheckViewModel, onClose: () -> Unit) 
                         Text(
                             stringResource(R.string.settings_group_diagnostics).uppercase(),
                             style = GlacierText.label(18, 0.08),
-                            color = LocalAccent.current.main,
+                            // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+                            color = LocalAccent.current.main.asAccentText(),
                         )
                         Text(
                             stringResource(if (state.done) R.string.check_done_title else R.string.check_title),

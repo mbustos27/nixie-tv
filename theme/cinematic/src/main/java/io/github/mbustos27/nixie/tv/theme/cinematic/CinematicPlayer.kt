@@ -46,6 +46,7 @@ import java.util.Locale
  * capitals, Skip on a dark plate with its time draining along the foot, and the cards and panels on a dense fill
  * (no blur over video).
  */
+// TV 1.3: the player keeps Cinematic's own colors in every palette (CinematicPalette.Own), as desktop's does.
 val CinematicPlayer = PlayerSlots(
     osdScrim = { top -> drawOsdScrim(top) },
     seekBar = { position, buffered, focused, segments, chapters ->
@@ -82,7 +83,7 @@ private fun BoxScope.FilmSeekBar(
         val corner = CornerRadius(2.dp.toPx())
         drawRoundRect(CinematicPalette.FilmBand, Offset(0f, top), Size(w, band), corner)
         drawRect(CinematicPalette.ProgressTrack, Offset(0f, top), Size(w * buffered.coerceIn(0f, 1f), band))
-        drawRect(CinematicPalette.Pink, Offset(0f, top), Size(w * position.coerceIn(0f, 1f), band))
+        drawRect(CinematicAccent, Offset(0f, top), Size(w * position.coerceIn(0f, 1f), band))
         segments.forEach { segment ->
             val from = w * segment.start.coerceIn(0f, 1f)
             drawRect(
@@ -134,7 +135,7 @@ private fun DrawScope.drawPlayhead(
         for (i in GLOW_STROKES downTo 1) {
             val reach = (GLOW_STEP * i).dp.toPx()
             drawRoundRect(
-                CinematicPalette.Pink.copy(alpha = GLOW_ALPHA / i),
+                CinematicAccent.copy(alpha = GLOW_ALPHA / i),
                 Offset(x - width / 2 - reach, top - reach),
                 Size(width + reach * 2, height + reach * 2),
                 CornerRadius(corner.x + reach),
@@ -152,7 +153,7 @@ private fun Times(
     remaining: String?,
 ) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(position, style = GlacierText.mono(20), color = CinematicPalette.Text)
+        Text(position, style = GlacierText.mono(20), color = CinematicPalette.Own.Text)
         Text(
             chapter.uppercase(),
             style = GlacierText.body(17, FontWeight.SemiBold).copy(letterSpacing = 0.12.em),
@@ -162,7 +163,7 @@ private fun Times(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).padding(horizontal = 24.dp),
         )
-        if (remaining != null) Text(remaining, style = GlacierText.mono(20), color = CinematicPalette.TextSecondary)
+        if (remaining != null) Text(remaining, style = GlacierText.mono(20), color = CinematicPalette.Own.TextSecondary)
     }
 }
 
@@ -177,18 +178,18 @@ private fun SkipFace(
     remainingSeconds: Long,
     played: () -> Float,
 ) {
-    val ink = if (focused) CinematicPalette.Night else CinematicPalette.Text
+    val ink = if (focused) CinematicOnAccent else CinematicPalette.Own.Text
     Row(
         Modifier
             .height(SKIP_HEIGHT)
             .clip(CinematicShape)
-            .background(if (focused) CinematicPalette.Pink else CinematicPalette.SkipPlate)
+            .background(if (focused) CinematicAccent else CinematicPalette.SkipPlate)
             .border(2.dp, if (focused) CinematicPalette.Rim else CinematicPalette.BadgeStroke, CinematicShape)
             .drawBehind {
                 val left = 1f - played().coerceIn(0f, 1f)
                 val h = 3.dp.toPx()
                 drawRect(
-                    if (focused) CinematicPalette.Night else CinematicPalette.Pink,
+                    if (focused) CinematicOnAccent else CinematicAccent,
                     Offset(0f, size.height - h),
                     Size(size.width * left, h),
                 )
@@ -231,18 +232,18 @@ private val SKIP_HEIGHT: Dp = 68.dp
 
 /** Top: under the title and the clock (60 to about 200 of its 280). */
 internal val OsdTopStops = arrayOf(
-    0f to CinematicPalette.Ground.copy(alpha = 0.92f),
-    0.6f to CinematicPalette.Ground.copy(alpha = 0.82f),
-    0.8f to CinematicPalette.Ground.copy(alpha = 0.66f),
+    0f to CinematicPalette.Own.Ground.copy(alpha = 0.92f),
+    0.6f to CinematicPalette.Own.Ground.copy(alpha = 0.82f),
+    0.8f to CinematicPalette.Own.Ground.copy(alpha = 0.66f),
     1f to Color.Transparent,
 )
 
 /** Foot: under the seek bar, the times and the buttons (from about 300 of its 560). */
 internal val OsdFootStops = arrayOf(
     0f to Color.Transparent,
-    0.3f to CinematicPalette.Ground.copy(alpha = 0.55f),
-    0.5f to CinematicPalette.Ground.copy(alpha = 0.84f),
-    1f to CinematicPalette.Ground.copy(alpha = 0.96f),
+    0.3f to CinematicPalette.Own.Ground.copy(alpha = 0.55f),
+    0.5f to CinematicPalette.Own.Ground.copy(alpha = 0.84f),
+    1f to CinematicPalette.Own.Ground.copy(alpha = 0.96f),
 )
 
 private val PanelRimStops = arrayOf(

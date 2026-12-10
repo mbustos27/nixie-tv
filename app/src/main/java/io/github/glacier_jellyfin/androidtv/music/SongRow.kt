@@ -32,6 +32,7 @@ import io.github.glacier_jellyfin.androidtv.core.designsystem.GlacierText
 import io.github.glacier_jellyfin.androidtv.core.designsystem.LocalAccent
 import io.github.glacier_jellyfin.androidtv.player.formatTime
 import io.github.glacier_jellyfin.androidtv.ui.HoldOkMark
+import io.github.mbustos27.nixie.tv.designsystem.asAccentText
 
 /** Height of a [SongRow]; lists space them [SONG_ROW_GAP] apart. */
 const val SONG_ROW_HEIGHT = 64
@@ -121,7 +122,8 @@ fun SongRow(
                 Text(
                     title,
                     style = GlacierText.body(19, FontWeight.SemiBold),
-                    color = if (focused) accent else GlacierColors.Ice,
+                    // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+                    color = if (focused) accent.asAccentText() else GlacierColors.Ice,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

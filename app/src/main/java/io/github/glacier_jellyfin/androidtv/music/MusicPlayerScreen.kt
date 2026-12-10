@@ -129,6 +129,7 @@ import io.github.glacier_jellyfin.androidtv.ui.CollectEvents
 import io.github.glacier_jellyfin.androidtv.ui.HoldOkMark
 import io.github.glacier_jellyfin.androidtv.ui.runtimeText
 import io.github.mbustos27.nixie.tv.designsystem.NixieVisuals
+import io.github.mbustos27.nixie.tv.designsystem.asAccentText
 import io.github.mbustos27.nixie.tv.play.NixieClock
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -475,7 +476,8 @@ private fun NowPlaying(state: MusicUiState, track: MusicTrack) {
                         if (state.playing) R.string.music_now_playing else R.string.music_paused,
                     ).uppercase(),
                     style = GlacierText.body(16, FontWeight.Bold).copy(letterSpacing = 0.09.em),
-                    color = accent,
+                    // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+                    color = accent.asAccentText(),
                 )
             }
             Text(
@@ -900,7 +902,8 @@ private fun LyricsView(
                         if (loaded?.synced == true) R.string.lyrics_synced else R.string.lyrics_title,
                     ).uppercase(),
                     style = GlacierText.body(15, FontWeight.Bold).copy(letterSpacing = 0.09.em),
-                    color = accent,
+                    // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+                    color = accent.asAccentText(),
                 )
                 Text(
                     track.title,
@@ -1055,7 +1058,10 @@ private fun LyricRow(
             modifier = Modifier.weight(1f).alpha(opacity),
         )
         val start = line.startMs
-        if (focused && start != null) Text(formatTime(start), style = GlacierText.mono(18), color = accent)
+        // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+        if (focused && start != null) {
+            Text(formatTime(start), style = GlacierText.mono(18), color = accent.asAccentText())
+        }
     }
 }
 
@@ -1249,8 +1255,9 @@ internal fun MusicButton(
         big -> GlacierColors.GlassBorder2
         else -> GlacierColors.GlassBorder
     }
+    // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
     val foreground = when {
-        focused -> GlacierColors.Void
+        focused -> GlacierColors.OnAccent
         on -> accent
         else -> GlacierColors.Ice
     }
@@ -1421,7 +1428,8 @@ private fun QueueRow(
                 Text(
                     track.title,
                     style = GlacierText.body(19, FontWeight.SemiBold),
-                    color = if (current) accent else GlacierColors.Ice,
+                    // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
+                    color = if (current) accent.asAccentText() else GlacierColors.Ice,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

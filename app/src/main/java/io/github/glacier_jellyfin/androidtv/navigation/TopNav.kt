@@ -410,8 +410,9 @@ private fun NavItem(
         active -> accent.main.copy(alpha = 0.18f)
         else -> Color.Transparent
     }
+    // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
     val foreground = when {
-        focused -> GlacierColors.Void
+        focused -> GlacierColors.OnAccent
         active -> GlacierColors.Ice
         else -> GlacierColors.Mist
     }
@@ -492,7 +493,8 @@ private fun NavItem(
                     Text(
                         userName.take(1).uppercase(),
                         style = GlacierText.display(16),
-                        color = GlacierColors.Void,
+                        // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
+                        color = GlacierColors.OnAccent,
                     )
                 }
                 if (image != null) {
