@@ -105,12 +105,16 @@ private fun BoxScope.PosterArt(
     if (focused) Box(Modifier.fillMaxSize().drawBehind { drawRect(sheen(size)) })
 }
 
-/** The horizon: coral into pink, fading out (the shelf titles' line). */
-internal val HorizonStops = arrayOf(
-    0f to CinematicPalette.Coral.copy(alpha = 0.55f),
-    0.35f to CinematicPalette.Pink.copy(alpha = 0.35f),
-    1f to Color.Transparent,
-)
+/**
+ * The horizon: coral into pink, fading out (the shelf titles' line). TV 1.3: read each time it is drawn, so it takes
+ * a picked accent's hue (CinematicPalette's decoration, desktop 1.14.2's horizon line).
+ */
+internal val HorizonStops: Array<Pair<Float, Color>>
+    get() = arrayOf(
+        0f to CinematicPalette.Coral.copy(alpha = 0.55f),
+        0.35f to CinematicPalette.HorizonPink.copy(alpha = 0.35f),
+        1f to Color.Transparent,
+    )
 
 /** A print's lit edge: brightest along the top. */
 internal val ArtEdgeStops = arrayOf(0f to Color(0x2EFFFFFF), 0.2f to Color(0x1AFFFFFF), 1f to Color(0x0FFFFFFF))

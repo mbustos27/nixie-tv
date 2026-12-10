@@ -46,19 +46,55 @@ class AccentColorTest {
 
     @After
     fun takeOff() {
-        NixieThemeId.entries.forEach { NixieTheme.pickAccent(it, null) }
+        NixieTheme.forgetAccents()
         NixieTheme.use(NixieThemeId.Glacier)
     }
 
+    /** Desktop 1.13's brand order: Nixie (the default), the theme's own, then the seven swatches. */
     @Test
-    fun thePickerOffersTheThemesOwnFirstThenDesktopsEight() {
-        assertEquals(listOf(null) + NixieAccent.entries, NixieThemes.accentChoices)
+    fun thePickerOffersNixieFirstThenTheThemesOwnThenDesktopsSeven() {
+        assertEquals(
+            listOf(
+                NixieAccent.Nixie, null, NixieAccent.Red, NixieAccent.Amber, NixieAccent.Green, NixieAccent.Teal,
+                NixieAccent.Blue, NixieAccent.Violet, NixieAccent.Pink,
+            ),
+            NixieThemes.accentChoices,
+        )
         val names = NixieThemes.accentChoices.map { context.getString(NixieThemes.accentLabelOf(it)) }
         assertEquals(
-            listOf("Theme's own", "Red", "Orange", "Amber", "Green", "Teal", "Blue", "Violet", "Pink"),
+            listOf("Nixie (default)", "Theme's own", "Red", "Amber", "Green", "Teal", "Blue", "Violet", "Pink"),
             names,
         )
         assertEquals("Accent color", context.getString(R.string.settings_accent))
+    }
+
+    /** Nothing saved: every theme wears Nixie, the picker shows it chosen; Glacier's look keeps its own nine. */
+    @Test
+    fun aFirstStartWearsNixieInEveryTheme() {
+        for (id in THEMES) {
+            NixieThemes.choose(context, id)
+            assertEquals("$id", NixieAccent.Nixie, NixieTheme.pickedAccent)
+            assertEquals("$id: the fill", NixieAccent.Nixie.main, Accent.Crevasse.main)
+            assertEquals("$id: black on Nixie", Color.Black, GlacierColors.OnAccent)
+            assertEquals("$id: the picker's choice", 0, NixieThemes.accentChoices.indexOf(NixieTheme.pickedAccent))
+        }
+        NixieThemes.choose(context, NixieThemeId.Glacier)
+        assertNull(NixieTheme.pickedAccent)
+        assertEquals(Accent.Crevasse.swatchMain, Accent.Crevasse.main)
+    }
+
+    /** A test build's "Orange" (TV 1.3 before the brand) reads as Nixie; other picks and the theme's own are kept. */
+    @Test
+    fun aSavedOrangeBecomesNixieAndOtherPicksStay() {
+        context.getSharedPreferences("nixie", Context.MODE_PRIVATE).edit()
+            .putString("accent.DriveIn", "Orange")
+            .putString("accent.Cinematic", "Teal")
+            .putString("accent.Editorial", "ThemeOwn")
+            .apply()
+        restart()
+        assertEquals(NixieAccent.Nixie, NixieTheme.pickedAccent(NixieThemeId.DriveIn))
+        assertEquals(NixieAccent.Teal, NixieTheme.pickedAccent(NixieThemeId.Cinematic))
+        assertNull(NixieTheme.pickedAccent(NixieThemeId.Editorial))
     }
 
     @Test
@@ -67,14 +103,15 @@ class AccentColorTest {
         NixieThemes.chooseAccent(context, NixieAccent.Red)
         assertEquals("worn at once", NixieAccent.Red.main, Accent.Crevasse.main)
         NixieThemes.choose(context, NixieThemeId.Cinematic)
-        assertNull("Cinematic starts on its own", NixieTheme.pickedAccent)
+        assertEquals("Cinematic starts on Nixie", NixieAccent.Nixie, NixieTheme.pickedAccent)
         NixieThemes.chooseAccent(context, NixieAccent.Blue)
         NixieThemes.choose(context, NixieThemeId.Editorial)
+        NixieThemes.chooseAccent(context, null)
         assertEquals("Editorial's own pink", NixieTheme.tokens.accentMain, Accent.Crevasse.main)
 
         restart()
         assertEquals(NixieThemeId.Editorial, NixieTheme.current.id)
-        assertNull(NixieTheme.pickedAccent)
+        assertNull("the theme's own is kept, not the default", NixieTheme.pickedAccent)
         assertEquals(NixieAccent.Red, NixieTheme.pickedAccent(NixieThemeId.DriveIn))
         assertEquals(NixieAccent.Blue, NixieTheme.pickedAccent(NixieThemeId.Cinematic))
         NixieThemes.choose(context, NixieThemeId.Cinematic)
@@ -83,16 +120,19 @@ class AccentColorTest {
 
         NixieThemes.chooseAccent(context, null)
         assertEquals("Theme's own again", NixieTheme.tokens.accentMain, Accent.Crevasse.main)
+        NixieThemes.choose(context, NixieThemeId.DriveIn)
+        NixieThemes.chooseAccent(context, NixieAccent.Nixie)
         restart()
         assertNull(NixieTheme.pickedAccent(NixieThemeId.Cinematic))
-        assertEquals(NixieAccent.Red, NixieTheme.pickedAccent(NixieThemeId.DriveIn))
+        assertEquals(NixieAccent.Nixie, NixieTheme.pickedAccent(NixieThemeId.DriveIn))
     }
 
-    /** With no pick, every theme looks as it did before TV 1.3: Glacier's ink on the theme's own accent. */
+    /** "Theme's own" looks as every theme did before TV 1.3: Glacier's ink on the theme's own accent. */
     @Test
     fun theThemesOwnChangesNothing() {
         for (id in THEMES) {
             NixieThemes.choose(context, id)
+            NixieThemes.chooseAccent(context, null)
             assertEquals(GlacierColors.Void, GlacierColors.OnAccent)
             assertEquals(GlacierColors.Void, GlacierColors.OnAccentTint)
             assertEquals(NixieTheme.tokens.accentMain, Accent.Crevasse.main)
@@ -104,7 +144,7 @@ class AccentColorTest {
     fun everyThemeReadsWithEveryPick() {
         for (id in THEMES) {
             NixieThemes.choose(context, id)
-            for (accent in listOf(null) + NixieAccent.entries) {
+            for (accent in NixieThemes.accentChoices) {
                 NixieThemes.chooseAccent(context, accent)
                 val name = "$id/${accent?.name ?: "own"}"
                 val main = Accent.Crevasse.main
@@ -131,7 +171,7 @@ class AccentColorTest {
     fun theFocusFrameShowsOnEveryThemesPageWithEveryPick() {
         for (id in THEMES) {
             NixieThemes.choose(context, id)
-            for (accent in listOf(null) + NixieAccent.entries) {
+            for (accent in NixieThemes.accentChoices) {
                 NixieThemes.chooseAccent(context, accent)
                 val name = "$id/${accent?.name ?: "own"}"
                 val look = checkNotNull(NixieTheme.tokens.focus) { "$id has a focus frame" }
@@ -155,6 +195,7 @@ class AccentColorTest {
     fun accentTextReadsOnEveryThemesPageAndFillsKeepTheSwatch() {
         for (id in THEMES) {
             NixieThemes.choose(context, id)
+            NixieThemes.chooseAccent(context, null)
             val own = NixieTheme.tokens.accentMain
             assertEquals("$id's own text colour stays", own, own.asAccentText())
             for (accent in NixieAccent.entries) {
@@ -230,7 +271,7 @@ class AccentColorTest {
 
     /** As at the next start: the picks forgotten in memory, then read back from the device. */
     private fun restart() {
-        NixieThemeId.entries.forEach { NixieTheme.pickAccent(it, null) }
+        NixieThemeId.entries.forEach { NixieTheme.pickAccent(it, NixieAccent.Pink) }
         NixieTheme.use(NixieThemeId.Glacier)
         NixieThemes.install(context)
     }

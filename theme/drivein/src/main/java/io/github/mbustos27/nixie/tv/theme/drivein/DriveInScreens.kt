@@ -312,13 +312,14 @@ private fun BoxScope.SeekBar(
             corner,
         )
         drawRoundRect(DriveInAccent, Offset(0f, top), Size(size.width * position, track), corner)
+        val hatch = DriveInPalette.Kicker.copy(alpha = 0.7f)
         for (segment in segments) {
             val x0 = size.width * segment.start
             val x1 = size.width * segment.endInclusive
             var x = x0
             while (x < x1) {
                 drawLine(
-                    DriveInPalette.Kicker.copy(alpha = 0.7f),
+                    hatch,
                     Offset(x, top + track),
                     Offset((x + track).coerceAtMost(x1), top),
                     1.5.dp.toPx(),
@@ -439,8 +440,9 @@ internal fun Modifier.marqueeBoard(): Modifier = this
     .drawBehind {
         val y = size.height - 4.dp.toPx()
         var x = 14.dp.toPx()
+        val halo = DriveInPalette.Peach.copy(alpha = 0.14f)
         while (x <= size.width - 14.dp.toPx()) {
-            drawCircle(DriveInPalette.Peach.copy(alpha = 0.14f), 4.dp.toPx(), Offset(x, y))
+            drawCircle(halo, 4.dp.toPx(), Offset(x, y))
             drawCircle(DriveInPalette.NeonCore.copy(alpha = 0.7f), 1.6.dp.toPx(), Offset(x, y))
             x += 22.dp.toPx()
         }

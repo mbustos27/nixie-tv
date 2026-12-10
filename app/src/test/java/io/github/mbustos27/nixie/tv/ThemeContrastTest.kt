@@ -30,7 +30,10 @@ class ThemeContrastTest {
     private val problems = mutableListOf<String>()
 
     @After
-    fun takeOff() = NixieTheme.use(NixieThemeId.Glacier)
+    fun takeOff() {
+        NixieTheme.forgetAccents()
+        NixieTheme.use(NixieThemeId.Glacier)
+    }
 
     @Test
     fun textReadsOnEveryThemesSurfaces() {
@@ -39,6 +42,9 @@ class ThemeContrastTest {
             NixieTheme.use(id)
             // A theme module not filled in yet wears Glacier's look, which is upstream's.
             if (NixieTheme.tokens == NixieTokens()) continue
+            // TV 1.3: the theme's own accent, as picked ("Theme's own"); Nixie, the default, and the other picks are
+            // AccentColorTest's.
+            NixieTheme.pickAccent(id, null)
             surfaces(id)
             accents(id)
             controls(id)

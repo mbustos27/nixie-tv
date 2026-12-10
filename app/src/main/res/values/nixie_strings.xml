@@ -16,7 +16,7 @@
     <!-- TV 1.3: the accent picker's choices, desktop 1.13's names. -->
     <string name="nixie_accent_own">Theme\'s own</string>
     <string name="nixie_accent_red">Red</string>
-    <string name="nixie_accent_orange">Orange</string>
+    <string name="nixie_accent_nixie">Nixie (default)</string>
     <string name="nixie_accent_amber">Amber</string>
     <string name="nixie_accent_green">Green</string>
     <string name="nixie_accent_teal">Teal</string>

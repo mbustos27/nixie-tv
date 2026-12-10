@@ -20,18 +20,21 @@ class NixieAccentTest {
 
     @After
     fun takeOff() {
-        NixieThemeId.entries.forEach { NixieTheme.pickAccent(it, null) }
+        NixieTheme.forgetAccents()
         NixieTheme.use(NixieThemeId.Glacier)
     }
 
-    /** Desktop 1.13 has the same eight, in this order, with these names and values: change both apps or neither. */
+    /**
+     * Desktop 1.13's brand has the same eight, in this order, with these names and values: change both apps or
+     * neither. Nixie (the logo's glow) took Orange's place.
+     */
     @Test
     fun theListIsDesktops() {
         val list = NixieAccent.entries.map { it.name to "#%06X".format(it.main.toArgb() and 0xFFFFFF) }
         assertEquals(
             listOf(
+                "Nixie" to "#FF801C",
                 "Red" to "#E5484D",
-                "Orange" to "#F76B15",
                 "Amber" to "#FFB224",
                 "Green" to "#30A46C",
                 "Teal" to "#12A594",
@@ -85,7 +88,11 @@ class NixieAccentTest {
         NixieTheme.register(NixieThemeSpec(NixieThemeId.Cinematic, tokens, NixieSlots()))
 
         NixieTheme.use(NixieThemeId.DriveIn)
-        assertNull("the theme's own by default", NixieTheme.pickedAccent)
+        assertEquals("Nixie by default", NixieAccent.Nixie, NixieTheme.pickedAccent)
+        assertEquals(NixieAccent.Nixie.main, NixieTheme.accent(Pink))
+        assertEquals(Color.Black, NixieTheme.onAccent(Night))
+        NixieTheme.pickAccent(NixieThemeId.DriveIn, null)
+        assertNull("the theme's own, picked", NixieTheme.pickedAccent)
         assertEquals(Pink, NixieTheme.accent(Pink))
         assertEquals(Night, NixieTheme.onAccent(Night))
 
@@ -96,8 +103,7 @@ class NixieAccentTest {
         assertEquals(Color.Black, NixieTheme.onAccentTint(Night))
 
         NixieTheme.use(NixieThemeId.Cinematic)
-        assertNull("Drive-in's pick stays Drive-in's", NixieTheme.pickedAccent)
-        assertEquals(Pink, NixieTheme.accent(Pink))
+        assertEquals("Drive-in's pick stays Drive-in's", NixieAccent.Nixie, NixieTheme.pickedAccent)
 
         NixieTheme.pickAccent(NixieThemeId.Cinematic, NixieAccent.Amber)
         assertEquals(NixieAccent.Amber.main, NixieTheme.accent(Pink))
@@ -129,6 +135,7 @@ class NixieAccentTest {
         val tokens = NixieTokens(accentMain = Pink, void = Night)
         NixieTheme.register(NixieThemeSpec(NixieThemeId.DriveIn, tokens, NixieSlots()))
         NixieTheme.use(NixieThemeId.DriveIn)
+        NixieTheme.pickAccent(NixieThemeId.DriveIn, null)
         assertEquals("the theme's own text stays", Pink, NixieTheme.accentText(Pink))
         NixieTheme.pickAccent(NixieThemeId.DriveIn, NixieAccent.Violet)
         assertEquals(NixieContrast.readable(NixieAccent.Violet.main, Night), NixieTheme.accentText(Pink))

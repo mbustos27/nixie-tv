@@ -13,7 +13,7 @@
     <string name="nixie_theme_glacier">Glacier (original)</string>
     <string name="nixie_accent_own">Propio del tema</string>
     <string name="nixie_accent_red">Rojo</string>
-    <string name="nixie_accent_orange">Naranja</string>
+    <string name="nixie_accent_nixie">Nixie (predeterminado)</string>
     <string name="nixie_accent_amber">Ámbar</string>
     <string name="nixie_accent_green">Verde</string>
     <string name="nixie_accent_teal">Verde azulado</string>

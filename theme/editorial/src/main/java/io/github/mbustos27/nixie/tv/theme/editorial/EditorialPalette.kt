@@ -6,12 +6,18 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
 
 /**
  * Editorial's ink palette: the dark variant of Nixie for Windows' Editorial theme (Editorial.xaml), a page of ink
  * rather than paper, because a living room at night is no place for a white screen. The colour rule is the shared
  * one: hot pink means "you can act on this", the warm numeral colour is "a number you read", coral is decoration,
  * and text on pink is ink.
+ *
+ * TV 1.3 (desktop 1.14.2): the rose decoration (the sunset rule, the kickers, the numbers, the arc) follows a picked
+ * accent's hue at its own lightness ([hued]), so the stepped rule stays stepped in the accent's tones and text drawn
+ * in it keeps its contrast; "Theme's own" draws them as they are. The grounds (ink, panel) and the accent itself
+ * ([Pink], [AccentDeep], worn through NixieTheme.accent) stay.
  */
 object EditorialPalette {
     /** The page: deep plum ink (EditorialGround). */
@@ -34,10 +40,10 @@ object EditorialPalette {
     val TextSecondary = Color(0xFFC9B3B8)
 
     /** Numbers you read (EditorialNumber): Quick Connect's figures. */
-    val Numeral = Color(0xFFFFC2AE)
+    val Numeral: Color get() = hued(0xFFFFC2AE)
 
     /** Kickers, the small capitals over and beside a heading (EditorialKicker). */
-    val Kicker = Color(0xFFF7AA9C)
+    val Kicker: Color get() = hued(0xFFF7AA9C)
 
     /** Hairline rules: peach white at a quarter. */
     val Rule = Color(0x42FFDCD2)
@@ -46,11 +52,11 @@ object EditorialPalette {
     val PlateFrame = Color(0x38FFDCD2)
 
     /** The sunset, in its rule's order (EditorialSunsetRule) and as the accent pair. */
-    val Maroon = Color(0xFF500723)
-    val Crimson = Color(0xFFBC1E47)
-    val Rose = Color(0xFFE6385F)
-    val Coral = Color(0xFFEC6A79)
-    val Peach = Color(0xFFF7AA9C)
+    val Maroon: Color get() = hued(0xFF500723)
+    val Crimson: Color get() = hued(0xFFBC1E47)
+    val Rose: Color get() = hued(0xFFE6385F)
+    val Coral: Color get() = hued(0xFFEC6A79)
+    val Peach: Color get() = hued(0xFFF7AA9C)
     val Pink = Color(0xFFF96985)
 
     /**
@@ -58,6 +64,9 @@ object EditorialPalette {
      * is a rose light enough for 5:1.
      */
     val AccentDeep = Color(0xFFE44A6B)
+
+    // Nixie TV 1.3: the theme's own color, or a picked accent's hue at its lightness (NixieTheme.inAccentHue).
+    private fun hued(argb: Long): Color = NixieTheme.inAccentHue(Color(argb))
 }
 
 /**
@@ -81,11 +90,12 @@ fun DrawScope.drawSunsetRule(
     }
 }
 
-/** Each band's colour and where it ends, as a fraction of the rule's width. */
-private val SunsetBands = listOf(
-    EditorialPalette.Maroon to 0.14f,
-    EditorialPalette.Crimson to 0.30f,
-    EditorialPalette.Rose to 0.46f,
-    EditorialPalette.Coral to 0.70f,
-    EditorialPalette.Peach to 1f,
-)
+/** Each band's color and where it ends, as a fraction of the rule's width; read each time, so it follows the accent. */
+private val SunsetBands: List<Pair<Color, Float>>
+    get() = listOf(
+        EditorialPalette.Maroon to 0.14f,
+        EditorialPalette.Crimson to 0.30f,
+        EditorialPalette.Rose to 0.46f,
+        EditorialPalette.Coral to 0.70f,
+        EditorialPalette.Peach to 1f,
+    )

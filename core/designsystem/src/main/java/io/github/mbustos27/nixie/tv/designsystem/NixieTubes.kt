@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -80,15 +81,33 @@ object NixieGlyphs {
     fun canShow(c: Char): Boolean = wires.containsKey(c.uppercaseChar())
 }
 
-/** The tube's colours (the desktop's concept kit): lit #FFC9A8 over a #FF7A50 glow, the core near white. */
+/**
+ * The tube's colors (the desktop's concept kit): lit #FFC9A8 over a #FF7A50 glow, the core near white. TV 1.3: the
+ * tube as drawn, [NixieTubeInk.Own]; the brand's tube glows in the accent ([NixieTubeInk.glowingIn]).
+ */
 object NixieTubeColors {
-    val Core = Color(0xFFFFE6D2)
+    val Core: Color get() = NixieTubeInk.Own.core
     val Lit = Color(0xFFFFC9A8)
-    val Glow = Color(0xFFFF7A50)
-    val Halo = Color(0xFFFF5A28)
-    val Rest = Color(0xFFB39890)
-    val Ghost = Color(0x1CFFC8AA)
-    val Glass = Color(0xFF14050A)
+    val Glow: Color get() = NixieTubeInk.Own.glow
+    val Halo: Color get() = NixieTubeInk.Own.halo
+    val Rest: Color get() = NixieTubeInk.Own.rest
+    val Ghost: Color get() = NixieTubeInk.Own.ghost
+    val Glass: Color get() = NixieTubeInk.Own.glass
+}
+
+/**
+ * TV 1.3 brand (desktop 1.13): the logo's plate, warm charcoal from its top to its foot (tools/icons/make_icons.py's
+ * PLATE_TOP and PLATE_BOTTOM), holding almost no color, so the tube's glow is the logo's only color.
+ */
+object NixiePlate {
+    val Top = Color(0xFF221B17)
+    val Bottom = Color(0xFF17110E)
+
+    /** A faint lit edge, so the plate shows on a page as dark as itself. */
+    val Edge = Color(0x1FFFFFFF)
+
+    /** How strongly the glow lights the plate round the tube (the launcher icon's background glow). */
+    const val GLOW_ALPHA = 0.34f
 }
 
 /** Width of one tube for a tube [height]. */
@@ -125,8 +144,15 @@ fun NixieReadout(
     }
 }
 
-/** Draws a tube filling this scope: glass body, rim, anode mesh, the unlit cathodes, then [char]'s wire. */
-fun DrawScope.drawNixieTube(char: Char, lit: Boolean) {
+/**
+ * Draws a tube filling this scope: glass body, rim, anode mesh, the unlit cathodes, then [char]'s wire, in [ink]
+ * (TV 1.3: the tube as drawn, or the brand's tube glowing in the accent, [NixieTubeInk.glowingIn]).
+ */
+fun DrawScope.drawNixieTube(
+    char: Char,
+    lit: Boolean,
+    ink: NixieTubeInk = NixieTubeInk.Own,
+) {
     val h = size.height
     val w = size.width
     val radius = when {
@@ -136,36 +162,36 @@ fun DrawScope.drawNixieTube(char: Char, lit: Boolean) {
     }
     drawRoundRect(
         Brush.radialGradient(
-            0f to Color(0xFF4A1A14),
-            0.7f to Color(0xFF1E0808),
-            1f to NixieTubeColors.Glass,
+            0f to ink.glassCentre,
+            0.7f to ink.glassMiddle,
+            1f to ink.glass,
             center = Offset(w / 2, h * 0.3f),
             radius = max(w, h) * 0.8f,
         ),
         cornerRadius = CornerRadius(radius),
     )
     drawRoundRect(
-        Brush.verticalGradient(listOf(Color(0x5AFFDCC8), Color(0x28FFA078), Color(0x18FFA078))),
+        Brush.verticalGradient(listOf(ink.rimTop, ink.rimMiddle, ink.rimFoot)),
         cornerRadius = CornerRadius(radius),
         style = Stroke(1.dp.toPx()),
     )
-    if (h >= 48.dp.toPx()) drawMesh(w, h)
+    if (h >= 48.dp.toPx()) drawMesh(w, h, ink.mesh)
 
     val glyphHeight = h * 0.58f
     val k = glyphHeight / NixieGlyphs.BOX_HEIGHT
     val x = (w - NixieGlyphs.BOX_WIDTH * k) / 2
     val y = (h - glyphHeight) / 2
     val core = h * 0.07f
-    val ghost = NixieTubeColors.Ghost.copy(alpha = if (lit) 0.11f else 0.05f)
+    val ghost = ink.ghost.copy(alpha = if (lit) 0.11f else 0.05f)
     NixieGlyphs.wire('8')?.let { drawWire(it, x, y, k, ghost, core) }
     val wire = NixieGlyphs.wire(char) ?: return
     if (!lit) {
-        drawWire(wire, x, y, k, NixieTubeColors.Rest, core)
+        drawWire(wire, x, y, k, ink.rest, core)
         return
     }
-    drawWire(wire, x, y, k, NixieTubeColors.Halo.copy(alpha = 0.12f), core * 3.8f)
-    drawWire(wire, x, y, k, NixieTubeColors.Glow.copy(alpha = 0.42f), core * 2.4f)
-    drawWire(wire, x, y, k, NixieTubeColors.Core, core)
+    drawWire(wire, x, y, k, ink.halo.copy(alpha = 0.12f), core * 3.8f)
+    drawWire(wire, x, y, k, ink.glow.copy(alpha = 0.42f), core * 2.4f)
+    drawWire(wire, x, y, k, ink.core, core)
 }
 
 private fun DrawScope.drawWire(
@@ -185,14 +211,17 @@ private fun DrawScope.drawWire(
 }
 
 /** The anode's honeycomb: two sets of fine diagonals at 60 degrees, faint, inside the glass. */
-private fun DrawScope.drawMesh(w: Float, h: Float) {
+private fun DrawScope.drawMesh(
+    w: Float,
+    h: Float,
+    color: Color,
+) {
     val inset = 3.dp.toPx()
     val step = max(3.5f, h / 11f)
     val run = h * 0.577f
     clipRect(inset, inset, w - inset, h - inset) {
         var start = -h
         while (start < w + h) {
-            val color = Color(0x0FFFBE96)
             drawLine(color, Offset(start, 0f), Offset(start + run, h), strokeWidth = 0.6f)
             drawLine(color, Offset(start, h), Offset(start + run, 0f), strokeWidth = 0.6f)
             start += step
@@ -200,13 +229,49 @@ private fun DrawScope.drawMesh(w: Float, h: Float) {
     }
 }
 
-/** Nixie's mark: one tube with a glowing N. It replaces Glacier's diamond in the setup screens. */
+/** The tube's share of the plate's height in Nixie's mark (the launcher icon's tube in its tile). */
+private const val MARK_TUBE = 0.8f
+
+/** The plate's corner radius, as a share of its side. */
+private const val MARK_CORNER = 0.2f
+
+/**
+ * Nixie's mark: one tube with a glowing N on the logo's warm charcoal plate ([NixiePlate]), the glow lighting the plate
+ * round it, as the launcher icon. It replaces Glacier's diamond in the setup screens. TV 1.3 (desktop 1.13's brand):
+ * the tube glows in the accent worn ([NixieTheme.tubeGlow]: Nixie by default, the theme's own for "Theme's own").
+ */
 @Composable
 fun NixieMark(size: Int, modifier: Modifier = Modifier) {
-    Canvas(modifier.size((size * 0.66f).dp, size.dp)) { drawNixieTube('N', lit = true) }
+    val ink = NixieTubeInk.glowingIn(NixieTheme.tubeGlow)
+    Canvas(modifier.size(size.dp)) { drawNixieMark(ink) }
 }
 
-/** The loading mark: a tube counting through its cathodes, in place of Glacier's turning diamond. */
+/** The mark filling this scope: the plate, the glow on it, the tube centred. */
+fun DrawScope.drawNixieMark(ink: NixieTubeInk) {
+    val side = size.minDimension
+    val corner = CornerRadius(side * MARK_CORNER)
+    drawRoundRect(Brush.verticalGradient(listOf(NixiePlate.Top, NixiePlate.Bottom)), cornerRadius = corner)
+    drawRoundRect(
+        Brush.radialGradient(
+            0f to ink.glow.copy(alpha = NixiePlate.GLOW_ALPHA),
+            1f to Color.Transparent,
+            center = Offset(size.width / 2, size.height / 2),
+            radius = side * 0.55f,
+        ),
+        cornerRadius = corner,
+    )
+    drawRoundRect(NixiePlate.Edge, cornerRadius = corner, style = Stroke(1.dp.toPx()))
+    val tubeH = side * MARK_TUBE
+    val tubeW = tubeH * 0.66f
+    val dx = (size.width - tubeW) / 2
+    val dy = (size.height - tubeH) / 2
+    inset(dx, dy, dx, dy) { drawNixieTube('N', lit = true, ink = ink) }
+}
+
+/**
+ * The loading mark: a tube counting through its cathodes, in place of Glacier's turning diamond. TV 1.3: it glows in
+ * the accent worn, as the mark.
+ */
 @Composable
 fun NixieSpinner(size: Int, modifier: Modifier = Modifier) {
     val transition = rememberInfiniteTransition(label = "nixieSpinner")
@@ -216,7 +281,8 @@ fun NixieSpinner(size: Int, modifier: Modifier = Modifier) {
         animationSpec = infiniteRepeatable(tween(2_000, easing = LinearEasing)),
         label = "digit",
     )
+    val ink = NixieTubeInk.glowingIn(NixieTheme.tubeGlow)
     Canvas(modifier.size((size * 0.66f).dp, size.dp)) {
-        drawNixieTube('0' + step.toInt().coerceIn(0, 9), lit = true)
+        drawNixieTube('0' + step.toInt().coerceIn(0, 9), lit = true, ink = ink)
     }
 }

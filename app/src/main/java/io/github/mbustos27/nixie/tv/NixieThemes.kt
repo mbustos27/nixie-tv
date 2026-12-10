@@ -28,11 +28,13 @@ import io.github.mbustos27.nixie.tv.theme.editorial.EditorialTheme
  * `adb shell am start -n io.github.mbustos27.nixie.tv.debug/io.github.glacier_jellyfin.androidtv.MainActivity
  * --es nixie.theme Cinematic` (DriveIn, Cinematic, Editorial or Glacier). The choice is kept until the next one.
  * Settings > Appearance offers the same choice ([pickable]); the switch is live and keeps the focus. Below it, the
- * accent colour ([accentChoices]): the theme's own or one of eight, kept per theme ([chooseAccent]).
+ * accent color ([accentChoices]): Nixie (the default), the theme's own or one of seven more, kept per theme
+ * ([chooseAccent]).
  */
 object NixieThemes {
     const val EXTRA = "nixie.theme"
     const val GLASS_EXTRA = "nixie.glass"
+    const val ACCENT_EXTRA = "nixie.accent"
     private const val PREFS = "nixie"
     private const val KEY = "theme"
     private const val ACCENT_KEY = "accent."
@@ -43,7 +45,10 @@ object NixieThemes {
         NixieTheme.register(DriveInTheme)
         NixieTheme.register(CinematicTheme)
         NixieTheme.register(EditorialTheme)
-        for (id in NixieThemeId.entries) NixieTheme.pickAccent(id, storedAccent(context, id))
+        NixieTheme.forgetAccents()
+        for (id in NixieThemeId.entries) {
+            storedAccent(context, id)?.let { NixieTheme.pickAccent(id, NixieAccent.fromSaved(it)) }
+        }
         NixieTheme.use(stored(context) ?: NixieThemeId.DriveIn)
         NixieVisuals.use(VisualCapabilities(detectTier(context)))
         Log.i(TAG, "Glass tier ${NixieVisuals.current.tier}")
@@ -82,7 +87,8 @@ object NixieThemes {
 
     /**
      * Debug builds: a launch with the [EXTRA] extra switches the theme; with [GLASS_EXTRA] (Live, Fake or Flat) the
-     * glass tier, until the next start, to see a big box's drawing on a small one and back.
+     * glass tier, until the next start, to see a big box's drawing on a small one and back; with [ACCENT_EXTRA] (TV
+     * 1.3: a swatch's name, or ThemeOwn) the theme's accent, kept as a pick in Settings is.
      */
     fun fromIntent(context: Context, intent: Intent?) {
         if (!BuildConfig.DEBUG) return
@@ -90,9 +96,11 @@ object NixieThemes {
             GlassTier.entries.firstOrNull { it.name.equals(glass, ignoreCase = true) }
                 ?.let { NixieVisuals.use(VisualCapabilities(it)) }
         }
-        val name = intent?.getStringExtra(EXTRA) ?: return
-        val id = NixieThemeId.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
-        if (id == null) Log.w(TAG, "No theme called $name") else choose(context, id)
+        intent?.getStringExtra(EXTRA)?.let { name ->
+            val id = NixieThemeId.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
+            if (id == null) Log.w(TAG, "No theme called $name") else choose(context, id)
+        }
+        intent?.getStringExtra(ACCENT_EXTRA)?.let { chooseAccent(context, NixieAccent.fromSaved(it)) }
     }
 
     private fun stored(context: Context): NixieThemeId? =
@@ -100,17 +108,18 @@ object NixieThemes {
             ?.let { name -> NixieThemeId.entries.firstOrNull { it.name == name } }
 
     /**
-     * The accent picker's choices for a theme with its own accent, in order: null ("Theme's own", the default), then
-     * desktop 1.13's eight ([NixieAccent]).
+     * The accent picker's choices for a theme with its own accent, in desktop 1.13's order: Nixie (the default), null
+     * ("Theme's own"), then the seven swatches ([NixieAccent]).
      */
-    val accentChoices: List<NixieAccent?> = listOf(null) + NixieAccent.entries
+    val accentChoices: List<NixieAccent?> =
+        listOf(NixieAccent.Nixie, null) + NixieAccent.entries.filter { it != NixieAccent.Nixie }
 
     /** A choice's name in the accent picker. */
     @StringRes
     fun accentLabelOf(accent: NixieAccent?): Int = when (accent) {
         null -> R.string.nixie_accent_own
+        NixieAccent.Nixie -> R.string.nixie_accent_nixie
         NixieAccent.Red -> R.string.nixie_accent_red
-        NixieAccent.Orange -> R.string.nixie_accent_orange
         NixieAccent.Amber -> R.string.nixie_accent_amber
         NixieAccent.Green -> R.string.nixie_accent_green
         NixieAccent.Teal -> R.string.nixie_accent_teal
@@ -121,21 +130,23 @@ object NixieThemes {
 
     /**
      * Wears [accent] in the theme in use (null: the theme's own) now and from the next start on. Each theme keeps its
-     * own pick, on the device, as the theme itself is.
+     * own pick, on the device, as the theme itself is; "Theme's own" is kept too (desktop's ThemeOwn), so the default
+     * (Nixie) never overrides it.
      */
     fun chooseAccent(context: Context, accent: NixieAccent?) {
         val id = NixieTheme.current.id
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().apply {
-            if (accent == null) remove(accentKey(id)) else putString(accentKey(id), accent.name)
-        }.apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(accentKey(id), NixieAccent.savedId(accent)).apply()
         NixieTheme.pickAccent(id, accent)
-        Log.i(TAG, "Accent ${id.name} ${accent?.name ?: "own"}")
+        Log.i(TAG, "Accent ${id.name} ${NixieAccent.savedId(accent)}")
     }
 
     private fun accentKey(id: NixieThemeId) = "$ACCENT_KEY${id.name}"
 
-    /** The accent kept for [id]; a name this build doesn't know is the theme's own. */
-    private fun storedAccent(context: Context, id: NixieThemeId): NixieAccent? =
+    /**
+     * The words kept for [id]'s accent, null when it was never given one (it wears Nixie). [NixieAccent.fromSaved]
+     * reads them: a retired Orange, or a name this build doesn't know, is Nixie.
+     */
+    private fun storedAccent(context: Context, id: NixieThemeId): String? =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(accentKey(id), null)
-            ?.let { name -> NixieAccent.entries.firstOrNull { it.name == name } }
 }

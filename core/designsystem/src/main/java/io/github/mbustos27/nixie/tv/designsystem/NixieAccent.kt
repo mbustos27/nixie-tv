@@ -8,16 +8,23 @@ import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.takeOrElse
+import java.util.concurrent.ConcurrentHashMap
 
 /**
- * The accent colours Settings > Appearance offers for a theme, in the picker's order after "Theme's own" (no pick).
- * The same eight, names and values as Nixie for Windows 1.13, so both apps offer one list. A pick recolours only what
- * the theme draws in its accent: the focus glow, buttons, the picked tab and chip, the player's controls and seek bar,
- * progress bars and toggles. Pages, text and pictures stay the theme's.
+ * The accent colors Settings > Appearance offers for a theme: the eight with a color of their own, names and values
+ * as Nixie for Windows 1.13's brand (AccentChoices), so both apps offer one list. The picker shows [Nixie] (the
+ * default), then "Theme's own" (null), then the seven swatches. A pick recolors what the theme draws in its accent
+ * (the focus glow, buttons, the picked tab and chip, the player's controls and seek bar, progress bars and toggles) and,
+ * since desktop 1.14.2, maps the theme's own accent-hue decoration into its hue ([NixieAccentHue], [inHue]). Pages,
+ * text and pictures stay the theme's.
+ *
+ * TV 1.3 brand (desktop 1.13's "3 plus 4"): [Nixie], the tube's glow in the logo (#FF801C), is the default, so a theme
+ * never given a choice wears it; it took the place of the Orange swatch (#F76B15), its near twin: a saved "Orange"
+ * reads as Nixie ([fromSaved]).
  */
 enum class NixieAccent(val main: Color) {
+    Nixie(Color(0xFFFF801C)),
     Red(Color(0xFFE5484D)),
-    Orange(Color(0xFFF76B15)),
     Amber(Color(0xFFFFB224)),
     Green(Color(0xFF30A46C)),
     Teal(Color(0xFF12A594)),
@@ -44,6 +51,41 @@ enum class NixieAccent(val main: Color) {
      */
     fun textOn(page: NixieTokens): Color =
         page.textGrounds().fold(main) { text, ground -> NixieContrast.readable(text, ground) }
+
+    /**
+     * A theme's own accent-hue color [own] in this accent's hue, at its own luminance ([NixieAccentHue.map]),
+     * remembered: themes read these while they draw.
+     */
+    fun inHue(own: Color): Color = hued.getOrPut(own.value) { NixieAccentHue.map(own, main) }
+
+    private val hued = ConcurrentHashMap<ULong, Color>()
+
+    companion object {
+        /** What a theme never given a choice wears (desktop's AccentChoices.Default). */
+        val Default: NixieAccent = Nixie
+
+        /** What the settings keep for "Theme's own" (desktop's id, so both apps read one another's words). */
+        const val THEME_OWN_ID = "ThemeOwn"
+
+        /** The Orange swatch's id until Nixie took its place; read as [Nixie]. */
+        const val RETIRED_ORANGE_ID = "Orange"
+
+        /** What the settings keep for a choice (null: the theme's own). */
+        fun savedId(accent: NixieAccent?): String = accent?.name ?: THEME_OWN_ID
+
+        /**
+         * The choice a saved id names (any case): null for "Theme's own"; [Default] for nothing saved, an id no choice
+         * has (a newer version's, a hand edit) and the retired Orange.
+         */
+        fun fromSaved(id: String?): NixieAccent? {
+            val trimmed = id?.trim().orEmpty()
+            return when {
+                trimmed.equals(THEME_OWN_ID, ignoreCase = true) -> null
+                trimmed.equals(RETIRED_ORANGE_ID, ignoreCase = true) -> Nixie
+                else -> entries.firstOrNull { it.name.equals(trimmed, ignoreCase = true) } ?: Default
+            }
+        }
+    }
 }
 
 /** WCAG contrast, for the accent's rules and their tests. */

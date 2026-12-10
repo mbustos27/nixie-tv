@@ -120,18 +120,23 @@ private val SkyStops = arrayOf(
     0.85f to Color(0xFF5C1D36),
     1f to Color(0xFF742C44),
 )
+
+// The dusk's own sunset tones: a picture behind sign-in, as desktop's sign-in scenes, so a picked accent leaves it
+// (TV 1.3; CinematicPalette's decoration follows the accent).
+private val DuskPeach = Color(0xFFF7AA9C)
+private val DuskCoral = Color(0xFFEC6A79)
 private val SunGlowStops = arrayOf(
-    0f to CinematicPalette.Peach.copy(alpha = 0.32f),
-    0.25f to CinematicPalette.Coral.copy(alpha = 0.10f),
+    0f to DuskPeach.copy(alpha = 0.32f),
+    0.25f to DuskCoral.copy(alpha = 0.10f),
     1f to Color.Transparent,
 )
-private val HazeStops = arrayOf(0f to Color.Transparent, 1f to CinematicPalette.Peach.copy(alpha = 0.14f))
+private val HazeStops = arrayOf(0f to Color.Transparent, 1f to DuskPeach.copy(alpha = 0.14f))
 private val SunStops = arrayOf(0f to Color(0xFFFFE6BE), 0.55f to Color(0xFFFCC89A), 1f to Color(0xFFF5A88E))
 private val GroundStops = arrayOf(0f to Color(0xFF4A1428), 0.12f to Color(0xFF300C1C), 1f to Color(0xFF14040C))
 private val DashStops = arrayOf(0f to Color(0xFFB7826E), 1f to Color(0xFFE0B49A))
 private val ShadowStops = arrayOf(0f to Color(0x66080206), 1f to Color.Transparent)
 private val VignetteStops = arrayOf(0.6f to Color.Transparent, 1f to CinematicPalette.Ground.copy(alpha = 0.5f))
-private val SparkleColor = CinematicPalette.Peach.copy(alpha = 0.7f)
+private val SparkleColor = DuskPeach.copy(alpha = 0.7f)
 private val ButteColor = Color(0xFF4E1529)
 private val MesaColor = Color(0xFF3E1022)
 private val RoadColor = Color(0xFF210913)

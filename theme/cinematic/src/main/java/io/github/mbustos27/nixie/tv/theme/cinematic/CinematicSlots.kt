@@ -203,11 +203,13 @@ internal val HeroFootScrim = arrayOf(
     1f to CinematicPalette.Night.copy(alpha = 0.80f),
 )
 
-private val StageSpillStops = arrayOf(
-    0f to CinematicPalette.Peach.copy(alpha = 0.10f),
-    0.55f to CinematicPalette.Coral.copy(alpha = 0.04f),
-    1f to Color.Transparent,
-)
+// TV 1.3: read each time it is drawn, so the spill takes a picked accent's hue (CinematicPalette's decoration).
+private val StageSpillStops: Array<Pair<Float, Color>>
+    get() = arrayOf(
+        0f to CinematicPalette.Peach.copy(alpha = 0.10f),
+        0.55f to CinematicPalette.Coral.copy(alpha = 0.04f),
+        1f to Color.Transparent,
+    )
 
 private val StageFootStops = arrayOf(0.55f to Color.Transparent, 1f to CinematicPalette.Ground.copy(alpha = 0.85f))
 

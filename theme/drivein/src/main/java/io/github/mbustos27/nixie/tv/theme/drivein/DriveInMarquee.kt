@@ -38,8 +38,9 @@ private fun DrawScope.bulbs(
     y: Float,
 ) {
     var x = inset
+    val halo = DriveInPalette.Peach.copy(alpha = 0.16f)
     while (x <= size.width - inset) {
-        drawCircle(DriveInPalette.Peach.copy(alpha = 0.16f), radius = 4.5.dp.toPx(), center = Offset(x, y))
+        drawCircle(halo, radius = 4.5.dp.toPx(), center = Offset(x, y))
         drawCircle(DriveInPalette.NeonCore.copy(alpha = 0.8f), radius = 1.8.dp.toPx(), center = Offset(x, y))
         x += spacing
     }

@@ -22,18 +22,26 @@ versions.
 Nixie for TV is based on [Glacier](https://github.com/Glacier-Jellyfin/glacier-androidtv) 0.10.1. Below Nixie's own
 versions, Glacier's release notes up to that version are kept as the base.
 
-## Unreleased (with desktop 1.13)
+## Unreleased (TV 1.3, with desktop 1.13-1.14.3)
 
 ### New
-- Accent color, in Settings › Appearance under Theme: keep the theme's own colour, or pick Red, Orange, Amber, Green,
-  Teal, Blue, Violet or Pink, the same eight as Nixie for desktop 1.13. The pick colours the focus glow, buttons, the
-  chosen tab and chip, progress bars, switches, and the player's controls and seek bar. Pages, text and pictures keep
-  the theme's colours
+- Accent color, in Settings › Appearance under Theme: Nixie (the default), the theme's own color, or Red, Amber,
+  Green, Teal, Blue, Violet or Pink, the same nine in the same order as Nixie for desktop. The pick colors the focus
+  glow, buttons, the chosen tab and chip, progress bars, switches, and the player's controls and seek bar. Pages, text
+  and pictures keep the theme's colors
+- Nixie's own color, the orange glow of its logo, is the default in every theme; the theme's own color is one pick
+  away
+- With any color but the theme's own, everything a theme draws in its own pink follows it too: Editorial's sunset rule,
+  kickers and numbers, Drive-in's bulbs, board rims, kickers and rating, Cinematic's kickers, horizon line and the
+  seek bar's intro and credits. Each keeps its brightness, so text stays as readable as before
+- The logo on a warm charcoal plate: the launcher icon, the banner, and the logo on sign-in. The tube inside the app
+  (the logo and the loading tube) glows in the color you pick
 - Each theme keeps its own pick, and a change shows at once
-- Text and icons on the picked colour are black or white, whichever reads better (at least 4.5:1), and the focus frame
-  stays visible on every theme's page with every colour
-- Text in the picked colour, like a focused card's title, is lightened where needed so it also reads at 4.5:1; fills,
-  rings and bars keep the exact colour. The swatches show their names only
+- Text and icons on the picked color are black or white, whichever reads better (at least 4.5:1), and the focus frame
+  stays visible on every theme's page with every color
+- Text in the picked color, like a focused card's title, is lightened where needed so it also reads at 4.5:1; fills,
+  rings and bars keep the exact color. The swatches show their names only
+- On a light mark, like Editorial's chosen tab, a pale pick is drawn in a deeper shade of itself instead of ink
 
 ## [1.2.1] - 2026-12-08
 

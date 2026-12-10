@@ -35,6 +35,8 @@ val GlacierLook = NixieThemeSpec(NixieThemeId.Glacier, NixieTokens(), NixieSlots
  * shown is redrawn when it changes: switching themes at run time needs no restart (Settings gets the picker in
  * phase 3). The theme modules register themselves from the app; nothing here knows them.
  */
+// Nixie TV 1.3: the accent's helpers (pick, wear, hue, ink, marks) stay together with the theme they belong to.
+@Suppress("TooManyFunctions")
 object NixieTheme {
     private val themes = mutableMapOf(NixieThemeId.Glacier to GlacierLook)
 
@@ -57,22 +59,51 @@ object NixieTheme {
     /** The registered themes, in the picker's order. */
     val available: List<NixieThemeId> get() = NixieThemeId.entries.filter { it in themes }
 
-    /** The accent picked for each theme in Settings (desktop 1.13's list); a theme missing here wears its own. */
-    private var accentPicks: Map<NixieThemeId, NixieAccent> by mutableStateOf(emptyMap())
+    /**
+     * The accent chosen for each theme in Settings (desktop 1.13's list): a value, or null for "Theme's own". A theme
+     * missing here was never given a choice and wears [NixieAccent.Default] (Nixie, since TV 1.3's brand).
+     */
+    private var accentPicks: Map<NixieThemeId, NixieAccent?> by mutableStateOf(emptyMap())
 
-    /** The accent picked for the theme in use, null for the theme's own. Snapshot state, as [current]. */
-    val pickedAccent: NixieAccent? get() = accentPicks[current.id]
+    /** The accent worn by the theme in use, null for the theme's own. Snapshot state, as [current]. */
+    val pickedAccent: NixieAccent? get() = pickedAccent(current.id)
 
-    /** The accent picked for [id], null for its own. */
-    fun pickedAccent(id: NixieThemeId): NixieAccent? = accentPicks[id]
+    /**
+     * The accent worn by [id], null for its own: its choice, or Nixie when it was never given one. A theme without an
+     * accent of its own (Glacier's look, which keeps Glacier's nine) wears none.
+     */
+    fun pickedAccent(id: NixieThemeId): NixieAccent? {
+        if (themes[id]?.tokens?.ownAccent != true) return null
+        val picks = accentPicks
+        return if (id in picks) picks[id] else NixieAccent.Default
+    }
 
     /** Picks [accent] for [id] (null: the theme's own). Everything drawn in the accent follows at once. */
     fun pickAccent(id: NixieThemeId, accent: NixieAccent?) {
-        accentPicks = if (accent == null) accentPicks - id else accentPicks + (id to accent)
+        accentPicks = accentPicks + (id to accent)
+    }
+
+    /** Forgets every theme's choice: each wears [NixieAccent.Default] again (a first start; the tests' reset). */
+    fun forgetAccents() {
+        accentPicks = emptyMap()
     }
 
     /** For an accent use: [own] (the theme's accent), or the accent picked for the theme in use. */
     fun accent(own: Color): Color = pickedAccent?.main ?: own
+
+    /**
+     * TV 1.3 (desktop 1.14.2): a color the theme draws in its own accent hue as decoration (a rule, a kicker, a number,
+     * a rim, a bulb, a glow): [own], or [own] in the picked accent's hue at its own luminance ([NixieAccent.inHue]),
+     * so text drawn in it keeps its contrast. Snapshot state, as [current]: what drew it draws again on a change.
+     */
+    fun inAccentHue(own: Color): Color = pickedAccent?.inHue(own) ?: own
+
+    /**
+     * The color the brand's tube glows in (the in-app logo and the loading tube, desktop 1.13's TubeTint.GlowFor):
+     * the accent worn, or for "Theme's own" the theme's own accent; Glacier's look keeps the tube's own glow (null).
+     */
+    val tubeGlow: Color?
+        get() = pickedAccent?.main ?: tokens.accentMain.takeIf { tokens.ownAccent }
 
     /**
      * Text in the accent (a focused card's title, the chosen swatch's name): [own], or the picked accent made to read
@@ -92,7 +123,8 @@ object NixieTheme {
 
     /**
      * A mark in the accent on a light [ground] (the chosen underline on a plate or on paper): [own], or the picked
-     * accent where it shows there at 3:1, else [instead].
+     * accent where it shows there at 3:1, else (TV 1.3, as desktop's light side) its deeper shade, the hue kept, darkened
+     * until it does; [instead] only if no shade of it can.
      */
     fun accentMark(
         own: Color,
@@ -100,7 +132,8 @@ object NixieTheme {
         instead: Color,
     ): Color {
         val picked = pickedAccent ?: return own
-        return if (NixieContrast.ratio(picked.main, ground) >= NixieContrast.NON_TEXT) picked.main else instead
+        val mark = NixieContrast.readable(picked.main, ground, NixieContrast.NON_TEXT)
+        return if (NixieContrast.ratio(mark, ground) >= NixieContrast.NON_TEXT) mark else instead
     }
 }
 

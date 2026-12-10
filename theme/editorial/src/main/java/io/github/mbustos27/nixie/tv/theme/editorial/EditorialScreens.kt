@@ -45,6 +45,7 @@ import io.github.mbustos27.nixie.tv.designsystem.Artwork
 import io.github.mbustos27.nixie.tv.designsystem.BrowseSlots
 import io.github.mbustos27.nixie.tv.designsystem.ItemSlots
 import io.github.mbustos27.nixie.tv.designsystem.NavEntryLook
+import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
 import io.github.mbustos27.nixie.tv.designsystem.PlayerSlots
 
 /*
@@ -61,9 +62,10 @@ const val ITEM_WASH = 0.62f
 
 /**
  * The tone an item page's picture is printed in (multiplied over it): a dusty rose, so the picture reads as a
- * one-ink print on the page and its highlights stop at the rose's lightness.
+ * one-ink print on the page and its highlights stop at the rose's lightness. TV 1.3 (desktop 1.14.2): a picked
+ * accent's hue at the rose's lightness, so the highlights stop at the same lightness and the wash still holds.
  */
-val PrintTone = Color(0xFFD07A8E)
+val PrintTone: Color get() = NixieTheme.inAccentHue(Color(0xFFD07A8E))
 
 // --- Browse -------------------------------------------------------------------------------------------------------
 

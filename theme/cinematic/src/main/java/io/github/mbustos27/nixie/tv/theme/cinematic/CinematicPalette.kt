@@ -3,6 +3,7 @@
 package io.github.mbustos27.nixie.tv.theme.cinematic
 
 import androidx.compose.ui.graphics.Color
+import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
 
 /**
  * Cinematic's colours: the shared desert-sunset palette as Nixie for Windows' Cinematic theme uses it (its
@@ -30,9 +31,14 @@ object CinematicPalette {
     val Pink = Color(0xFFF96985)
     val DeepRose = Color(0xFFD9506A)
 
-    /** Decoration only: the kicker peach and the coral of the horizon. */
-    val Peach = Color(0xFFF7AA9C)
-    val Coral = Color(0xFFEC6A79)
+    /**
+     * Decoration only: the kicker peach, and the coral and pink of the horizon (the shelf titles' line) and the stage's
+     * spill. TV 1.3 (desktop 1.14.2): in a picked accent's hue at their own lightness ([hued]); "Theme's own" as they
+     * are. The sign-in dusk keeps its own (CinematicDusk, a picture, as desktop's sign-in scenes).
+     */
+    val Peach: Color get() = hued(0xFFF7AA9C)
+    val Coral: Color get() = hued(0xFFEC6A79)
+    val HorizonPink: Color get() = hued(0xFFF96985)
 
     /** The focus rim: white, inside the pink glow. */
     val Rim = Color(0xFFFFFFFF)
@@ -49,7 +55,7 @@ object CinematicPalette {
 
     /** The player: the seek bar's film band, intro and credits on it, its perforations; Skip's plate; panels. */
     val FilmBand = Color(0xCC0E0408)
-    val SegmentTint = Color(0x73F7AA9C)
+    val SegmentTint: Color get() = hued(0x73F7AA9C)
     val Perforation = Color(0x42FFFFFF)
     val FilmEdgeLight = Color(0x66FFFFFF)
     val SkipPlate = Color(0xE61A0710)
@@ -72,4 +78,7 @@ object CinematicPalette {
     val Sprocket = Color(0xFF3B1A26)
     val FrameTop = Color(0xFF3A1426)
     val FrameFoot = Color(0xFF200914)
+
+    // Nixie TV 1.3: the theme's own color, or a picked accent's hue at its lightness (NixieTheme.inAccentHue).
+    private fun hued(argb: Long): Color = NixieTheme.inAccentHue(Color(argb))
 }
