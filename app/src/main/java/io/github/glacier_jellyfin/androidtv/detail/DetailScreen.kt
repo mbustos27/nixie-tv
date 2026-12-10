@@ -450,6 +450,13 @@ private fun EpisodeDetail(
                                         if (episode.isFavorite) R.string.action_unfavorite else R.string.action_favorite,
                                     ),
                                 )
+                                // Nixie (TV 1.1.1, F3): the way up to the show, whatever opened the episode (rule 8).
+                                if (details.seriesId != null) {
+                                    ActionButton(
+                                        onClick = viewModel::nixieGoToShow,
+                                        label = stringResource(R.string.nixie_go_to_show),
+                                    )
+                                }
                                 TrackChips(state, details, viewModel)
                             }
                         }
@@ -461,14 +468,30 @@ private fun EpisodeDetail(
                         }
                     }
                 }
-                if (state.episodes.size > 1) {
+                // Nixie (TV 1.1.1, F3): the show's season chips above the row, which lists the chosen season's episodes.
+                val seasonChips = state.seasons.size > 1
+                if (state.episodes.size > 1 || seasonChips) {
                     item(key = "more") {
                         Text(
-                            stringResource(R.string.episode_more, seasonLabel(episode.seasonNumber ?: 1)),
+                            stringResource(
+                                R.string.episode_more,
+                                state.season?.number?.let { seasonLabel(it) }
+                                    ?: state.season?.name?.takeIf { it.isNotEmpty() }
+                                    ?: seasonLabel(episode.seasonNumber ?: 1),
+                            ),
                             style = GlacierText.display(28),
                             color = GlacierColors.Ice,
                             modifier = Modifier.padding(start = PageEdge.dp, top = 44.dp),
                         )
+                        if (seasonChips) {
+                            SeasonChips(
+                                state,
+                                viewModel,
+                                onPick = viewModel::nixieShowSeason,
+                                onOptions = null,
+                                top = 18,
+                            )
+                        }
                         EpisodeRow(
                             episodes = state.episodes,
                             focusIndex = state.focusEpisode,
@@ -799,7 +822,14 @@ private fun VersionSheet(
 /** Long-running shows have more seasons than fit the width, so the chips scroll. */
 @OptIn(ExperimentalFoundationApi::class) // LocalBringIntoViewSpec
 @Composable
-private fun SeasonChips(state: DetailState, viewModel: DetailViewModel) {
+private fun SeasonChips(
+    state: DetailState,
+    viewModel: DetailViewModel,
+    // Nixie (TV 1.1.1, F3): the episode page's chips list a season's episodes and have no options sheet.
+    onPick: (Season) -> Unit = viewModel::selectSeason,
+    onOptions: ((Season) -> Unit)? = viewModel::openSeasonOptions,
+    top: Int = 54,
+) {
     // One requester per chip: Right/Left entering the row lands on the selected one, and closing the options sheet on the one it was for.
     val chips = remember { mutableMapOf<UUID, FocusRequester>() }
     val scroll = rememberScrollState()
@@ -833,7 +863,7 @@ private fun SeasonChips(state: DetailState, viewModel: DetailViewModel) {
     CompositionLocalProvider(LocalBringIntoViewSpec provides rememberEdgeSpec(PageEdge)) {
         Row(
             Modifier
-                .padding(top = 54.dp, bottom = 20.dp)
+                .padding(top = top.dp, bottom = 20.dp)
                 .focusProperties {
                     onEnter =
                         { (restoreTarget ?: state.season?.id)?.let { id -> chips[id]?.requestFocus() } }
@@ -854,10 +884,10 @@ private fun SeasonChips(state: DetailState, viewModel: DetailViewModel) {
                     FilterChip(
                         label = season.number?.let { seasonLabel(it) } ?: season.name,
                         active = selected,
-                        onClick = { viewModel.selectSeason(season) },
+                        onClick = { onPick(season) },
                         height = 50,
                         fontSize = 18,
-                        onLongClick = { viewModel.openSeasonOptions(season) },
+                        onLongClick = onOptions?.let { { it(season) } },
                         checked = season.played,
                         modifier = Modifier
                             .focusRequester(requester)

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Nixie contributors -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="nixie_home_watchlist">Deine Merkliste</string>
+    <string name="nixie_home_thanksgiving">Thanksgiving</string>
+    <string name="nixie_home_christmas">Weihnachten</string>
+    <string name="nixie_home_halloween">Halloween</string>
+    <string name="nixie_home_see_all">Alle anzeigen</string>
+    <string name="nixie_see_all_none">Diese Reihe ist gerade leer.</string>
+    <string name="nixie_see_all_failed">Diese Reihe konnte gerade nicht gelesen werden.</string>
+    <string name="nixie_see_all_count_cut">%1$d+ Titel</string>
+</resources>

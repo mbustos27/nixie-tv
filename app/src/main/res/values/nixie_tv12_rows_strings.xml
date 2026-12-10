@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Nixie contributors -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- TV 1.2 (rows): Home's watchlist and seasonal rows, and See all. Kept apart from the other streams' strings. -->
+<resources>
+    <string name="nixie_home_watchlist">Your watchlist</string>
+    <string name="nixie_home_thanksgiving">Thanksgiving</string>
+    <string name="nixie_home_christmas">Christmas</string>
+    <string name="nixie_home_halloween">Halloween</string>
+    <string name="nixie_home_see_all">See all</string>
+    <string name="nixie_see_all_none">Nothing in this row now.</string>
+    <string name="nixie_see_all_failed">This row couldn\'t be read just now.</string>
+    <string name="nixie_see_all_count_cut">%1$d+ titles</string>
+</resources>

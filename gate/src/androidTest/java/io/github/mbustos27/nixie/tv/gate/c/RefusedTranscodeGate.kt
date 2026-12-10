@@ -71,8 +71,11 @@ class RefusedTranscodeGate {
         Remote.back()
     }
 
-    /** The fake's own harness API (127.0.0.1 on the PC, which the emulator reaches at 10.0.2.2): no sign-in needed. */
-    private class RefusingServer(private val address: String) {
+    /**
+     * The fake's own harness API (127.0.0.1 on the PC, which the emulator reaches at 10.0.2.2): no sign-in needed.
+     * TV 1.2.0: PlayOnceGate plays its video too.
+     */
+    internal class RefusingServer(private val address: String) {
         fun ids(): JSONObject = get("/__harness/tv")
 
         fun count(route: String): Int = get("/__harness/summary").optJSONObject("by_route")?.optInt(route, 0) ?: 0

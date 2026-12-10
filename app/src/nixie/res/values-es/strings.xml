@@ -8,7 +8,7 @@
     <string name="home_exit_title">¿Salir de Nixie?</string>
     <string name="address_hint">Nixie prueba primero HTTPS y luego HTTP, cada uno en el puerto estándar y en %1$s. Para otro puerto, añade %2$s.</string>
     <string name="settings_accent_sub">Nueve acentos de Nixie por todo el arcoíris. También tiñen el degradado del fondo.</string>
-    <string name="settings_hd_audio_sub">Cómo llega el sonido sin pérdida al receptor. Nixie envía el stream completo, también donde Android solo envía el núcleo DTS. Con E-AC-3, el servidor convierte además lo que no puede salir como bitstream. Sin Atmos, pero con sonido envolvente donde el dispositivo solo envía PCM en estéreo</string>
+    <string name="settings_hd_audio_sub">Cómo llega el sonido sin pérdida al receptor. Nixie envía el stream completo cuando la TV o el receptor indican el formato, también donde Android solo envía el núcleo DTS; si no, lo toma la salida propia de Android. Con E-AC-3, el servidor convierte además lo que no puede salir como bitstream. Sin Atmos, pero con sonido envolvente donde el dispositivo solo envía PCM en estéreo</string>
     <string name="settings_hd_audio_glacier">Nixie</string>
     <string name="settings_sub_style_custom_sub">Nixie dibuja los subtítulos con los ajustes de abajo</string>
     <string name="settings_sub_font_sub">Predeterminado usa la letra de Nixie</string>

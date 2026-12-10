@@ -31,6 +31,7 @@ import io.github.mbustos27.nixie.tv.data.skips.LearnedSkipStore
 import io.github.mbustos27.nixie.tv.data.skips.SkipChain
 import io.github.mbustos27.nixie.tv.data.skips.SkipLearner
 import io.github.mbustos27.nixie.tv.silo.SiloPlayAsk
+import io.github.mbustos27.nixie.tv.silo.SiloPlayOffer
 import io.github.mbustos27.nixie.tv.silo.SiloPlayRefused
 import io.github.mbustos27.nixie.tv.silo.SiloPlayback
 import io.github.mbustos27.nixie.tv.silo.SiloRefusal
@@ -53,6 +54,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import kotlinx.serialization.json.JsonObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -266,6 +268,86 @@ class SiloPlayerHooksTest {
     }
 
     @Test
+    fun `a paused Silo stream that fails (Silo ended the long pause) opens again paused, never playing by itself`() {
+        player()
+        every { exo.playWhenReady } returns false
+        every { silo.recovers(source) } returns true
+        every { silo.carryOver(source, any()) } returns true
+        io.mockk.clearMocks(exo, answers = false, childMocks = false, exclusionRules = false)
+        listener.captured.onPlayerError(
+            PlaybackException("410", null, PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS),
+        )
+        settle()
+        assertEquals(2, opens.size)
+        verify { exo.playWhenReady = false }
+        verify(exactly = 0) { exo.playWhenReady = true }
+    }
+
+    /**
+     * The review (1.1.1): "held down" was faked here, and the real rule took any named rung for a step down. Now it is
+     * the real rule's answer ([SiloPlayback.steppedDownBy]) for a play capped by a stall's budget (or not), at the rung
+     * Silo named.
+     */
+    private fun heldAt(capKbps: Long?, rung: String) {
+        val offer = SiloPlayOffer(JsonObject(emptyMap()), JsonObject(emptyMap()), emptyList(), capKbps)
+        every { silo.steppedDown(any()) } answers { SiloPlayback.steppedDownBy(offer, rung) }
+    }
+
+    // TV 1.1.1 (feature review): a quality that stepped down on Silo goes back up, also from the lowest rung.
+    @Test
+    fun `a Silo play held to a lower rung goes back up by a replan once the link has room, while it plays full`() {
+        heldAt(capKbps = 500, rung = "360p")
+        every { silo.stepUpTo(any(), any()) } returns null
+        every { silo.carryOver(source, any()) } returns true
+        val model = player()
+        every { exo.isPlaying } returns true
+        every { exo.bufferedPosition } returns 20_000 + 60_000
+        scheduler.advanceTimeBy(RECOVERY_MS)
+        scheduler.runCurrent()
+        assertEquals("a link no better keeps the rung", 1, opens.size)
+        every { silo.stepUpTo(any(), any()) } returns "720p"
+        every { exo.bufferedPosition } returns 20_000 + 5_000
+        scheduler.advanceTimeBy(RECOVERY_MS)
+        scheduler.runCurrent()
+        assertEquals("not on a thin buffer", 1, opens.size)
+        every { exo.bufferedPosition } returns 20_000 + 60_000
+        scheduler.advanceTimeBy(RECOVERY_MS)
+        scheduler.runCurrent()
+        settle()
+        verify { playback.nixieKeepBudget(any()) }
+        verify { silo.carryOver(source, 20_000) }
+        assertEquals("opened again where it plays, to the higher rung", listOf(100_000L, 20_000L), opens.toList())
+        assertEquals(1, model.state.value.audioIndex)
+    }
+
+    @Test
+    fun `a play at Silo's own choice is not stepped up`() {
+        heldAt(capKbps = null, rung = "auto")
+        every { silo.stepUpTo(any(), any()) } returns "720p"
+        player()
+        every { exo.isPlaying } returns true
+        every { exo.bufferedPosition } returns 20_000 + 60_000
+        scheduler.advanceTimeBy(RECOVERY_MS * 2)
+        scheduler.runCurrent()
+        assertEquals(1, opens.size)
+        verify(exactly = 0) { playback.nixieKeepBudget(any()) }
+    }
+
+    @Test
+    fun `an uncapped play at a rung Silo named itself is not stepped up`() {
+        // The review (1.1.1): Silo's own transcode names a rung; the watch took that for a step down.
+        heldAt(capKbps = null, rung = "720p")
+        every { silo.stepUpTo(any(), any()) } returns "720p"
+        player()
+        every { exo.isPlaying } returns true
+        every { exo.bufferedPosition } returns 20_000 + 60_000
+        scheduler.advanceTimeBy(RECOVERY_MS * 2)
+        scheduler.runCurrent()
+        assertEquals(1, opens.size)
+        verify(exactly = 0) { playback.nixieKeepBudget(any()) }
+    }
+
+    @Test
     fun `a refusal is said in plain words`() {
         val model = player(open = { throw SiloPlayRefused(SiloRefusal.StreamLimit, "stream_limit_reached") })
         assertEquals(R.string.nixie_silo_play_stream_limit, model.state.value.failureNote?.first)
@@ -273,5 +355,6 @@ class SiloPlayerHooksTest {
 
     private companion object {
         const val TICKS_MS = 1_000L
+        const val RECOVERY_MS = 120_000L
     }
 }

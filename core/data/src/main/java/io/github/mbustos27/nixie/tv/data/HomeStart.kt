@@ -10,11 +10,14 @@ import io.github.glacier_jellyfin.androidtv.core.log.Log
 import io.github.mbustos27.nixie.tv.silo.SiloCard
 import java.time.LocalDateTime
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.ProducerScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -56,6 +59,12 @@ interface HomeParts {
      * watching section); null otherwise. Asked only when [nixieOnSilo].
      */
     fun nixieSiloRows(): RowTitles<SiloCard>? = null
+
+    /**
+     * TV 1.2 (rows): on a Silo session, the watchlist row and the seasonal rows open on [now]'s date (SiloRows); null
+     * otherwise (Jellyfin's Home has neither). Asked once both rows are in.
+     */
+    suspend fun nixieExtras(now: LocalDateTime): NixieExtrasAnswer? = null
 }
 
 /**
@@ -73,6 +82,12 @@ interface RowTitles<T> {
     suspend fun items(titles: List<T>): List<MediaItem>
 
     fun facts(title: T): RowFacts
+
+    /** TV 1.2 (F5): whether the server holds more of Continue watching and of Up next than was read (See all). */
+    suspend fun nixieMore(): Pair<Boolean, Boolean> = false to false
+
+    /** TV 1.2.1: the server lists its next episodes in Continue watching (Silo's "combined" Next Up mode). */
+    suspend fun nixieNextInContinue(): Boolean = false
 }
 
 /** TV 1.1 (B): a Jellyfin server's rows, as [HomeParts] answers them (unchanged since 1.0). */
@@ -99,6 +114,13 @@ data class HomeProgress(
     val continueWatchingIn: Boolean,
     /** Up next answered (or failed). */
     val upNextIn: Boolean,
+    /**
+     * TV 1.2 (B8): Continue watching's own answer is in [content] (not one carried over from before this load, which a
+     * failed or slower request leaves): what was hidden or removed is checked against when it was asked.
+     */
+    val continueWatchingAnswered: Boolean = false,
+    /** TV 1.2 (B8): Up next's own answer is in [content]; see [continueWatchingAnswered]. */
+    val upNextAnswered: Boolean = false,
 )
 
 /**
@@ -128,9 +150,13 @@ object HomeStart {
     /**
      * Home's two rows from [parts], each as it answers, over [previous] (what Home shows already, or what was saved on
      * the device): a row keeps what [previous] had until its own answer comes, and keeps it if its request fails. The
-     * top bar's libraries are asked last, once both rows are in, unless [topBar] is off (the top bar's Home back to a
-     * Home that has them: tv-home-two-rows). [timing] hears when each part landed, in ms since the start, for the
+     * top bar's libraries (and, TV 1.2, a Silo profile's watchlist and seasonal rows) are asked last, once both rows
+     * are in, unless [topBar] is off (the top bar's Home back to a Home that has them: tv-home-two-rows). [timing] hears when each part landed, in ms since the start, for the
      * detailed log.
+     *
+     * TV 1.2 (queue 3, the owner's box: the cold start's first frames skipped 30): a Silo session's rows are read,
+     * decoded and made into cards in [siloWork], off the main thread; the collector (Home's view model) still gets each
+     * [HomeProgress] where it collects. Jellyfin's rows run where they are collected, as before.
      */
     fun rows(
         parts: HomeParts,
@@ -140,19 +166,26 @@ object HomeStart {
         timing: (part: String, ms: Long, ok: Boolean) -> Unit = { _, _, _ -> },
         clock: () -> Long = System::currentTimeMillis,
         topBar: Boolean = true,
-    ): Flow<HomeProgress> = channelFlow {
-        // TV 1.1 (B): a Silo session's rows are Silo's cards, through the same rules
-        val silo = if (parts.nixieOnSilo) parts.nixieSiloRows() else null
-        val loading = if (silo != null) {
-            Loading(this, parts, silo, Board(previous), settings, now, timing, clock)
-        } else {
-            Loading(this, parts, JellyfinRows(parts), Board(previous), settings, now, timing, clock)
+        siloWork: CoroutineContext = Dispatchers.Default,
+    ): Flow<HomeProgress> {
+        val load = channelFlow {
+            // TV 1.1 (B): a Silo session's rows are Silo's cards, through the same rules
+            val silo = if (parts.nixieOnSilo) parts.nixieSiloRows() else null
+            val loading = if (silo != null) {
+                Loading(this, parts, silo, Board(previous), settings, now, timing, clock)
+            } else {
+                Loading(this, parts, JellyfinRows(parts), Board(previous), settings, now, timing, clock)
+            }
+            val grace = launch { loading.graceAfter(FIRST_ROW_GRACE_MS) }
+            loading.start()
+            loading.settled.await()
+            grace.cancel()
+            // TV 1.2 (rows): a Silo profile's watchlist and seasonal rows, beside the top bar's libraries; not when only
+            // the two rows are asked again (the top bar's Home: "nothing else", HomeViewModel.nixieBackHere)
+            if (silo != null && topBar) launch { loading.extras() }
+            if (topBar) loading.topBar()
         }
-        val grace = launch { loading.graceAfter(FIRST_ROW_GRACE_MS) }
-        loading.start()
-        loading.settled.await()
-        grace.cancel()
-        if (topBar) loading.topBar()
+        return if (parts.nixieOnSilo) load.flowOn(siloWork) else load
     }
 
     /** One load of Home's rows into [board], sent to [out] as each part lands; the rows' titles are [titles]'. */
@@ -189,16 +222,40 @@ object HomeStart {
                 part("continue watching", {
                     val raw = titles.resume()
                     resumeAnswer.complete(raw)
-                    titles.items(rows(raw, emptyList()).continueWatching)
-                }, always = { continueWatchingIn = true }) { content = content.copy(continueWatching = it) }
+                    titles.items(rows(raw, emptyList()).continueWatching) to titles.nixieMore().first
+                }, always = { continueWatchingIn = true }) { (items, more) ->
+                    // TV 1.2 (F5): See all when the server holds more
+                    content = content.copy(continueWatching = items).nixieMore(NixieRowIds.CONTINUE, more)
+                    continueWatchingAnswered = true // TV 1.2 (B8)
+                }
                 resumeAnswer.complete(null)
             }
             out.launch {
                 part("up next", {
                     val next = titles.nextUp()
                     val resume = resumeAnswer.await().orEmpty()
-                    titles.items(rows(resume, next).upNext)
-                }, always = { upNextIn = true }) { content = content.copy(upNext = it) }
+                    val items = titles.items(rows(resume, next).upNext)
+                    Triple(items, titles.nixieMore().second, titles.nixieNextInContinue())
+                }, always = { upNextIn = true }) { (items, more, inContinue) ->
+                    content = content.copy(upNext = items).nixieMore(NixieRowIds.UP_NEXT, more)
+                        .let { it.copy(nixieExtras = it.nixieExtras.copy(nextInContinue = inContinue)) }
+                    upNextAnswered = true // TV 1.2 (B8)
+                }
+            }
+        }
+
+        /**
+         * TV 1.2 (rows): the watchlist and seasonal rows, once both rows are in; a part that fails keeps what Home
+         * showed of it. Not one of the two rows: Home is settled without it (DESIGN-RULES 1).
+         */
+        suspend fun extras() {
+            val answer = runSuspendCatching { parts.nixieExtras(now) }
+            timing("watchlist and seasonal rows", clock() - started, answer.isSuccess)
+            answer.exceptionOrNull()?.let { Log.w(TAG, "Home's watchlist and seasonal rows failed", it) }
+            val known = answer.getOrNull() ?: return
+            lock.withLock {
+                board.content = board.content.withExtras(known)
+                out.send(board.progress())
             }
         }
 
@@ -252,10 +309,14 @@ object HomeStart {
             continueWatching = previous?.continueWatching.orEmpty(),
             upNext = previous?.upNext.orEmpty(),
             latest = emptyList(),
+            // TV 1.2 (rows): the watchlist and seasonal rows stay until their own answer
+            nixieExtras = previous?.nixieExtras ?: NixieHomeExtras(),
         )
         var successes = 0
         var continueWatchingIn = false
         var upNextIn = false
+        var continueWatchingAnswered = false // TV 1.2 (B8)
+        var upNextAnswered = false
         var graceOver = false
         var settled = false
         private var drawn = false
@@ -271,6 +332,8 @@ object HomeStart {
                 failed = settled && successes == 0,
                 continueWatchingIn = continueWatchingIn,
                 upNextIn = upNextIn,
+                continueWatchingAnswered = continueWatchingAnswered,
+                upNextAnswered = upNextAnswered,
             )
         }
     }

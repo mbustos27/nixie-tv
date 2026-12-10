@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Nixie contributors -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Nixie (TV 1.1.1): Settings rows whose line did not say what the setting changes get a full one,
+     as on desktop. Same names as Glacier strings, so the flavor overrides them without a code change.
+     The spotlight's rows are not here: Nixie's Home has no spotlight, and Settings does not offer them; the Home
+     entry's line named it (the review, 1.1.1) and now names Home's rows. -->
+<resources>
+    <string name="settings_sub_lang_sub">Subtitles in this language are picked automatically at start when the title has them</string>
+    <string name="settings_start_user_sub">The profile that opens by itself when Nixie starts. Applies to this device, for every profile</string>
+    <string name="settings_nav_home_sub">Continue watching, Up next and the rows of your libraries</string>
+</resources>

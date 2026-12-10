@@ -134,6 +134,7 @@ import io.github.glacier_jellyfin.androidtv.ui.LocalCardSizes
 import io.github.glacier_jellyfin.androidtv.ui.PageEdge
 import io.github.glacier_jellyfin.androidtv.ui.UiEvent
 import io.github.glacier_jellyfin.androidtv.ui.runtimeText
+import io.github.mbustos27.nixie.tv.library.nixieFocusFirst
 import java.time.LocalDateTime
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -160,7 +161,8 @@ fun FolderScreen(onNavigate: (UiEvent.Navigate) -> Unit, viewModel: FolderViewMo
     var onPage by remember { mutableStateOf(false) }
     // The gallery's preview and rows have the focus and fill the screen.
     var stageInFront by remember { mutableStateOf(false) }
-    BackFromTop(onPage && viewModel.inNavBar, backHome = true, navFocus, viewModel::onNav)
+    // Nixie (TV 1.1.1, F4): Back on the toolbar goes up to the bar (backHome off), and Back there goes home.
+    BackFromTop(onPage && viewModel.inNavBar, backHome = false, navFocus, viewModel::onNav)
     var inToolbar by remember { mutableStateOf(false) }
     val gridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
@@ -199,7 +201,10 @@ fun FolderScreen(onNavigate: (UiEvent.Navigate) -> Unit, viewModel: FolderViewMo
             // Scrolled away, the toolbar is not composed and cannot take the focus yet.
             if (!gallery) gridState.scrollToItem(0)
             withFrameNanos { }
-            runCatching { activeView.requestFocus() }
+            // Nixie (TV 1.1.1, F4): at the top folder, the first Back from the content goes up to the bar; in a folder,
+            // to its toolbar as before (Back there goes up a folder). In the gallery's row the bar is hidden and its
+            // request answers false (no throw): the toolbar then, which brings the bar back (the review, 1.1.1).
+            if (viewModel.inNavBar) nixieFocusFirst(navFocus, activeView) else nixieFocusFirst(activeView)
         }
     }
     LaunchedEffect(content != null) {

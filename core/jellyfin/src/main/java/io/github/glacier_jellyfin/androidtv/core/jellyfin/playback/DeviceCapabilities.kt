@@ -30,6 +30,8 @@ data class DeviceCapabilities(
     val convertTrueHd: Boolean = false,
     /** The server converts DTS-HD (its lossless profiles), likewise. */
     val convertDtsHd: Boolean = false,
+    /** Nixie (TV 1.1.1): when this was read (SystemClock.elapsedRealtime), for the log's audio path; null if unknown. */
+    val readAtMs: Long? = null,
 ) {
     /** Profile 7 plays as Dolby Vision; otherwise the player plays its HDR10 base layer with the HEVC decoder. */
     val decodesDolbyVisionProfile7: Boolean

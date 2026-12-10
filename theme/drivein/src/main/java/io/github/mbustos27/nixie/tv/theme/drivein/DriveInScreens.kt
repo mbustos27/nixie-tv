@@ -68,11 +68,13 @@ private fun LibraryHeader(
                 color = DriveInPalette.NeonCore,
             )
         }
-        val count = line.trim().takeWhile { it.isDigit() || it == ',' || it == '.' }.filter(Char::isDigit)
+        val number = line.trim().takeWhile { it.isDigit() || it == ',' || it == '.' }
+        val count = number.filter(Char::isDigit)
         if (count.isNotEmpty() && count.all(NixieGlyphs::canShow)) {
             NixieReadout(count, height = 46.dp, spokenAs = line)
+            // what follows the number: "titles", or "+ titles" past a count that was cut off (TV 1.2's See all)
             Text(
-                line.trim().drop(line.trim().indexOfFirst { it.isLetter() }.coerceAtLeast(0)),
+                line.trim().drop(number.length).trimStart(),
                 style = GlacierText.body(20),
                 color = DriveInPalette.Kicker,
             )

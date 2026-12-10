@@ -53,6 +53,8 @@ data class ProfileSettings(
     val nixieWatchNext: io.github.mbustos27.nixie.tv.data.watchnext.NixieWatchNextSettings =
         io.github.mbustos27.nixie.tv.data.watchnext.NixieWatchNextSettings(),
     // Nixie (tv-watchnext) end.
+    // Nixie (TV 1.1.1): subtitles on or off, and the last ones turned on, for titles with nothing kept (KeptSubtitles).
+    val nixieSubtitles: io.github.mbustos27.nixie.tv.data.play.KeptSubtitles? = null,
 )
 
 @Serializable

@@ -23,6 +23,8 @@ import io.github.mbustos27.nixie.tv.NixieThemes
 import io.github.mbustos27.nixie.tv.data.StartLine
 import io.github.mbustos27.nixie.tv.library.NixieImageRequests
 import io.github.mbustos27.nixie.tv.library.NixieImageWatch
+import io.github.mbustos27.nixie.tv.play.NixieClock
+import io.github.mbustos27.nixie.tv.start.NixieFontWarmUp
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -65,6 +67,7 @@ class GlacierApplication :
         // Nixie: the themes, before anything is drawn (also in the playback check's process).
         NixieThemes.install(this)
         StartLine.mark("Start: logs and themes ready") // Nixie (tv-home-start)
+        NixieClock.install(this) // Nixie (TV 1.1.1): Live TV's and music's clocks in the TV's 12 or 24 hours
         super.onCreate()
         StartLine.mark("Start: Application injected") // Nixie (tv-home-start)
         Log.i(
@@ -73,6 +76,7 @@ class GlacierApplication :
         )
         // The playback check's own process only plays its samples.
         if (!PlaybackCheckActivity.isCheckProcess(getProcessName())) {
+            NixieFontWarmUp.start(this) // Nixie (TV 1.2, queue 3): the font file read off the main thread
             // Nixie (tv-home-start): read once now; the first screen and the profile then find it in memory.
             CoroutineScope(Dispatchers.IO).launch {
                 runCatching { nixieAccounts.current() }

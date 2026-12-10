@@ -46,6 +46,7 @@ import io.github.mbustos27.nixie.tv.library.NixieRailLetters
 import io.github.mbustos27.nixie.tv.library.NixieServerList
 import io.github.mbustos27.nixie.tv.library.nixieFilterKey
 import io.github.mbustos27.nixie.tv.library.nixieFirstPage
+import io.github.mbustos27.nixie.tv.silo.SiloBrowse
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -232,6 +233,8 @@ class LibraryViewModel @Inject constructor(
         // also while it waits behind the detail page.
         viewModelScope.launch { details.playedChanged.collect { refresh() } }
         viewModelScope.launch { playback.stopped.collect { refresh() } }
+        // Nixie (TV 1.2, queue 1): a Silo list shown from what was kept came back different from Silo: again, in place.
+        viewModelScope.launch { SiloBrowse.relistedAs { _state.value.query }.collect { refresh() } }
         viewModelScope.launch {
             home.kinds.collect { kinds ->
                 _state.update {

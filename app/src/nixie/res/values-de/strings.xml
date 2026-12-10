@@ -8,7 +8,7 @@
     <string name="home_exit_title">Nixie beenden?</string>
     <string name="address_hint">Nixie probiert zuerst HTTPS, dann HTTP, jeweils auf dem Standardport und auf %1$s. Für einen anderen Port %2$s anhängen.</string>
     <string name="settings_accent_sub">Neun Nixie-Akzente quer durch den Regenbogen. Sie färben auch den Verlauf im Hintergrund.</string>
-    <string name="settings_hd_audio_sub">Wie verlustfreier Ton zum Receiver kommt. Nixie schickt den ganzen Stream, auch wo Android nur den DTS-Kern weitergibt. Bei E-AC-3 wandelt der Server zusätzlich um, was nicht als Bitstream rausgeht: ohne Atmos, aber mit Surround, wo das Gerät PCM nur in Stereo ausgibt</string>
+    <string name="settings_hd_audio_sub">Wie verlustfreier Ton zum Receiver kommt. Nixie schickt den ganzen Stream, wenn der Fernseher oder Receiver das Format angibt, auch wo Android nur den DTS-Kern weitergibt; sonst nimmt ihn Androids eigene Ausgabe. Bei E-AC-3 wandelt der Server zusätzlich um, was nicht als Bitstream rausgeht: ohne Atmos, aber mit Surround, wo das Gerät PCM nur in Stereo ausgibt</string>
     <string name="settings_hd_audio_glacier">Nixie</string>
     <string name="settings_sub_style_custom_sub">Nixie rendert die Untertitel mit den Einstellungen unten</string>
     <string name="settings_sub_font_sub">Standard nutzt die Nixie-Schrift</string>

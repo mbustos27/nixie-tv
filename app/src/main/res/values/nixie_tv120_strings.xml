@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Nixie contributors -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- TV 1.2.0 (parity with desktop 1.12.5): a title's page when Watched or Favorite didn't take. -->
+<resources>
+    <string name="nixie_mark_refused">The server didn\'t take that change.</string>
+    <string name="nixie_mark_busy">The server is busy just now. Try again in a minute.</string>
+    <string name="nixie_mark_unreachable">Couldn\'t reach the server, so nothing changed.</string>
+</resources>

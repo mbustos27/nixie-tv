@@ -58,6 +58,7 @@ import io.github.glacier_jellyfin.androidtv.parental.PinEntry
 import io.github.glacier_jellyfin.androidtv.ui.CollectEvents
 import io.github.glacier_jellyfin.androidtv.ui.TvPlatform
 import io.github.glacier_jellyfin.androidtv.ui.UiEvent
+import io.github.mbustos27.nixie.tv.silo.SiloImages
 
 @Composable
 fun ProfilesScreen(onNavigate: (UiEvent.Navigate) -> Unit, viewModel: ProfilesViewModel = hiltViewModel()) {
@@ -223,8 +224,9 @@ private fun ProfileTile(
                         .background(Brush.linearGradient(listOf(profileAccent.deep, GlacierColors.Void))),
                     contentAlignment = Alignment.Center,
                 ) {
-                    // The initial stands in until the profile picture has loaded, or when there is none.
-                    var imageLoaded by remember(card.imageUrl) { mutableStateOf(false) }
+                    // The initial stands in until the profile picture has loaded, or when there is none. Nixie (TV
+                    // 1.1.1, the review): keyed by the picture, not its signed URL: Silo signs it anew at every answer.
+                    var imageLoaded by remember(SiloImages.pictureKey(card.imageUrl)) { mutableStateOf(false) }
                     if (!imageLoaded) {
                         Text(
                             card.profile.name.take(1).uppercase(),

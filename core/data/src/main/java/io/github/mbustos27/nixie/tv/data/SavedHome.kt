@@ -17,6 +17,7 @@ import io.github.glacier_jellyfin.androidtv.core.data.media.VideoQuality
 import io.github.glacier_jellyfin.androidtv.core.log.Log
 import java.io.File
 import java.security.MessageDigest
+import java.time.LocalDate
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -48,6 +49,8 @@ class SavedHome internal constructor(
     private val folder: File,
     accounts: Flow<AccountState>?,
     private val scope: CoroutineScope,
+    // TV 1.2 (B7): the day a saved seasonal row is checked against (tests set it)
+    private val today: () -> LocalDate = LocalDate::now,
 ) {
     @Inject
     constructor(@ApplicationContext context: Context, accounts: AccountRepository) : this(
@@ -72,7 +75,7 @@ class SavedHome internal constructor(
             val (first, rest) = file.readText().split('\n', limit = 2).let { it[0] to it.getOrElse(1) { "" } }
             // The key is the first line: a page saved under other limits (or a clash of names) is not this one.
             if (first != key) return null
-            Codec.decode(json.decodeFromString(Page.serializer(), rest))
+            Codec.decode(json.decodeFromString(Page.serializer(), rest), today())
         }.onFailure { Log.w(TAG, "Reading the saved Home failed", it) }.getOrNull()?.also { memory = key to it }
     }
 
@@ -163,6 +166,21 @@ private data class Page(
     val continueWatching: List<SavedItem> = emptyList(),
     val upNext: List<SavedItem> = emptyList(),
     val liveTv: Boolean = false,
+    // TV 1.2 (rows): a Silo profile's watchlist and seasonal rows, and the rows with See all; none in an older page
+    val watchlist: List<SavedItem> = emptyList(),
+    val seasonal: List<SavedSeasonal> = emptyList(),
+    val more: List<String> = emptyList(),
+    // TV 1.2.1: a Silo profile's next episodes are in Continue watching; false in an older page
+    val nextInContinue: Boolean = false,
+)
+
+/** TV 1.2 (B7): a seasonal row as saved: its holiday's key, its titles and Silo's rows it came from. */
+@Serializable
+private data class SavedSeasonal(
+    val holiday: String,
+    val items: List<SavedItem> = emptyList(),
+    val sections: List<String> = emptyList(),
+    val more: Boolean = false,
 )
 
 @Serializable
@@ -219,15 +237,32 @@ private object Codec {
             continueWatching = continueWatching.map { it.saved() },
             upNext = upNext.map { it.saved() },
             liveTv = page.liveTv,
+            watchlist = nixieExtras.watchlist.map { it.saved() },
+            seasonal = nixieExtras.seasonal.map { row ->
+                SavedSeasonal(row.holiday.key, row.items.map { it.saved() }, row.sections, row.more)
+            },
+            more = nixieExtras.more.sorted(),
+            nextInContinue = nixieExtras.nextInContinue,
         )
     }
 
-    fun decode(page: Page): SavedHomePage = SavedHomePage(
+    fun decode(page: Page, today: LocalDate): SavedHomePage = SavedHomePage(
         content = HomeContent(
             libraries = page.libraries.mapNotNull { it.library() },
             continueWatching = page.continueWatching.mapNotNull { it.item() },
             upNext = page.upNext.mapNotNull { it.item() },
             latest = emptyList(),
+            nixieExtras = NixieHomeExtras(
+                watchlist = page.watchlist.mapNotNull { it.item() },
+                // a holiday's row saved in its window stays out once the window closed
+                seasonal = page.seasonal.mapNotNull { row ->
+                    NixieHoliday.ofKey(row.holiday)?.takeIf { it.open(today) }?.let { holiday ->
+                        NixieSeasonalRow(holiday, row.items.mapNotNull { it.item() }, row.sections, row.more)
+                    }
+                },
+                more = page.more.filterTo(HashSet()) { id -> NixieRowIds.holidayOf(id)?.open(today) != false },
+                nextInContinue = page.nextInContinue,
+            ),
         ),
         liveTv = page.liveTv,
     )

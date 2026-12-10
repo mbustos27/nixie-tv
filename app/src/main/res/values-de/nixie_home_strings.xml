@@ -51,4 +51,6 @@
     <string name="nixie_order_lowest">Schlechtest bewertete zuerst</string>
     <string name="nixie_order_longest">Längste zuerst</string>
     <string name="nixie_order_shortest">Kürzeste zuerst</string>
+    <string name="nixie_next_episode_line">S%1$d F%2$d · Nächste Folge</string>
+    <string name="nixie_home_up_next_in_continue">Silo zeigt nächste Folgen unter „Weiter schauen“.</string>
 </resources>

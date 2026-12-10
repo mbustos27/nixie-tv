@@ -664,3 +664,219 @@ server) and in review of the merged tree. Nixie's own files: `app/.../nixie/tv/s
 | `core/data/.../nixie/tv/silo/SiloBrowse.kt` (A's) | A scope whose ratings can't be read sends no rules | E's "a failed check hides nothing": the grid failed instead |
 | `core/data/.../nixie/tv/silo/SiloDetails.kt`, `SiloPlayModels.kt` (C's, D's) | One set of track and marker models (D's, a marker's start and end nullable) | C and D both declared them: the merged tree didn't compile |
 | `testing/fakeserver/tvserver.py` | Lays `tv_native_more.py` over the pinned desktop fake for `--profile silo-native` | The desktop fake has no `catalog/letters`, library or server collections, box sets, facet search, `groups` rules or `sort=rating_tmdb` |
+
+## TV 1.1.1 (tv111, 2026-12-08)
+
+Fewer clicks (F1, F3, F4), the Skip pills' X, subtitles kept per profile, the second QOL pass and the feature review's
+TV rows. Nixie's own files: `app/.../nixie/tv/play/SkipHide.kt` (the X and its focus), `NixieInfoTab.kt` (the info
+menu's last tab), `EndsAtClock.kt`'s `NixieClock` (clocks off composables in the TV's 12 or 24 hours),
+`core/data/.../nixie/tv/data/play/KeptSubtitles.kt`, `app/.../nixie/tv/library/NixieGrid.kt`'s `nixieBackToBar` and
+`nixieFocusFirst`, `home/NixieHomeRows.kt`'s `NixieFocusedCardInView` (a focused card that its row's change
+left partly off the screen comes back in), `res/values*/nixie_tv111_strings.xml`,
+`app/src/nixie/res/values*/nixie_settings_subs.xml` (the flavor's lines for two Settings rows, under Glacier's
+names), and in Silo's files `SiloAuth.avatarOf`,
+`SiloProfiles.nixieProfilesFor`'s picture, `SiloPlayback.steppedDown`, `stepUpTo` and `rungAbove`. Tests
+`HomeCardMenuTest`, `EpisodeWayUpTest`, `NixieBackToBarTest`, `SkipHideTest`, `KeptSubtitlesTest`,
+`KeptSubtitlesPlayerTest`, `SubtitleModeForgetsTest`, `InfoTabTest`, `SiloCodePageTest`, `SettingsLinesTest`,
+`NixieClockTest`, `SiloAvatarTest`, `SiloStepUpTest`, more cases in `HomeFocusTest`, `NixieRemoveSheetTest` and
+`SiloPlayerHooksTest`; the gate's `FewerClicksGate` and `MenusGate`'s card menu line.
+
+| File | Change | Why |
+|---|---|---|
+| `app/.../home/HomeViewModel.kt`, `HomeScreen.kt` | OK on a Continue watching or Up next card plays it (`openContinueWatching`); holding OK or the menu key opens the card's menu (`nixieMenuRow`, `nixieAskUpNextMenu`, `nixieMenuDetails`) | F1: one click to play; the title's page moves into the menu |
+| `app/.../detail/DetailViewModel.kt`, `DetailScreen.kt` | An episode's page has "Go to show" (`nixieGoToShow`, on the season looked at) and the show's season chips (`nixieEpisodeSeasons`, `nixieShowSeason`); picking a subtitle keeps it for the profile (`nixieKeepSubtitles`) and the selection reads the kept one | F3: a way up from an episode; subtitles kept between restarts |
+| `app/.../library/LibraryScreen.kt`, `FolderScreen.kt`, `livetv/LiveTvScreen.kt` | The first Back from the content goes to the top bar on the page's entry (`nixieBackToBar`, `nixieFocusFirst`); `BackFromTop` gets `backHome = false` at the call | F4: Back from the bar then goes home; never trapped. `TopNav.kt` unchanged |
+| `app/.../player/PlayerScreen.kt` | The Skip pill sits in `NixieSkipRow` with its X; Back over a pill (key path and `BackHandler`) hides it; Left and Right move between the pill and the X | The owner: "skip intro button needs an x" |
+| `app/.../player/PlayerViewModel.kt` | `nixieHideSkip` and the ticker's `SkipClosed` check; a paused Silo stream that fails opens again paused (`nixieStartPaused`); the open takes the profile's kept subtitles (`nixieSubtitles`) when nothing is kept for the title; `pickSubtitle` keeps the choice; `watchRecovery` first asks `nixieSiloWatchUp` (a Silo rung back up by a quality replan, measured from the player's own downloads) | The X; desktop 1.12.2's paused-show fix; subtitles kept; a Silo quality steps back up |
+| `app/.../player/PlayerInfo.kt` | `InfoPanelFrame` takes `initialTab` and `onTab` (defaulted); the player's info menu passes `NixieInfoTab` | The menu opens on the tab used last |
+| `app/.../settings/SettingsScreen.kt`, `SettingsViewModel.kt` | Changing the subtitle mode forgets the kept subtitles (`nixieForgetSubtitles`) | The mode the viewer picks wins over the kept choice |
+| `core/data/.../settings/ProfileSettings.kt` | `nixieSubtitles: KeptSubtitles?` (defaulted) | Subtitles on or off, with the last language, per profile |
+| `app/.../setup/SiloSignInScreen.kt` | The code page: where to go, then "Sign in there and enter this code:", then the code | The QOL pass: the code and where to enter it, plainly |
+| `app/.../GlacierApplication.kt` | `NixieClock.install` (one line) | The clocks below read the TV's setting |
+| `app/.../livetv/LiveTvComponents.kt`, `LiveTvPlayerScreen.kt`, `music/MusicPlayerScreen.kt` | `ClockFormat` and `SecondsClock` are getters on `NixieClock` (one line each, an import) | Live TV's and music's clocks were always 24-hour |
+| `core/data/.../core/data/AccountStateUpdates.kt` | `Profile.nixieImageUrl` (defaulted) | A Silo profile's picture |
+| `app/.../profiles/ProfilesViewModel.kt` | `imageUrl` takes `nixieImageUrl` first (one line) | "Who's watching" shows Silo's pictures; Jellyfin's unchanged |
+| `core/data/.../playback/PlaybackRepository.kt` | `nixieKeepBudget` | A Silo step up's replan is held to the link's new budget, not the stall's |
+
+### TV 1.1.1's fix round (the review, and no sound on TrueHD)
+
+Nixie's own files: `core/player/.../HdmiSink.kt` (the HDMI device's own formats, read live, and `packs`),
+`core/jellyfin/.../playback/LosslessBitstreams.kt` (when E-AC-3 converts), `SiloImages.pictureKey`,
+`SiloPlayback.steppedDownBy`, `KeptSubtitles.keepsSubtitles`/`ifKept`, `SiloPreferences.refresh`'s `failed`. Tests
+`HdmiSinkTest`, `Iec61937OutputProviderTest`, more cases in `AudioPathTest`, `LosslessBitstreamsTest`,
+`LosslessConversionTest`, `FolderGalleryBackTest`, `SiloPictureKeyTest`, `PreferencesRefusedTest`, more cases in
+`SiloStepUpTest`, `SiloPlayerHooksTest`, `KeptSubtitlesTest`, `KeptSubtitlesPlayerTest`, `SettingsLinesTest` and
+`SiloEdgesTest`; the gate's `FolderGalleryGate` (`tools/gate/Add-SecondHomeVideos.ps1` gives the second server its
+Home videos); the fake Silo's `settings/values` routes.
+
+| File | Change | Why |
+|---|---|---|
+| `core/player/.../Iec61937Output.kt` | `Iec61937OutputProvider` packs TrueHD or DTS-HD as IEC 61937 only when `HdmiSink.packs` finds it in the HDMI device's own list (TrueHD or MAT; DTS-HD or DTS-HD MA); otherwise Android's own output takes it, and the log says so; `packing` for the path line | The owner's "no sound": the onn's Dolby MS12 says TrueHD is direct, the TV takes no MAT, and the packed bursts played as silence |
+| `core/player/.../AudioPath.kt` | `fileDecodedFrom` judges from the chosen track (`isChosenTrack`); the DTS family goes to FFmpeg first (`FFMPEG_FIRST`); `line` writes the audio path line | The switch followed whichever track started first; a platform DTS decoder may be a stub; one log line decides the next report |
+| `core/player/.../GlacierPlayer.kt` | One "Audio path:" line per play (`logAudioPath`), `decodeCompressed` changes logged with their cause, `PlaybackSetup.capabilitiesReadAtMs`, the start's prediction packs only where HDMI lists it, `GuardedRenderersFactory.iec` | The same |
+| `core/player/.../PlaybackCheck.kt` | `sinkVerdict`: a TrueHD sample packed for an HDMI device that does not list it fails; Media3's own bitstream that HDMI does not list gets a note | The check passed a silent TrueHD sample |
+| `core/jellyfin/.../MediaCapabilityDetector.kt`, `DeviceCapabilities.kt` | `hdmiEncodings()` read live; `readAtMs` | The packing rule and the path line's capabilities age |
+| `core/data/.../playback/PlaybackRepository.kt` | `forSettings`: E-AC-3 converts TrueHD and DTS-HD unless HDMI lists them (`LosslessBitstreams`) | E-AC-3 converted nothing wherever packing was possible |
+| `app/src/nixie/res/values*/strings.xml` | `settings_hd_audio_sub` says the whole stream goes out only when the TV or receiver lists the format | The setting's line follows the rule |
+| `core/data/.../settings/ServerPreferences.kt` | `PreferencesFailure`, `ServerPreferencesRepository.lastFailure` (a refusal or an unreachable server) | Settings told a refusal as "cannot be reached" |
+| `app/.../settings/SettingsViewModel.kt`, `SettingsScreen.kt` | `serverRefused`; the language rows' line through `serverUnavailable` | The same |
+| `app/.../library/FolderScreen.kt`, `LibraryScreen.kt` | The first Back's focus through `nixieFocusFirst` (the request's answer, not a throw) | Back did nothing in the folder gallery's row (Compose answers false, it does not throw) |
+| `app/.../profiles/ProfilesScreen.kt` | The initial's state keyed by `SiloImages.pictureKey` | Silo signs a picture's URL anew at every answer: the initial flashed over it |
+| `core/data/.../playback/StreamBudget.kt` | `withRoom` (one function) | A Silo step up only with 15 percent room |
+| `app/.../player/PlayerViewModel.kt`, `detail/DetailViewModel.kt` | Kept subtitles through `ifKept` | "Use the subtitles of the last title" off: nothing kept is used or kept |
+
+## TV 1.2, B6 B7 F5: the watchlist, holiday rows and See all on Silo (tv12-rows, 2026-12-08)
+
+Desktop 1.12's watchlist row (B6) and seasonal rows (B7) and desktop 1.13's See all (F5) on the TV, Silo profiles
+only; a Jellyfin profile's Home is as in 1.1. Nixie's own files: `core/data/.../nixie/tv/data/NixieHomeExtras.kt` (the
+rows, Nixie's holiday windows on the TV's date, `NixieRowIds`, `withExtras`), `NixieSeeAll.kt` (a row's titles past
+Home's, at most 200, through Home's own rules), `core/data/.../nixie/tv/silo/SiloRows.kt` (Silo's watchlist and Seasonal
+Picks rows, read on for See all; the watchlist 100 a page and 3 pages at most; the seasonal picks read once a day for
+each profile), `HomeStart.kt` (the extras read once both rows are in, each part failing on its own, and not when the
+top bar's Home asks the two rows again),
+`SavedHome.kt` (the extras saved with Home; a holiday row out of its window is dropped on the way in), `SiloHome.kt`
+(whether Continue watching and Up next hold more than their 16; with no Continue watching section, at most 48 titles
+read, 4 at once), `home/NixieHomeExtrasRows.kt` (the rows, `NixieTitleCard`, `NixieSeeAllCard`, `nixieExtraRows`),
+`home/NixieHomeRows.kt` (`NixieKeepRowsFocus` keeps the watchlist's and holidays' rows and See all's cards too; a row
+left with no card hands the focus to the next row's first card), `home/NixieRowsView.kt` (the rows' place: as tall as
+Continue watching and Up next, a row at a time, back to the top when the focus leaves, each row back to its first card
+on Back; the rows are one focus group, so Home's focus restorer is the group's own), `home/NixieHomePage.kt` (the
+extras, See all, the hero on any card), `home/NixieSeeAllPage.kt` (`NixieSeeAllRoute`, its view model and page: "200+"
+when cut off, the card's menu on holding OK, a title gone hands the focus to its neighbour),
+`res/values*/nixie_tv12_rows_strings.xml`, Drive-in's `DriveInScreens.kt` (the "+" after a count on its tubes).
+Tests `SiloRowsTest`, `NixieHomeExtrasTest`, `HomeExtraRowsTest` and `NixieSeeAllPageTest` (each in every theme),
+`NixieRowsViewTest`, `ThemeShotsTest.homeExtras`, the opt-in `LiveSiloRowsTest` (QA server, read only). The TV fake's
+`tv_native_more.py` answers the watchlist and a Christmas row with `NIXIE_TV_HOME_EXTRAS=1` (404 without, as before).
+
+| File | Change | Why |
+|---|---|---|
+| `core/data/.../media/MediaModels.kt` | `HomeContent.nixieExtras` (defaulted) | Home's rows past Up next ride with its content |
+| `core/data/.../media/HomeRepository.kt` | `nixieExtras(now)` (`HomeParts`): a Silo session's extras through `SiloRows`, none on Jellyfin (one-line hook) | B6, B7 |
+| `app/.../home/HomeScreen.kt` | `hasCards` through `nixieHasCards` (the extras count); `extras`, `onOpenExtra` (`openDetails`) and `onSeeAll` (`NixieSeeAllRoute`) to the page; `nixieRowsView` (made here, to the page) and `rowsToStart()` beside the two rows' `scrollToItem(0)` (Back, the top bar's Home); `inExtraRow` to `NixieKeepRowsFocus` | The watchlist alone keeps Home from its empty page; OK opens a title; See all; every row back to its first card; the focus kept in every row |
+| `app/.../navigation/GlacierNavHost.kt` | `composable<NixieSeeAllRoute>` (one line, two imports) | F5's page |
+
+## TV 1.2, B8: Hide show on Silo (tv12-hide, 2026-12-08)
+
+Desktop 1.12's "Hide show from Continue watching and Next up" on the TV, Silo profiles only (Silo's home dismissals).
+Nixie's own files: `core/data/.../nixie/tv/data/ShowHides.kt` (every card of the show out of both rows, the Undo, a
+failed hide that puts back only its own cards), `core/data/.../nixie/tv/silo/SiloHides.kt` (`PUT`/`DELETE
+home/dismissals/{surface}/{id}`, the card's `progress_updated_at` noted from `SiloHome.rowCards`; `SiloHideServer`),
+`home/NixieHomeRows.kt` (the menu's Hide show and its words, a wider sheet with it, `NixieUndoCard`'s `said`),
+`home/NixieHomePage.kt` (`hidden`, `onUndoHide`: the Undo card in either row), `res/values*/nixie_tv12_hide_strings.xml`,
+and `HomeStart.kt`'s `continueWatchingAnswered`/`upNextAnswered` (which row's own answer is in, so each row keeps the
+stamp of the load that answered it). The hide and Undo requests run in a scope that outlives Home's view model
+(`HomeViewModel.nixieHideCalls`), so a profile switch or Quit doesn't cancel an Undo shown working; a hide that never
+reached Silo says nothing was sent (`HideFailure.NotSent`, as on desktop). Tests `ShowHidesTest`, `SiloHidesTest` (the fake `HomeSilo` takes dismissals as the contract has them), `HomeHideTest`,
+`NixieHideMenuFitTest`, `HomeHideFocusTest` (the real HomeScreen: the focus after Hide show and Undo in either row, in every theme),
+more cases in `NixieRemoveSheetTest` and two shots in `NixieHomeShotsTest`.
+
+| File | Change | Why |
+|---|---|---|
+| `app/.../home/HomeViewModel.kt` | `nixieHides` (`ShowHides` over `SiloHideServer`), `nixieHideMenu` (`offered`, `confirm`: an inner class, so Glacier's class keeps its function count); Up next's own answer kept (`nixieUpNextAnswer`) and a stamp per row (`nixieContinueHidesAsked`, `nixieUpNextHidesAsked`), each moved only when that row's own answer lands (`NixieRowsLanded`), and both rows drawn through `nixieShown`; the page saved with no card of a show hidden now (`ShowHides.saved`); the hides' changes, Undo (a quiet reload), the launcher's rows and the toasts followed (`nixieFollowHides`, `nixieHideWords`) | Hide show: both rows at once, cards back in their places after a failure or an Undo, no request on Jellyfin. The review (2026-12-08): stamping both rows with every emission's load let a row carried over from the last answer (the 1 s grace, Continue watching in before Up next) drop an Undo's card or bring a hidden show or a removed card back (`HomeHideTest`); a page saved from an answer asked before a hide brought the show back on a cold start |
+| `app/.../home/HomeScreen.kt` | `hidden` and `onUndoHide` to the page (Undo gives the card back the focus); the menu's `hideable` and `onHide`; a hide Silo didn't take gives its card the focus its Undo card had (`returned`); each of these through `nixieSwapFocus` (`NixieHomeFocus.kt`'s `requestFocusHeld`: asked once the card is drawn so, and again while the rows' restorer takes it away) | Desktop 1.12's lessons: the focus after Undo and after a failure. The emulator's Silo pass found Up next's Hide show leaving the focus on Continue watching's first card (OK played it): from the menu, the rows' restorer hands the focus there when the card it kept is gone (`HomeHideFocusTest`) |
+
+## TV 1.2, checks (tv12-checks, 2026-12-08)
+
+Queue 2's fix is in Nixie's own `SiloHome.kt` (a section cut at its own `item_limit` is read on); queue 5 adds a test.
+The integration's two flaky image tests changed one Glacier file.
+
+| File | Change | Why |
+|---|---|---|
+| `app/build.gradle.kts` | `testOptions.unitTests`: each test task's JVM gets `java.io.tmpdir` = the task's own temporary folder | Coil 3 keeps one disk cache per JVM under `java.io.tmpdir`, which was the user's temp folder: every worktree's app tests shared it at once, and one run could wipe or lock it under another, so `PosterOnceTest` and `SiloImageKeysTest`'s disk half failed on `wip/rel-tv-1.2` and passed alone. `SiloImageKeysTest` checks the cache is under the build folder |
+
+## TV 1.2, integration items (tv12-int, 2026-12-08)
+
+The TV 1.1.1 sound review's Minors 2, 4 and 5 with its two missing tests, and the Skip pill's parity with desktop
+1.12.3. Nixie's own files: `app/.../nixie/tv/play/SkipHide.kt`'s `SkipClosed` (by title, kind and start; `clear`).
+Tests `AudioPathWiringTest` (Media3's listener calls on a real player), `PreferencesFailureTest` (Jellyfin), more cases
+in `AudioPathTest`, `SiloEdgesTest`, `SiloPlayOfferTest` and `SkipHideTest`.
+
+| File | Change | Why |
+|---|---|---|
+| `core/player/.../AudioPath.kt` | `TitleAudio.channels` (defaulted); `decodeOtherStreams` takes the source's and HDMI's PCM channels (`losesChannels`, `BITSTREAM_CHANNELS`) | Minor 2: a decoded file forced a transcode's E-AC-3 to be decoded too, mixed down where HDMI takes fewer PCM channels |
+| `core/player/.../GlacierPlayer.kt` | `setFileDecoded` passes the title's channels (else the input's) and the HDMI device's PCM channels; the log line says why decoding stayed off | The same |
+| `app/.../player/PlayerViewModel.kt` | `titleAudio` passes the chosen track's channels; `SkipClosed` is asked and told with `itemId`, and `switchTo` clears it | Minor 2; desktop's rule: a hidden Skip pill stays hidden after a seek back into its segment |
+| `core/data/.../settings/ServerPreferences.kt` | `PreferencesFailure.ofStatus` (502, 503, 504: not reached); Silo's and Jellyfin's HTTP failures go through it; a Jellyfin answer without the configuration is `Refused` | Minor 5: Silo's 502 read as a refusal; Jellyfin with no configuration said "cannot be reached" |
+| `CHANGELOG.md` | 1.1.1's E-AC-3 line: on Silo only TrueHD is converted | Minor 4: `SiloPlayOffer` drops `truehd` only; Silo's codec list can't tell DTS-HD from its DTS core |
+
+## TV 1.2, search: F6, the Collections page on Silo and the cold start's first frames (tv12-search, 2026-12-08)
+
+F6 of "Nixie browsing with fewer clicks" (a title cost 15 to 35 presses on the keypad), and queues 1 and 3 from the
+owner's box (the Collections page took 3.5 s from Silo at every open; the cold start's first frames skipped 30).
+Nixie's own files: `app/.../nixie/tv/search/NixieSearchLaunch.kt`
+(`SearchLaunches`, `NixieSearchIntent`, the `NixieSearchLaunch` hook beside the navigation), `res/xml/searchable.xml`,
+and in Silo's files `SiloBrowse.readLocal`, `readBehind`, `relisted`/`relistedAs`/`sameList`, `ownCollections` and the
+tabs read side by side (`TABS_AT_ONCE`), `HomeStart.rows`' `siloWork` (a Silo session's rows read, decoded and made
+into cards on `Dispatchers.Default`), `app/.../nixie/tv/start/NixieFontWarmUp.kt`. After the review: the search key
+is not taken on the players (film, trailer, Live TV: the page would end what plays) nor on the search page (the TV's
+voice search stays), `SearchLaunches.left` when the hook leaves (a closed activity's waiting search goes), and an
+intent Recents hands back (`FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY`) is no search; a kept Collections list shows at once
+only while its pictures' signatures have 15 minutes to go (`SiloImages.runsOutAt`, `SiloBrowse.showable`; signed
+with no end to read, 5 minutes after its read), else Silo is read first. Tests `NixieSearchLaunchTest`,
+`SearchKeyboardKeyTest`, `SiloCollectionsAgainTest`, `HomeRowsOffMainTest`, `NixieFontWarmUpTest`; the gate's
+`SearchGate` (and `Pages.search` reaching the field from the keyboard's key).
+
+| File | Change | Why |
+|---|---|---|
+| `app/.../search/SearchScreen.kt` | The page opens on the system keyboard's key (`keyboardKey`); Back from the results and the closed keyboard come back to it | F6: OK, then type or speak on the TV's own keyboard |
+| `app/.../MainActivity.kt` | The search intents go to `SearchLaunches` (onCreate, onNewIntent); `NixieSearchLaunch(navController)` beside `GlacierNavHost`; `onSearchRequested` opens Nixie's search while a profile is open, not on a player or the search page | F6: the TV's search intent and the remote's search key (a TV calls the assistant for an app without search) |
+| `app/src/main/AndroidManifest.xml` | MainActivity takes `android.intent.action.SEARCH` and `com.google.android.gms.actions.SEARCH_ACTION`, with `android.app.searchable` | F6: the app declares a search intent |
+| `app/.../library/LibraryViewModel.kt` | One line: `SiloBrowse.relistedAs` loads the page again in place (`refresh`) | A Silo list shown from what was kept, then read again behind it, shows what changed |
+| `app/.../GlacierApplication.kt` | One line: `NixieFontWarmUp.start(this)` beside the accounts' read (not in the playback check's process) | Queue 3: Google Sans's four typefaces made off the main thread, not while the first frame lays out its text |
+
+## TV 1.2.1: Continue watching on Silo matches Silo (tv121-cw, 2026-12-08)
+
+Desktop 1.12.3's Blocker hotfix, for TV (a user's Continue watching was gone in Nixie but on Silo's own page). Silo's
+default Next Up mode ("combined") puts the next episodes in its Continue Watching row; Nixie kept only the cards in
+progress. In Nixie's own files: `SiloHome.rowCards` lists Silo's home rows at every read, picks Continue Watching by its
+`title_key` (`CONTINUE_WATCHING_KEY`; with no keys, the first continue row of films and episodes), keeps every video
+card in Silo's order with its `item_source`, and fills Up next only from Silo's own `next_up` row, never with a title or
+show Continue watching shows; Settings' Up next rules (a year, shows watched again) apply only then. A home that lists
+no Continue Watching row has none (the progress lists only for a server with no home sections). `facts` counts a card
+under way (a resume point) or next as not watched, so a title watched again stays. One log line per row (`logRow`):
+found or not, how many in progress and up next, how many left out and why. The launcher reads up to 40 and keeps 20 of
+each kind in Silo's order (`eachKind`). `ContinueWatchingRules.isUnderWay`; `LivePatch` keeps a next episode in Continue
+watching until it is watched; `SiloHides` hides a next episode in Continue watching on Silo's `next_up` surface
+(desktop's rule). Silo's next_up cards never meet the watched filter, in either row: a show watched again may come with
+its next episode marked watched and no resume point (desktop's hotfix review, a Major); `SiloHome.facts` counts them as
+not watched, `LivePatch` drops one only once it becomes watched, and Remove is never offered on one. With no Next Up row
+listed, an empty Up next says Silo lists next episodes in Continue watching (`NixieHomeExtras.nextInContinue`,
+`HomeStart`, `SavedHome`). Tests in `SiloHomeTest`, `SiloHidesTest`, `SiloRowsTest`, `LivePatchTest`, `HomeHideTest`,
+`WatchNextTest`, `ContinueSubtitleTest`; the fake `HomeSilo` lists title keys, Continue Listening and a separate Next Up
+row.
+
+| File | Change | Why |
+|---|---|---|
+| `app/.../channels/HomeChannels.kt` | Watch Next's engagement times from `WatchNextOrder.engagement` (Nixie's `WatchNextStore.kt`): a title with no time sits just behind the one before it | Silo's row mixes next episodes (no time) among the titles under way; the launcher sorts by that time, and they all fell to the end |
+| `app/.../home/HomeViewModel.kt` | `nixieRemovable`: Remove only on a card under way (or watched); `nixieConfirmRemove` checks it | A next episode in Silo's row has no resume point to clear (desktop 1.12.3) |
+| `app/.../home/HomeScreen.kt` | The menu's `removable` is `nixieRemovable`; `continueSubtitle` says "Next episode" (`nixie_next_episode_line`) for an episode not under way | The same; desktop 1.12.3's "Next episode", not time left, on a next episode in Continue watching |
+
+## TV 1.2.0: one release of 1.1.1, 1.2.0 and 1.2.1, DTS at the first start, desktop 1.12.4 and 1.12.5 (tv121-cw, 2026-12-09)
+
+The owner (2026-12-09): the three unsigned builds (1.1.1, 1.2.0, 1.2.1, never published) ship as one release, TV 1.2.0,
+signed once. Its versionCode is the one the version gives (1020099): the installed 1.1.0's updater takes only an APK
+whose versionCode is the one its release tag gives, and the 1.2.1 build (1020199) was never installed anywhere.
+
+DTS at the first start: on the onn 4K Plus a DTS-HD 5.1 title started on the box's `c2.amlogic.audio.decoder.dtshd`,
+which gave 2 of 6 channels; after a track switch FFmpeg took it with all 6. `FfmpegFirstSelector` (Nixie's, in
+`core/player`) is the renderers' `MediaCodecSelector`: it lists no platform decoder for a format `AudioPath.platformMayDecode`
+keeps from the box (the DTS family, `FFMPEG_FIRST`, whenever FFmpeg has the format), so Media3's track selector picks
+FFmpeg's renderer at the first selection and after a switch alike. Renderer order and AC-3, E-AC-3 and TrueHD are as in
+1.1.1; DTS sent whole is not decoded at all. The music player's renderers use it too. Tests `DtsFirstSelectionTest`
+(Media3's real audio renderer and track selector over the box's decoders, faked) and a case in `AudioPathWiringTest`.
+On the emulator the gate's `DtsFirstStartGate` plays the playback check's DTS 5.1 sample and wants its audio path line
+on FFmpeg, and `PlayOnceGate` holds OK on the refusing fake's playing video (the main test server's titles point
+nowhere; `Run-Gate.ps1` starts the fake for it too): one pause, then one play.
+
+Desktop 1.12.4 and 1.12.5 (`docs/PARITY-1.12.md`): one press is one pause or play (Nixie's `play/PlayKeys.kt`, tests
+`PlayOnceTest`), and a Watched or Favorite the server didn't take says why (Nixie's `detail/MarkFailed.kt`,
+`nixie_tv120_strings.xml`, tests `MarkFailedTest`).
+
+| File | Change | Why |
+|---|---|---|
+| `core/player/.../GlacierPlayer.kt` | `GuardedRenderersFactory` and `createAudio` set `FfmpegFirstSelector` as the media codec selector; the old inline check went | DTS to FFmpeg from the first selection on, in the video and the music player |
+| `core/player/.../AudioPath.kt` | `line` names FFmpeg's decoder too ("ffmpeg ffmpegLavc62.28.103-dca") | The audio path line names the decoder that took the track, at the first start too |
+| `app/.../player/PlayerScreen.kt` | `ignoreHeldOk()` on the player; OK's key repeats are eaten; the Play/Pause, Play and Pause keys act on their first press only, also with the info panel open, and go through `PlayKeys.pauses` (Play only plays, Pause only pauses); `togglePlay` names its source | Desktop 1.12.4: a held OK or Play/Pause paused and played again and again; an OK held from Play pressed the player |
+| `app/.../player/PlayerOsd.kt` | `nixieOnSeekBarOk` (default: `onTogglePlay`) for OK on the seek bar | The pause/play log line names the seek bar |
+| `app/.../player/PlayerViewModel.kt` | `nixiePlayPause(source, play)`: one log line per pause or play ("Pause asked by OK on the picture") | Desktop 1.12.4: the log says what paused or played; no title, no server |
+| `app/.../detail/DetailViewModel.kt` | Favorite, Watched and a collection's Watched that fail send `MarkFailed.message` as the page's notice | Desktop 1.12.5: it went back without a word |

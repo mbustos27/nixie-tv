@@ -17,6 +17,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.input.key.key
@@ -90,6 +91,21 @@ fun Modifier.nixieListEnd(last: Boolean, rail: FocusRequester?): Modifier =
  * review: a starred library opened from Libraries or a title is another page's too, and goes back in one press.
  */
 fun nixieBackToPage(inNavBar: Boolean, fromBar: Boolean): Boolean = !inNavBar && !fromBar
+
+/**
+ * TV 1.1.1 (F4): whether the first Back from a library's titles goes straight up to the top bar (Google's top-navigation
+ * rule: Back there goes home). Only inside a music video subfolder does it still go to the tabs, whose Back goes up a
+ * folder, so no folder is skipped.
+ */
+fun nixieBackToBar(inFolders: Boolean, folderDepth: Int): Boolean = !inFolders || folderDepth == 0
+
+/**
+ * TV 1.1.1 (F4): the focus to the first of [requesters] that takes it; Back's way up. A requester whose node is not on
+ * screen (the bar hidden by the gallery) answers false: Compose UI 1.12 no longer throws for it, so the answer is what
+ * counts (the review, 1.1.1: Back did nothing in the folder gallery). A throw (Cancel, Default) counts as a no.
+ */
+fun nixieFocusFirst(vararg requesters: FocusRequester): Boolean =
+    requesters.any { runCatching { it.requestFocus(FocusDirection.Enter) }.getOrDefault(false) }
 
 /** The library grid's artwork sizes in pixels: posters (and square covers) and 16:9 cards. */
 @Immutable

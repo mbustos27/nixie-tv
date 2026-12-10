@@ -24,6 +24,147 @@ versions, Glacier's release notes up to that version are kept as the base.
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-09
+
+### Install
+- On the TV: type `is.gd/nixietv` into Downloader or a similar downloader app, or enter the code `6673217` in
+  Downloader. Either way you get the newest release. Nixie 1.1.0 also offers this update by itself when you come back
+  to it, unless its update check is off in Settings › System
+- Or download `Nixie-TV-1.2.0.apk` below and install it over 1.1.0 with a file manager on the box, or from a computer
+  with `adb install -r Nixie-TV-1.2.0.apk`. `Nixie-TV-1.2.0.apk.sha256` is its checksum (SECURITY.md shows how to
+  compare). Your sign-ins and settings stay
+
+### New
+- OK on a Continue watching or Up next card plays it, episodes too. Holding OK (or the menu key) opens the card's menu:
+  Details opens its page, and on a title you started Remove takes it out of Continue watching
+- Hide show, on Silo: hold OK on an episode in Continue watching or Up next and pick Hide show. The whole show leaves
+  both rows until you watch it again, and Undo puts it back. If a watch service is connected to Silo, Silo may tell it
+  you dropped the show; the menu says so before you pick it
+- Your watchlist, on Silo: Home has a row of the newest titles on the profile's watchlist, after Up next. OK on one
+  opens its page
+- Holiday rows, on Silo: Silo's seasonal picks come to Home in Nixie's own rows and order: Halloween in October,
+  Thanksgiving from 1 November to Thanksgiving Day, Christmas from 20 November to the end of December. A holiday's row
+  shows only once Silo's own seasonal row is on that holiday, and out of season there is no row
+- See all, on Silo: a row that holds more than Home shows ends with See all, which opens the whole row on its own page
+  (Continue watching and Up next go past their 16 titles there, up to 200; a longer row says "200+"). On that page OK
+  on a Continue watching or Up next card plays it and holding OK opens its menu with Details, as on Home
+- Home keeps its look with these rows: they come up a row at a time as you go down to them, and Home goes back to
+  Continue watching, each row at its first title, when you leave the rows. A title or a whole row that goes while you
+  are on it hands its place to the one beside it
+- An episode's page has "Go to show", and the show's season chips sit above its episodes: a chip lists that season's
+  episodes
+- An X beside Skip intro, Skip recap and Skip credits hides the button for the rest of that part without skipping.
+  Back over the button does the same. It stays hidden when you go back into that part of the title; the next part
+  shows its own button, and another title shows them all again
+- Subtitles on or off are kept for each profile when Nixie or the TV restarts, with the language last turned on. A
+  show or film with its own kept choice keeps that one. With Settings' "Use the subtitles of the last title" off,
+  nothing is kept
+- Search opens on the system keyboard's key: press OK and type, or speak where the TV's keyboard has a microphone
+  key. Back from the results comes back to that key
+- The TV can open Nixie's search with words: Android's search and Google's "search in an app" open the search page
+  with them. The remote's search key opens it while Nixie is in front, except in a film, a trailer or Live TV and on
+  the search page itself, where the key does what the TV does with it
+- "Who's watching" shows a Silo profile's picture when Silo has one; the initial stands in otherwise
+- On Silo, a quality that stepped down because the stream stalled steps back up when the connection has room to spare
+  again. A play that never stepped down stays as it is
+
+### Improved
+- Back from a library's titles, Live TV or a folder (in the gallery view too) goes up to the top bar first, on the page
+  you are on; Back there goes Home
+- The player's info menu opens on the tab you used last
+- On Silo, the Collections page opens at once when it was opened a little earlier (it is read again behind it, and
+  what changed shows in place), and its first open reads the libraries' collections side by side
+- Less work waits on the screen at a start: the app's font is read beside the start, and on Silo Home's rows are read
+  and made into cards in the background. The first screen itself still takes as long to draw as before
+- The Silo sign-in page says plainly where to go and what to enter there
+- Settings: the subtitle language, the fixed start profile and Home's rows say what they change
+- The clocks in the music player and in Live TV follow the TV's 12- or 24-hour setting
+- A new launcher icon and banner
+- Nixie's log names how each play's sound reaches the TV: the track, the decoder that plays it (the box's or Nixie's
+  own, by name) or that it is sent whole, and which formats the TV or receiver lists
+- Nixie's log says what paused or played a title (OK on the picture or on the seek bar, the Play/Pause button, or the
+  remote's Play/Pause, Play or Pause key) and what Continue watching and Up next showed: whether Silo has the row, how
+  many titles are in progress and how many are next episodes, and how many were left out and why. It never names a
+  title or a server
+
+### Fixed
+- DTS and DTS-HD titles start in surround. On some boxes, among them the onn 4K Plus, a DTS-HD 5.1 title started in
+  stereo: the box's own DTS decoder gave 2 of its 6 channels, and only a switch of the audio track brought the rest.
+  DTS that the box has to decode now always goes to Nixie's own decoder, from the start, with all its channels. Where
+  the TV or receiver takes DTS whole, it is still sent whole
+- No sound on some films and shows with TrueHD sound (as on many Blu-ray copies) when the TV or receiver does not take
+  TrueHD. With Settings › Audio › "TrueHD and DTS-HD" on Nixie (the default), Nixie now sends the whole stream only
+  when the TV or receiver lists that format, and otherwise lets the box's own sound output play it. DTS-HD the same
+- With "TrueHD and DTS-HD" on E-AC-3, the server now converts TrueHD and DTS-HD whenever the TV or receiver does not
+  list them, so the sound arrives as surround the TV takes. On Silo it converts TrueHD only: DTS-HD comes as it is, as
+  before
+- Where the TV or receiver takes sound as PCM in fewer channels than a title has (many TVs take PCM in stereo only),
+  the surround sound the server converts during a title (after a quality change) now reaches it whole, with all its
+  channels, also when the box decodes the title's own sound
+- Whether a title's sound is decoded on the box or sent on whole is now decided from the sound track that plays, not
+  from whichever track started first
+- The playback check (Settings › Diagnostics) no longer passes TrueHD that would reach a TV that does not list it: it
+  says the TV does not take it, or that the box converts it
+- One press is one pause or play. OK held on the picture or on the seek bar paused and played again and again while
+  held, and so did a held Play/Pause key; now each press pauses or plays once. Play only plays and Pause only pauses,
+  and the remote's Play/Pause, Play and Pause keys also work with the info panel open. An OK still held from a title's
+  Play presses nothing in the player until you press it again
+- Watched or Favorite on a title's page that the server didn't take says so: the server refused it, is busy just now,
+  or couldn't be reached. The button used to go back without a word
+- A show paused on Silo for a long time no longer starts playing by itself when Silo ends the paused play: it stays
+  paused, and Play goes on from that spot
+- Continue watching on a Silo server shows what Silo's own page shows there, in the same order, next episodes of your
+  shows beside what you're partway through. Nixie moved those episodes to Up next, so someone with one film started
+  and five shows to carry on saw one card in Continue watching. Up next lists Silo's own Next up row when your Silo
+  profile keeps it separate, and otherwise says that Silo lists next episodes in Continue watching. A title is never in
+  both rows
+- On Silo, Continue watching and Up next list everything, on Home and in the TV's own Continue watching row: since 1.1
+  they stopped together at the number of titles Silo's own Continue watching row is set to show, so the TV's row could
+  drop from 34 titles to 20. The TV's row now takes up to 20 titles you're partway through and 20 next episodes, in
+  Silo's order
+- A next episode in Continue watching says "Next episode" where a title you started says its time left. Holding OK on
+  it offers Hide show and no Remove: there is no place in it to clear. A favorite no longer takes it out of the row;
+  watching it does. When you watch a show again, Silo may send its next episode marked as watched: it stays in the row
+  too, and in Up next
+- A title you're watching again stays in Continue watching, at your place in it. Silo keeps a film or episode you
+  watched before marked as watched while you watch it again, and Nixie took that mark to mean finished (unless
+  Settings' "Shows you're watching again" was on)
+- Continue watching is always your films and shows. Silo's Continue listening and Continue reading rows look the same
+  to an app, and Nixie could take your audiobooks' row. Nixie now picks the one for films and shows, and leaves out
+  anything in it that it can't play
+- On Home, a card that kept the focus while the title before it left its row (a show that moved on while you
+  watched) could sit mostly off the screen; it comes back into view
+- Settings › Audio and Subtitles: a server that is down behind its address says the server cannot be reached, and a
+  server that answers without the audio and subtitle language settings says it gave none
+
+### Known issues
+- On Silo, Settings' "Shows you're watching again" and Up next's one-year limit apply only when Silo keeps Next Up as a
+  row of its own; otherwise Continue watching is Silo's row as Silo has it
+- On Silo there is no theme music, no Seerr requests, no music, live TV or home videos, and no log upload: Silo has
+  none of them
+- A Silo profile picture that Silo names only as one of its presets shows the initial
+- A stream that stops sending is not reopened by itself yet, as Nixie for Windows 1.12.5 does: after 8 seconds Nixie
+  steps down to a smaller quality (on Silo it reopens the stream once), and with nothing smaller the player keeps
+  waiting
+- A wrong Silo PIN doesn't say yet that more wrong ones lock the profile for a while
+- A DTS-UHD track (DTS:X Profile 2, found in some streaming files, not on Blu-ray) may play without sound on a box
+  that has no decoder for it; DTS and DTS-HD play through Nixie's own decoder
+
+### Checked before release
+- Every test passes, 1,876 of them (app 859, data 798, player 93, the Jellyfin client 39, updater 34, themes 45,
+  logs 5, design system 3; 10 skipped), and the code checks are clean
+- With each fix taken out again, its tests failed: DTS at the first start 3 of 4, one press is one pause or play 4 of
+  5, the Watched and Favorite words 2 of 3
+- On the Android TV emulator, the TV basics gate: in Drive-in all 50 checks passed; in Cinematic and Editorial the
+  checks this release touches (Back, fewer clicks, a refused transcode, DTS at the first start, one press) passed.
+  Three were rerun on their own and passed: one flaky, two covered by the emulator launcher's own "Set up Device
+  Lock" prompt
+- A DTS test sample started on FFmpeg's decoder in all three themes (the player's "Audio path" line names it)
+- Holding OK on the picture paused once and stayed paused in all three themes
+- Not seen on a real TV, receiver or the onn box itself: the tests run Media3's own track choice over decoders listed
+  the way the box lists them
+- The builds folded in: 1.2.0's gate passed 150 of 150 in all three themes, 1.2.1's 18 of 18 picked checks
+
 ## [1.1.0] - 2026-12-04
 
 ### Install

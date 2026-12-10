@@ -66,6 +66,9 @@ class SiloPlayFake(private val silo: FakeSilo) {
     /** A start that names no subtitle gets Silo's default one burned in (subtitles off can't be said at a start). */
     @Volatile var burnInDefault = false
 
+    /** The review (1.1.1): the rung Silo names on a play at its own choice (`auto`), as a transcode of its own may. */
+    @Volatile var autoRung: String? = null
+
     /** How long progress and the stop take to answer (ms), to have a sample in flight, or a stop still running. */
     @Volatile var progressDelayMs = 0L
 
@@ -255,7 +258,8 @@ class SiloPlayFake(private val silo: FakeSilo) {
         keepPlan: Boolean = false,
         burnIn: Boolean = false,
     ): String {
-        val rung = listOf("720p" to 2000, "480p" to 1000, "360p" to 600).firstOrNull { it.first == quality }
+        val named = if (quality == "auto") autoRung ?: quality else quality
+        val rung = listOf("720p" to 2000, "480p" to 1000, "360p" to 600).firstOrNull { it.first == named }
         val delivery = if (rung != null) SiloDeliveries.TRANSCODE_HLS else delivery
         if (!keepPlan || play.planId.isEmpty()) play.planId = "plan:" + UUID.randomUUID()
         val st = "st" + UUID.randomUUID().toString().replace("-", "")

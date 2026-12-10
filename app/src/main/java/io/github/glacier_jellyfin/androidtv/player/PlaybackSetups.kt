@@ -18,6 +18,7 @@ fun DeviceCapabilities.playbackSetup(playback: PlaybackSettings, iec61937: Boole
         else -> DolbyVisionProfile7.BaseLayer
     },
     iec61937 = iec61937 && playback.hdAudio != HdAudioOutput.Android,
+    capabilitiesReadAtMs = readAtMs, // Nixie (TV 1.1.1): for the log's audio path
 )
 
 /** Profile 7 can play either as Dolby Vision 8.1 or as HDR10 here, so the choice matters. */

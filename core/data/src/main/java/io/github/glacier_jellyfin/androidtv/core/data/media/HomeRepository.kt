@@ -15,6 +15,7 @@ import io.github.mbustos27.nixie.tv.data.localNow
 import io.github.mbustos27.nixie.tv.silo.SiloBrowse
 import io.github.mbustos27.nixie.tv.silo.SiloHome
 import io.github.mbustos27.nixie.tv.silo.SiloRowTitles
+import io.github.mbustos27.nixie.tv.silo.SiloRows
 import io.github.mbustos27.nixie.tv.silo.UpNextRules
 import java.util.UUID
 import javax.inject.Inject
@@ -130,6 +131,10 @@ class HomeRepository @Inject constructor(
     override fun nixieSiloRows() = sessions.session.value?.silo?.let {
         SiloRowTitles(it, ageFilter::screen, UpNextRules(settingsRepository.settings.value.nixieHome.rewatching))
     }
+
+    // Nixie (TV 1.2, rows): a Silo session's watchlist and seasonal rows (SiloRows)
+    override suspend fun nixieExtras(now: java.time.LocalDateTime) =
+        sessions.session.value?.silo?.let { SiloRows.extras(it, now.toLocalDate(), ageFilter::screen) }
 
     // Nixie (tv-home-two-rows): latest, recentAlbums, favoriteSongs, favorites, liveChannels and counts are no longer
     // parts of Home, which shows Continue watching and Up next only.

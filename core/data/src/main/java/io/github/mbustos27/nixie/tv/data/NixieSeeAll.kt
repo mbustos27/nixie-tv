@@ -1,0 +1,66 @@
+// SPDX-FileCopyrightText: 2026 Nixie contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.github.mbustos27.nixie.tv.data
+
+import io.github.glacier_jellyfin.androidtv.core.data.SessionManager
+import io.github.glacier_jellyfin.androidtv.core.data.media.AgeFilter
+import io.github.glacier_jellyfin.androidtv.core.data.media.MediaItem
+import io.github.glacier_jellyfin.androidtv.core.data.settings.SettingsRepository
+import io.github.mbustos27.nixie.tv.silo.SiloRowTitles
+import io.github.mbustos27.nixie.tv.silo.SiloRows
+import io.github.mbustos27.nixie.tv.silo.UpNextRules
+import java.time.LocalDateTime
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** TV 1.2 (F5): See all's titles, and [cut] when the row holds more than were read (the page says "200+"). */
+data class NixieSeeAllTitles(val items: List<MediaItem>, val cut: Boolean = false)
+
+/**
+ * TV 1.2 (F5): See all: every title of one of Home's rows ([NixieRowIds]), past what Home shows, at most
+ * [SiloRows.SEE_ALL_MOST], in Home's own order and through Home's own rules: Continue watching and Up next as
+ * ContinueWatchingRules makes them (one read of Silo's section, read on), the watchlist newest first, a holiday's picks
+ * in Nixie's order. The profile's age limit leaves titles out or marks them, as on Home. On a Jellyfin profile there is
+ * none (its rows have no See all).
+ */
+@Singleton
+class NixieSeeAll @Inject constructor(
+    private val sessions: SessionManager,
+    private val ageFilter: AgeFilter,
+    private val settings: SettingsRepository,
+) {
+    /** [row]'s titles; a request that fails throws (the page offers Retry). */
+    suspend fun titles(row: String, now: LocalDateTime = localNow()): NixieSeeAllTitles = withContext(Dispatchers.IO) {
+        val silo = sessions.session.value?.silo ?: return@withContext NixieSeeAllTitles(emptyList())
+        val home = settings.settings.value.nixieHome
+        when (row) {
+            NixieRowIds.CONTINUE, NixieRowIds.UP_NEXT -> {
+                val titles = SiloRowTitles(
+                    silo,
+                    ageFilter::screen,
+                    UpNextRules(home.rewatching),
+                    continueMost = SiloRows.SEE_ALL_MOST,
+                    nextUpMost = SiloRows.SEE_ALL_MOST,
+                    label = "See all",
+                )
+                val rows = ContinueWatchingRules.rowsOf(titles.resume(), titles.nextUp(), home, now, titles::facts)
+                val (moreUnderWay, moreNext) = titles.nixieMore()
+                if (row == NixieRowIds.CONTINUE) {
+                    NixieSeeAllTitles(titles.items(rows.continueWatching), moreUnderWay)
+                } else {
+                    NixieSeeAllTitles(titles.items(rows.upNext), moreNext)
+                }
+            }
+
+            NixieRowIds.WATCHLIST -> SiloRows.allOfWatchlist(silo, ageFilter::screen)
+                .let { (items, more) -> NixieSeeAllTitles(items, more) }
+
+            else -> NixieRowIds.holidayOf(row)
+                ?.let { SiloRows.allOfHoliday(silo, it, now.toLocalDate(), ageFilter::screen) }
+                ?.let { (items, more) -> NixieSeeAllTitles(items, more) }
+                ?: NixieSeeAllTitles(emptyList())
+        }
+    }
+}

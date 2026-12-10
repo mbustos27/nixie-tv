@@ -12,6 +12,7 @@
   The first start runs Jellyfin's setup through its API: the server name -Name, an admin and one test user (gate2)
   with random passwords kept in <Root>\credentials.json (read by the gate's tools only, never printed), and a Movies
   library of -Films synthetic films (.strm pointing nowhere and a movie.nfo; no images, no metadata fetchers).
+  TV 1.1.1: every start also makes sure of a small "Home videos" library (Add-SecondHomeVideos.ps1).
   Writes <Root>\run\state.json (pid and start time) for Stop-SecondJellyfin.ps1. Prints one line.
 #>
 param(
@@ -139,4 +140,7 @@ if (-not (Test-Path $credFile)) {
     Invoke-Jf POST '/Sessions/Logout' $null $token | Out-Null
     @{ admin = $admin; user = $user } | ConvertTo-Json | Set-Content $credFile -Encoding utf8
 }
+
+# TV 1.1.1 (the review: Back in the folder gallery): its "Home videos" library, made once (Add-SecondHomeVideos.ps1).
+& (Join-Path $PSScriptRoot 'Add-SecondHomeVideos.ps1') -Root $Root -Port $Port
 "second server up at $base (Jellyfin $($info.Version), pid $($p.Id))"

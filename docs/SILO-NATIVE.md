@@ -268,6 +268,95 @@ keeps the session and its plan id, gives a new URL, and its link is 24 h from th
 answers mode `render` with the embedded track as a `sidecar` (a VTT artifact), which the player loads beside the
 stream; after the stop a progress answers 404. A seek past the film's end is a terminal `invalid_seek_position`.
 
+## The watchlist, holiday rows and See all (TV 1.2, B6 B7 F5)
+
+Home past Continue watching and Up next on a Silo profile (`SiloRows`, `NixieHomeExtras`, `NixieSeeAll`), read once
+both rows are in, each part on its own (a failed part keeps what Home showed of it, and is saved with Home):
+
+- **The watchlist** (B6): `GET /api/v2/watchlist?limit=100&cursor=`, newest first, its first 16 films and shows for
+  Home, 3 pages at most (one of mostly books ends there). Only the library's titles (a title the library doesn't
+  have, `watchlist/titles`, shows once the library gets it, as on desktop). A card past 16, or a page left unread,
+  means the row holds more: it ends with See all.
+- **Holiday rows** (B7): only while one of Nixie's windows is open on the TV's date (Halloween: October; Thanksgiving:
+  1 November to Thanksgiving Day; Christmas: 20 November to 31 December); the rest of the year nothing is asked.
+  `GET sections/seasonal-themes` (Silo's holidays, their vibes' titles), `GET profile/sections/settings` (the
+  profile's Seasonal Picks rows it shows, at most 4), then each row's cards (`home/sections/{id}/items`, with
+  `item_limit`, an older Silo without). A row's holiday comes from its `title_key` (`home.section.seasonal.<theme>.
+  <vibe>`), else from its title. A holiday gets a row with at least 3 titles, each once, in Nixie's order (not started,
+  started, finished; best rated first). 403 or 404 on any of them is "none". Home reads the picks once a day for each
+  profile (as desktop does) and keeps them for its reloads that day; the top bar's Home, which asks Continue watching
+  and Up next again, reads neither the watchlist nor the picks.
+- **Not on the TV**: desktop keeps last season's picks in its library index; the TV keeps no index, so a holiday's row
+  comes only once Silo's own Seasonal Picks row is on that holiday.
+- **See all** (F5): Continue watching and Up next as Home makes them (ContinueWatchingRules) but read to 200 titles
+  (`SiloRowTitles`); the watchlist's pages to 200; a holiday's rows read again in full, then each row on through
+  `catalog?source=section&scope=home&section_id=` pages (4 at most, stopping at a page that adds nothing new), to 200.
+  Continue watching or Up next holds more when Silo's section had a card for it past Home's 16, or was left unread
+  (`has_more`, or full at its own `item_limit`: `SiloSection.holdsMore`) with that row full
+  (`SiloRowCards.moreContinue`, `moreNextUp`). On a server with no home sections
+  (titles under way from `progress`, each read on its own), See all reads at most 48 of them, 4 at once. A row with
+  more than See all read counts with a plus ("200+").
+- **On the QA server** (`LiveSiloRowsTest`, opt-in, read only, 2026-12-08): all three routes answer (`watchlist`,
+  `sections/seasonal-themes`, `profile/sections/settings`); the QA profile's watchlist is empty and it shows no
+  holiday row on 8 December, so Home there is Continue watching and Up next only, and See all of each row holds Home's
+  titles, in Home's order. Zero requests reached Glacier's Jellyfin client.
+
+## Continue watching matches Silo (TV 1.2.1, desktop 1.12.3)
+
+Silo's default Next Up mode, "combined", puts the next episodes of the profile's shows in its Continue Watching row
+(`item_source` `next_up` among the `in_progress` cards); the "separate" mode gives them a `next_up` row of their own.
+`home/sections` lists only rows with cards, so it is read at every Home read (`SiloHome.homeRows`):
+
+- **Continue watching** is the `continue_watching` row whose `title_key` is `home.section.continueWatching`; Continue
+  Listening and Continue Reading share its `section_type`. With no key (an older Silo, a renamed row): the first other
+  continue row, not keyed as Listening or Reading, whose listed cards are films or episodes. Its films and episodes are
+  kept as Silo sends them, in its order, each with its `item_source`; anything else is left out. Not listed: no row.
+- **Up next** is Silo's own `next_up` row when listed (separate mode), less any title or show Continue watching shows.
+  Settings' rules (a show last finished over a year ago, shows watched again) apply only then. With none listed, an
+  empty Up next says Silo lists next episodes in Continue watching (`NixieHomeExtras.nextInContinue`, saved with the
+  page).
+- A card listed `in_progress` with a resume point, or `next_up`, counts as not watched (`SiloHome.facts`): a title
+  watched before and playing again keeps Silo's watched mark, and stays. A `next_up` card never meets the watched
+  filter, in either row: a show watched again may come with its next episode marked watched and no resume point.
+- A next episode in Continue watching has no resume point: no Remove, its hide is `next_up`'s, a live change with no
+  position (a favourite) keeps it until it becomes watched (one marked watched already stays through it, in Up next
+  too: `LivePatch`), and its card says "Next episode" where time left would be (`ContinueWatchingRules.isUnderWay`).
+- The launcher reads up to 40 and keeps 20 of each kind in Silo's order; Watch Next's engagement times keep that order
+  (`WatchNextOrder`).
+- One log line per row (`SiloHome`, info): how the row was found, cards in progress and up next, left out and why. No
+  names, ids or addresses.
+
+## Hide show (TV 1.2, B8)
+
+An episode's card on Continue watching or Up next, on a Silo profile, has Hide show in its menu (holding OK or the menu
+key). It is Silo's home dismissal, as desktop 1.12 sends it (`SiloHides`, `ShowHides`):
+
+- `PUT /api/v2/home/dismissals/{surface}/{item_id}`, `surface` `continue_watching` or `next_up` (the row the menu was
+  opened on; TV 1.2.1: a next episode in Continue watching, with no resume point, is `next_up`'s, as on Silo's
+  page), `item_id` the episode's content id. The body (`HomeDismissal`, no other members): Continue watching sends
+  the card's own `progress_updated_at` (kept from the section's answer, `SiloHome.rowCards`; a card read before that,
+  now, a non-zero RFC 3339 time), Up next its `series_id`. A film, or a title Silo can't be asked about, sends nothing.
+- Silo drops the whole show from both rows until something of it is watched again, and may tell a connected watch
+  service it was dropped: the menu says both before the press, the toast after it.
+- Undo is the same path's `DELETE`, sent once the hide's own answer is in (an Undo before it waits; nothing is sent
+  for a hide Silo refused, or after a profile switch). Both writes may be repeated, so a short pause Silo asks for is
+  waited out (`waitBusy`). They run outside Home's view model (`nixieHideCalls`): an Undo shown working is still
+  sent after a profile switch or Quit, and the rows follow when Home is back.
+- Each failure says what happened, on the device's side too: Silo refused it, Silo didn't answer, or nothing was sent
+  (`HideFailure.NotSent`: no content id, no session, the request couldn't be made), so nothing changed.
+- Every card of the show leaves both rows at once; the card whose menu hid it stands as its Undo card for 10 s. A hide
+  Silo doesn't take puts back its own cards only and says why (another hide's or a removal's Undo stays: desktop
+  1.12's "a failed hide wipes the next Undo"), and its card takes the focus its Undo card had. Undo gives the card that
+  comes back the focus, then the rows are asked again.
+- Silo's socket says `home_dismissal` for a hide from another device: a quiet reload (`SiloEvents`). Each row keeps
+  the time of the load that answered it, so a reload's first draw (a row still carried over) neither drops an Undo's
+  card nor brings back a hidden show or a removed card; the saved page holds no card of a show hidden now.
+- Tried on the emulator against the fake Silo (`tvserver.py --profile silo-native`, 2026-12-08): the `PUT` and its
+  Undo's `DELETE` on the same path for both surfaces, the show gone from the rows' next answer once the Undo card ran
+  out. It found Up next's hide leaving the focus on Continue watching's first card (OK there played that title): the
+  focus is now asked for again until the Undo card has it (`requestFocusHeld`, `HomeHideFocusTest`).
+- Not on the TV yet: desktop's list of hidden shows on a show's page (show it again from there).
+
 ## Learned live (the QA server, 2026-12-04)
 
 `LiveSiloTest` (opt-in) on the local QA Silo, from the PC: native at `127.0.0.1:8290`, the layer at `127.0.0.1:8296`

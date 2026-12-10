@@ -295,6 +295,9 @@ object StreamBudget {
     /** True when [budget] carries [bitrate] with room to spare, so a reduced stream may go back to it. */
     fun returnsTo(bitrate: Int, budget: Int): Boolean = budget.toLong() * 100 >= bitrate.toLong() * RETURN_PERCENT
 
+    /** Nixie (TV 1.1.1): the highest bitrate [budget] carries with that room to spare ([returnsTo] holds up to it). */
+    fun withRoom(budget: Int): Long = budget.toLong() * 100 / RETURN_PERCENT
+
     /** A bitrate for people and logs: "420 kbit/s" below 1 Mbit/s, else "2.5 Mbit/s". */
     fun describe(bitsPerSecond: Number): String {
         val bps = bitsPerSecond.toDouble()

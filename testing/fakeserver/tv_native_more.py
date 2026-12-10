@@ -18,8 +18,15 @@ saw on the local QA server (docs/SILO-NATIVE.md):
   `sort=rating_tmdb` (the rating sort Silo takes).
 - A curated collection's titles list through GET /catalog?source=library_collection&collection_id=, as the personal ones and box
   sets do.
+- TV 1.1.1: GET /settings/values/effective?keys= (the profile's resolved playback preferences) and PUT/DELETE
+  /settings/values/{key}?scope=profile, as the QA server answers them: Settings' language rows read them on Silo.
+- TV 1.2 (rows), only with NIXIE_TV_HOME_EXTRAS=1 (off, these routes are 404 as before, "none" to the app): GET /watchlist
+  (the library's films and shows, newest first by when they were added, in pages: `limit`, `cursor`), and one Seasonal Picks
+  row on Christmas: GET /sections/seasonal-themes, GET /profile/sections/settings, GET /home/sections/<HOLIDAY_ROW>/items
+  (the library's films), so Home's watchlist and holiday rows and their See all show on the emulator.
 """
 import json
+import os
 import re
 import unicodedata
 import urllib.parse
@@ -84,6 +91,11 @@ def install(items_mod, sn):
 
 def _route(items_mod, sn, outer, h, method, r, sid):
     """True when one of the TV's overrides answered."""
+    if method == "GET" and _home_extras_on() and r in HOME_EXTRAS:
+        profile = sn.viewer(outer, h, sid)
+        if profile is not None:
+            _home_extras(items_mod, sn, outer, h, profile, r)
+        return True
     if r == "/catalog/letters" and method == "POST":
         profile = sn.viewer(outer, h, sid)
         if profile is not None:
@@ -118,7 +130,112 @@ def _route(items_mod, sn, outer, h, method, r, sid):
         if profile is not None:
             _personal(items_mod, sn, outer, h, urllib.parse.unquote(m.group(1)))
         return True
+    if r == "/settings/values/effective" and method == "GET":
+        profile = sn.viewer(outer, h, sid)
+        if profile is not None:
+            _effective(outer, h, profile)
+        return True
+    m = re.fullmatch(r"/settings/values/([^/]+)", r)
+    if m and method in ("PUT", "DELETE"):
+        profile = sn.viewer(outer, h, sid)
+        if profile is not None:
+            _setting(sn, outer, h, method, profile, urllib.parse.unquote(m.group(1)))
+        return True
     return False
+
+
+# ---- Home's watchlist and holiday rows (TV 1.2, rows): only with NIXIE_TV_HOME_EXTRAS=1
+
+HOLIDAY_ROW = "tv-seasonal-christmas"
+HOME_EXTRAS = ("/watchlist", "/sections/seasonal-themes", "/profile/sections/settings",
+               "/home/sections/%s/items" % HOLIDAY_ROW)
+
+
+def _home_extras_on():
+    return os.environ.get("NIXIE_TV_HOME_EXTRAS") == "1"
+
+
+def _titles(outer, kinds):
+    """The library's titles of these kinds, the newest added first."""
+    lib = outer.lib
+    found = [i for i, item in lib.items.items() if item["kind"] in kinds]
+    return sorted(found, key=lambda i: lib.items[i].get("created") or "", reverse=True)
+
+
+def _home_extras(items_mod, sn, outer, h, profile, r):
+    widths = items_mod.sizes(h, "list")
+    if widths is None:
+        return sn.invalid(h, "query.image_size", "invalid_enum", "expected value to be one of \"small, medium, large, original\"")
+
+    def cards(ids):
+        return [items_mod.card(outer, outer.lib.items[i], profile, "list", widths=widths) for i in ids]
+
+    if r == "/watchlist":
+        limit = items_mod._limit(h)
+        if limit is None:
+            return sn.invalid(h, "query.limit", "out_of_range", "expected number <= 200")
+        cursor = h._one("cursor") or "0"
+        if not cursor.isdigit():
+            return sn.problem(h, 400, "invalid_cursor")
+        pool = _titles(outer, ("movie", "series"))
+        offset = int(cursor)
+        more = offset + limit < len(pool)
+        return h._json(200, {"items": cards(pool[offset:offset + limit]),
+                             "page": {"has_more": True, "next_cursor": str(offset + limit)} if more else {"has_more": False}})
+    if r == "/sections/seasonal-themes":
+        return h._json(200, {"themes": [{"key": "christmas", "name": "Christmas",
+                                         "vibes": [{"key": "cozy", "name": "Cozy", "title": "Cozy Christmas"}]}]})
+    if r == "/profile/sections/settings":
+        return h._json(200, {"items": [{"id": HOLIDAY_ROW, "section_type": "seasonal_themed", "hidden": False}]})
+    films = _titles(outer, ("movie",))
+    return h._json(200, {"id": HOLIDAY_ROW, "title": "Cozy Christmas", "title_key": "home.section.seasonal.christmas.cozy",
+                         "items": cards(films), "has_more": False, "total_count": len(films)})
+
+
+# ---- settings (TV 1.1.1): the profile's playback preferences, as the QA server answers them
+
+SETTINGS_DEFAULTS = {
+    "playback.audio_language": None,
+    "playback.subtitle_language": None,
+    "playback.subtitle_mode": "auto",
+    "playback.show_forced_subtitles": True,
+    "playback.auto_play_next": True,
+}
+
+
+def _settings(outer, profile):
+    store = getattr(outer, "tv_settings", None)
+    if store is None:
+        store = outer.tv_settings = {}
+    return store.setdefault(profile, {})
+
+
+def _effective(outer, h, profile):
+    """GET /settings/values/effective?keys=..: each known key's resolved value (the profile's own, else the default)."""
+    asked = [k for k in (h.q_raw.get("keys") or []) if k in SETTINGS_DEFAULTS] or list(SETTINGS_DEFAULTS)
+    own = _settings(outer, profile)
+    items = [{"key": k, "value": own.get(k, SETTINGS_DEFAULTS[k]), "scope": "profile" if k in own else "default"}
+             for k in asked]
+    return h._json(200, {"items": items})
+
+
+def _setting(sn, outer, h, method, profile, key):
+    """PUT or DELETE /settings/values/{key}?scope=profile: the profile's own value set, or removed (404 when it has none)."""
+    if key not in SETTINGS_DEFAULTS:
+        return sn.problem(h, 404, "not_found", "Setting not found")
+    if (h._one("scope") or "") != "profile":
+        return sn.invalid(h, "query.scope", "invalid", "Only scope=profile is open to a profile.")
+    own = _settings(outer, profile)
+    if method == "DELETE":
+        if key not in own:
+            return sn.problem(h, 404, "not_found", "No value at this scope")
+        del own[key]
+        return h._send(204)
+    body = h._body()
+    if "value" not in body:
+        return sn.invalid(h, "body.value", "required", "The value is required.")
+    own[key] = body["value"]
+    return h._json(200, {"key": key, "value": own[key], "scope": "profile"})
 
 
 # ---- rules (groups)

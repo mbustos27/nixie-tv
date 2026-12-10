@@ -15,6 +15,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import java.util.UUID
 
 /*
  * Nixie: the focus on Home's own rows. A card is drawn by a lazy row, so its node may come a few frames
@@ -29,6 +30,38 @@ suspend fun requestFocusWhenReady(requester: () -> FocusRequester?, frames: Int 
         if (runCatching { target.requestFocus() }.getOrDefault(false)) return true
     }
     return false
+}
+
+/**
+ * TV 1.2 (B8): the card with focus key [key] and id [id], to take the focus once its row draws it as its hide's Undo card
+ * ([undoCard]) or as itself again.
+ */
+data class NixieSwapFocus(
+    val key: String,
+    val id: UUID,
+    val undoCard: Boolean,
+)
+
+/**
+ * TV 1.2 (B8): asks [requester] for the focus once [ready] (the card is drawn as wanted), then on the next frames again
+ * whenever [has] says it lost it. A card swapped in its place while the focus was in the card's menu (Hide show) is a new
+ * node: the rows' restorer, finding the node it kept gone, hands the focus to Continue watching's first card, where OK
+ * would play another title (Up next's hide, the emulator's Silo pass, 2026-12-08). Asked again from there, inside the
+ * rows, the card takes it.
+ */
+suspend fun requestFocusHeld(
+    requester: () -> FocusRequester?,
+    ready: () -> Boolean,
+    has: () -> Boolean,
+    frames: Int = FOCUS_FRAMES,
+) {
+    var asked = 0
+    repeat(frames) {
+        withFrameNanos { }
+        if (!ready()) return@repeat
+        if (asked == 0 || !has()) requester()?.let { runCatching { it.requestFocus() } }
+        if (++asked > HOLD_FRAMES) return
+    }
 }
 
 /**
@@ -94,3 +127,6 @@ fun rememberReturns(lastFocus: () -> String?): NixieReturns {
 }
 
 private const val FOCUS_FRAMES = 30
+
+/** How many frames after its first ask [requestFocusHeld] keeps the focus on the card. */
+private const val HOLD_FRAMES = 3

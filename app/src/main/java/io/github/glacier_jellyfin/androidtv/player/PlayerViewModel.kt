@@ -17,6 +17,7 @@ import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.source.LoadEventInfo
 import androidx.media3.exoplayer.source.MediaLoadData
+import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import androidx.navigation.toRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -49,6 +50,7 @@ import io.github.glacier_jellyfin.androidtv.core.data.settings.MaxBitrate
 import io.github.glacier_jellyfin.androidtv.core.data.settings.ServerPreferencesRepository
 import io.github.glacier_jellyfin.androidtv.core.data.settings.SettingsRepository
 import io.github.glacier_jellyfin.androidtv.core.data.settings.SubtitleStyle
+import io.github.glacier_jellyfin.androidtv.core.data.settings.TrackKey
 import io.github.glacier_jellyfin.androidtv.core.data.settings.rememberedTracks
 import io.github.glacier_jellyfin.androidtv.core.data.settings.showKey
 import io.github.glacier_jellyfin.androidtv.core.data.settings.toKey
@@ -71,14 +73,21 @@ import io.github.glacier_jellyfin.androidtv.ui.UiEvent
 import io.github.mbustos27.nixie.tv.data.play.CreditsRule
 import io.github.mbustos27.nixie.tv.data.play.NextEpisodeRule
 import io.github.mbustos27.nixie.tv.data.play.PlaybackUnavailableException
+import io.github.mbustos27.nixie.tv.data.play.afterPick
+import io.github.mbustos27.nixie.tv.data.play.ifKept
+import io.github.mbustos27.nixie.tv.data.play.keepsSubtitles
+import io.github.mbustos27.nixie.tv.data.play.subtitleIn
 import io.github.mbustos27.nixie.tv.data.skips.SkipChain
 import io.github.mbustos27.nixie.tv.data.skips.SkipSources
 import io.github.mbustos27.nixie.tv.jellyfin.ServerBusyException
+import io.github.mbustos27.nixie.tv.play.PlayKeys
 import io.github.mbustos27.nixie.tv.play.PlayerReturn
 import io.github.mbustos27.nixie.tv.play.SiloPlayNotes
+import io.github.mbustos27.nixie.tv.play.SkipClosed
 import io.github.mbustos27.nixie.tv.play.Standby
 import io.github.mbustos27.nixie.tv.play.StandbyOpen
 import io.github.mbustos27.nixie.tv.play.StartTiming
+import io.github.mbustos27.nixie.tv.silo.SiloPlay
 import io.github.mbustos27.nixie.tv.silo.SiloPlayAsk
 import io.github.mbustos27.nixie.tv.silo.SiloPlayRefused
 import io.github.mbustos27.nixie.tv.start.NixieServerBusy
@@ -654,24 +663,29 @@ class PlayerViewModel @Inject constructor(
                 }
                 nixieTiming?.mark("details") // Nixie (rule 10)
                 val start = startMs ?: if (fromStart) 0 else item.item.resumePositionMs
-                val remembered = if (fromLastTitle) {
-                    val preferences = serverPreferences.preferences.value ?: serverPreferences.refresh()
-                    preferences?.let {
-                        rememberedTracks(
-                            settings.current().showTracks[item.showKey()],
-                            it,
-                            item.tracks,
-                        )
-                    }
+                val preferences = if (fromLastTitle) {
+                    serverPreferences.preferences.value ?: serverPreferences.refresh()
                 } else {
                     null
                 }
+                val remembered = preferences?.let {
+                    rememberedTracks(
+                        settings.current().showTracks[item.showKey()],
+                        it,
+                        item.tracks,
+                    )
+                }
+                // Nixie (TV 1.1.1): nothing kept for the show: the profile's subtitles on or off (KeptSubtitles), only
+                // while "Remember subtitle choice" is on (the review).
+                val kept = settings.current().nixieSubtitles
+                    .takeIf { fromLastTitle && remembered?.subtitle == null }
+                    .ifKept(preferences)
                 PlayerReturn.app.asked() // Nixie (TV-S12): counted on a way back
                 val opened = playback.open(
                     itemId,
                     start,
                     remembered?.audio ?: audio,
-                    remembered?.subtitle ?: subtitle,
+                    remembered?.subtitle ?: kept.subtitleIn(item.tracks) ?: subtitle,
                     segments,
                     versionId,
                     reuse = retry,
@@ -779,6 +793,9 @@ class PlayerViewModel @Inject constructor(
         if (!playback.nixieSilo.recovers(source)) return false
         Log.w(TAG, "The Silo stream answered ${error.failureCode()}: opening it again where it was")
         _state.update { it.copy(loading = true) }
+        // Nixie (TV 1.1.1): paused when it failed (Silo ended a long pause's session), it opens again paused: only the
+        // viewer's Play plays it, as desktop 1.12.2's paused-show fix
+        nixieStartPaused = _state.value.player?.playWhenReady == false
         reopen(audio = _state.value.audioIndex, subtitle = _state.value.subtitleIndex)
         return true
     }
@@ -817,7 +834,7 @@ class PlayerViewModel @Inject constructor(
     private fun titleAudio(opened: PlaybackSource): TitleAudio? {
         if (opened.live || !(opened.fileFitsDevice || opened.method == PlaybackMethod.DirectPlay)) return null
         val track = opened.audioTracks.firstOrNull { it.index == opened.audioIndex }
-        return TitleAudio(track?.codec, track?.profile, fileAudioDecoded)
+        return TitleAudio(track?.codec, track?.profile, fileAudioDecoded, channels = track?.channels) // Nixie: channels
     }
 
     /** Segments and the neighbouring episodes; playback does without them when they fail. */
@@ -893,6 +910,14 @@ class PlayerViewModel @Inject constructor(
         _progress.update { it.copy(skip = null) }
     }
 
+    // Nixie (TV 1.1.1): the Skip pill's X, and Back over it: the pill goes for the rest of its segment (SkipClosed).
+    private val nixieSkipClosed = SkipClosed()
+
+    fun nixieHideSkip() {
+        nixieSkipClosed.close(itemId, _progress.value.skip ?: return)
+        _progress.update { it.copy(skip = null) }
+    }
+
     /** Moving on to the next episode counts the current one as watched. */
     fun playNext() = _state.value.next?.let { switchTo(it, watched = true) }
 
@@ -927,6 +952,7 @@ class PlayerViewModel @Inject constructor(
         segments = null
         outputRecoveries = 0
         autoSkipped.clear()
+        nixieSkipClosed.clear() // Nixie (TV 1.2): the closed Skip pills were the last title's
         _state.update {
             it.copy(
                 details = null,
@@ -996,6 +1022,8 @@ class PlayerViewModel @Inject constructor(
         val to = current.subtitles.firstOrNull { it.track.index == index }?.delivery
         _state.update { it.copy(trackPanel = null, subtitleIndex = index) }
         remember(audio = _state.value.audioIndex, subtitle = index)
+        // Nixie (TV 1.1.1): kept for the profile's next titles (KeptSubtitles).
+        nixieKeepSubtitles(current.subtitles.firstOrNull { it.track.index == index }?.track?.toKey())
         toast(R.string.track_subtitles_set, label)
         // Burned-in subtitles are part of the picture: adding, changing or removing them needs a new stream.
         if (from == SubtitleDelivery.BurnIn || to == SubtitleDelivery.BurnIn) {
@@ -1132,6 +1160,7 @@ class PlayerViewModel @Inject constructor(
     private fun watchRecovery() {
         recovery?.cancel()
         val current = source ?: return
+        if (nixieSiloWatchUp(current)) return // Nixie (TV 1.1.1): a Silo rung goes back up by a replan
         // A ladder: every test moves the window of tiers, no new stream.
         if (current.ladder != null && !current.live) {
             recovery = viewModelScope.launch {
@@ -1209,6 +1238,38 @@ class PlayerViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    /**
+     * Nixie (TV 1.1.1): a Silo play held to a lower rung goes back up when the link has room again. Measured every few
+     * minutes while the buffer is full, from what the player's own segment downloads showed (no request of its own: a
+     * lower rung is always segments), and moved by a quality replan to the highest rung the link carries, or Silo's own
+     * choice when it carries the file. At most [MAX_RETURNS] times a title, like the way back to a file.
+     */
+    @OptIn(UnstableApi::class) // DefaultBandwidthMeter
+    private fun nixieSiloWatchUp(current: PlaybackSource): Boolean {
+        if (!playback.nixieSilo.steppedDown(current)) return false
+        if (returns >= MAX_RETURNS) return true
+        recovery = viewModelScope.launch {
+            while (isActive) {
+                delay(RECOVERY_CHECK_MS)
+                val player = _state.value.player ?: return@launch
+                if (settings.settings.value.playback.maxBitrate != MaxBitrate.Auto || source !== current) return@launch
+                val ahead = player.bufferedPosition - player.currentPosition
+                if (!player.isPlaying || ahead < HandoverPlanner.RETURN_MIN_BUFFER_MS) continue
+                val measured = DefaultBandwidthMeter.getSingletonInstance(context).bitrateEstimate
+                val budget = StreamBudget.of(measured)
+                val rung = playback.nixieSilo.stepUpTo(current, budget) ?: continue
+                returns++
+                Log.i(TAG, "The link carries ${StreamBudget.describe(budget)} again, up to Silo's $rung")
+                playback.nixieKeepBudget(budget)
+                val words = if (rung == SiloPlay.AUTO) R.string.player_full_quality else R.string.nixie_player_higher
+                _events.send(UiEvent.Toast(words))
+                reopen(audio = _state.value.audioIndex, subtitle = _state.value.subtitleIndex)
+                return@launch
+            }
+        }
+        return true
     }
 
     /** The length of the title, whatever stream plays. */
@@ -1714,6 +1775,13 @@ class PlayerViewModel @Inject constructor(
         recordTracks(audio, subtitle)
     }
 
+    /** Nixie (TV 1.1.1): the viewer's pick of subtitles [picked] (null: off), kept for the profile (KeptSubtitles). */
+    private fun nixieKeepSubtitles(picked: TrackKey?) {
+        // The review (1.1.1): "Remember subtitle choice" off keeps no pick.
+        if (!serverPreferences.preferences.value.keepsSubtitles()) return
+        viewModelScope.launch { settings.update { it.copy(nixieSubtitles = it.nixieSubtitles.afterPick(picked)) } }
+    }
+
     /** What plays now, for the show's next episode ("use the tracks of the last title"). */
     private fun recordTracks(audio: Int?, subtitle: Int?) {
         val current = source ?: return
@@ -1733,6 +1801,18 @@ class PlayerViewModel @Inject constructor(
     fun togglePlay() {
         val player = _state.value.player ?: return
         if (player.playWhenReady) player.pause() else player.play()
+    }
+
+    /**
+     * Nixie (TV 1.2.0, desktop 1.12.4): a pause or play the user asked for from [source]: [play] true plays, false pauses,
+     * null toggles; one log line says which and where from (PlayKeys.asked), never the title. False when it changed nothing.
+     */
+    fun nixiePlayPause(source: PlayKeys.Source, play: Boolean? = null): Boolean {
+        val player = _state.value.player ?: return false
+        val pause = PlayKeys.pauses(player.playWhenReady, play) ?: return false
+        Log.i(TAG, PlayKeys.asked(pause, source))
+        if (pause) player.pause() else player.play()
+        return true
     }
 
     fun pause() {
@@ -1854,6 +1934,7 @@ class PlayerViewModel @Inject constructor(
                 }
                 watchBuffer(player)
                 val upNext = upNext(position, duration)
+                val skipClosed = nixieSkipClosed.hides(itemId, segment) // Nixie (TV 1.1.1)
                 _progress.value = PlayerProgress(
                     positionMs = position,
                     durationMs = duration,
@@ -1861,7 +1942,7 @@ class PlayerViewModel @Inject constructor(
                     // The card takes over the credits button.
                     skip = segment?.takeIf {
                         policy.action(it.kind) == SegmentAction.Ask && !(it.kind == SegmentKind.Outro && upNext != null)
-                    },
+                    }?.takeUnless { skipClosed }, // Nixie (TV 1.1.1): closed by the viewer
                     upNext = upNext,
                 )
                 sinceReport += TICK_MS

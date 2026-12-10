@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.mbustos27.nixie.tv.data
 
+import io.github.glacier_jellyfin.androidtv.core.data.media.MediaItem
 import java.time.LocalDateTime
 import java.util.UUID
 import kotlinx.serialization.Serializable
@@ -40,6 +41,13 @@ object ContinueWatchingRules {
 
     /** The oldest "last watched" date Next Up asks for, see [NEXT_UP_DAYS]. */
     fun nextUpCutoff(now: LocalDateTime): LocalDateTime = now.minusDays(NEXT_UP_DAYS)
+
+    /**
+     * TV 1.2.1 (desktop 1.12.3's `IsUnderWay`): a Continue watching card under way (it has a resume point), not one of
+     * the next episodes Silo's Continue Watching row holds too (its Next Up mode "combined"): those have nothing to
+     * resume or remove, and are hidden as Up next's.
+     */
+    fun isUnderWay(item: MediaItem): Boolean = item.resumePositionMs > 0 || item.progress != null
 
     /** Not played for more than [days] days (0: nothing is). An item never played is not stale. */
     fun isStale(

@@ -191,7 +191,7 @@ class SiloHomeTest {
     // ---- Home's rows
 
     @Test
-    fun `Home's two rows are one read of the Continue watching section, split by item_source`() {
+    fun `Home's Continue watching is Silo's own row as it is, its next episodes too`() {
         silo.movie(1, position = 600.0)
         silo.episode(73587, 1, 2, position = 300.0)
         silo.episode(81189, 1, 3)
@@ -199,8 +199,13 @@ class SiloHomeTest {
 
         val p = load()
         assertTrue(p.settled && !p.failed)
-        assertEquals("newest activity first", listOf("Episode 2", "Film 1"), titles(p.content.continueWatching))
-        assertEquals(listOf("Episode 3"), titles(p.content.upNext))
+        // TV 1.2.1 (Match Silo): Silo's default Next Up mode, "combined", lists next episodes in Continue Watching
+        assertEquals(
+            "newest activity first, then the next episode, as Silo's page has them",
+            listOf("Episode 2", "Film 1", "Episode 3"),
+            titles(p.content.continueWatching),
+        )
+        assertTrue("Silo lists no Next Up row of its own", p.content.upNext.isEmpty())
         assertEquals(id("episode-tvdb-73587-1-2"), p.content.continueWatching.first().id)
         assertEquals(300_000L, p.content.continueWatching.first().resumePositionMs)
         assertTrue(
@@ -215,29 +220,27 @@ class SiloHomeTest {
         assertEquals(listOf("Films", "Shows"), home.libraries.value.map { it.name })
         assertFalse(home.liveTv.value)
 
-        load() // Home again: the section by its id, at once
-        assertEquals(1, silo.count("GET /api/v2/home/sections"))
+        load() // TV 1.2.1: Home again lists Silo's rows again, as Silo's own page does
+        assertEquals(2, silo.count("GET /api/v2/home/sections"))
         assertEquals(2, silo.count("GET /api/v2/home/sections/cw-1/items"))
     }
 
     @Test
-    fun `a section with more cards is read on, so titles under way never crowd out Up next`() {
-        repeat(20) { silo.movie(it + 1, position = 60.0) }
-        silo.episode(81189, 1, 3)
-        silo.nextUp += "episode-tvdb-81189-1-3"
-        silo.sectionCap = 20 // the section sends the 20 under way and says it has more
+    fun `a section cut at its own limit is read on until its row is full`() {
+        repeat(12) { silo.movie(it + 1, position = 60.0) }
+        // the section's own limit is 10: it sends 10 and, as Silo does, no has_more (TV 1.2, checks)
+        silo.sectionCap = 10
 
         val p = load()
-        assertEquals(SiloHome.CONTINUE_MOST, p.content.continueWatching.size)
-        assertEquals("Up next from the section's next page", listOf("Episode 3"), titles(p.content.upNext))
+        assertEquals(12, p.content.continueWatching.size)
         val more = silo.requests("GET", "/api/v2/catalog").single()
         assertEquals("section", more.param("source"))
         assertEquals("cw-1", more.param("section_id"))
-        assertEquals("where the first read ended", "20", more.param("seek"))
+        assertEquals("where the first read ended", "10", more.param("seek"))
     }
 
     @Test
-    fun `a section id Silo no longer knows is found again`() {
+    fun `Silo's rows are listed at every read, so a home laid out again is followed`() {
         silo.movie(1, position = 600.0)
         load()
         silo.sectionId = "cw-2" // the profile's home was laid out again
@@ -271,7 +274,9 @@ class SiloHomeTest {
     }
 
     @Test
-    fun `a home with no Continue watching section takes both rows from the progress lists`() {
+    fun `a home that lists no Continue Watching row has none, as on Silo's own page`() {
+        // TV 1.2.1 (desktop 1.12.3): Silo lists no row with no cards, and a profile may turn the row off; Nixie's rows
+        // are Silo's, so nothing is made up from the progress lists (1.1's Minor 4 did, on every such Home)
         silo.movie(1, position = 600.0)
         silo.show(5).playContentId = "episode-tvdb-5-1-2"
         silo.episode(5, 1, 1).played = true
@@ -279,20 +284,17 @@ class SiloHomeTest {
         silo.noContinueSection = true
 
         val p = load()
-        assertEquals(listOf("Film 1"), titles(p.content.continueWatching))
-        assertEquals(
-            "the show's next episode (play_content_id)",
-            listOf(id("episode-tvdb-5-1-2")),
-            p.content.upNext.map { it.id },
-        )
-        assertEquals(1, silo.count("GET /api/v2/catalog/items/series-tvdb-5"))
-        assertEquals(0, silo.count("GET /api/v2/home/sections/cw-1/items"))
+        assertTrue(p.settled && !p.failed)
+        assertTrue(p.content.continueWatching.isEmpty() && p.content.upNext.isEmpty())
+        assertEquals(0, silo.requests("GET", "/api/v2/progress").size)
+        assertEquals(0, silo.requests("GET", "/api/v2/catalog/items/").size)
     }
 
     private fun daysAgo(days: Long) = java.time.Instant.now().minus(java.time.Duration.ofDays(days)).toString()
 
     @Test
     fun `Up next leaves out a show last finished more than a year ago`() {
+        silo.separateNextUp = true // TV 1.2.1: Settings' rules apply to Silo's own Next Up row only
         silo.episode(81189, 1, 2).apply {
             played = true
             finishedAt = daysAgo(400)
@@ -309,6 +311,7 @@ class SiloHomeTest {
 
     @Test
     fun `with rewatching on, Up next lists a show being watched again, which Silo leaves out`() = runBlocking {
+        silo.separateNextUp = true // TV 1.2.1: only beside Silo's own Next Up row
         for (n in 1..3) {
             val episode = silo.episode(5, 1, n)
             episode.played = true
@@ -333,11 +336,182 @@ class SiloHomeTest {
         )
     }
 
+    // ---- TV 1.2.1: Continue watching on Silo matches Silo
+
+    private fun session() = manager.session.value!!.silo!!
+
+    @Test
+    fun `Silo's combined row keeps its order, next episodes among the titles under way, each with its item_source`() =
+        runBlocking {
+            silo.movie(1, position = 600.0)
+            silo.episode(73587, 1, 2, position = 300.0)
+            silo.episode(81189, 1, 3)
+            silo.episode(90210, 2, 1)
+            silo.nextUp += listOf("episode-tvdb-81189-1-3", "episode-tvdb-90210-2-1")
+            // as Silo sends it: newest activity first, whatever the kind
+            silo.order += listOf(
+                "episode-tvdb-81189-1-3",
+                "movie-tmdb-1",
+                "episode-tvdb-90210-2-1",
+                "episode-tvdb-73587-1-2",
+            )
+
+            val cards = SiloHome.rowCards(session())
+            assertEquals(silo.order, cards.continueWatching.map { it.contentId })
+            assertEquals(
+                listOf("next_up", "in_progress", "next_up", "in_progress"),
+                cards.continueWatching.map { it.itemSource },
+            )
+            assertTrue(cards.nextUp.isEmpty())
+            val p = load()
+            assertEquals(silo.order.map(::id), p.content.continueWatching.map { it.id })
+            assertTrue(p.content.upNext.isEmpty())
+            assertTrue("an empty Up next says where they are", p.content.nixieExtras.nextInContinue)
+        }
+
+    @Test
+    fun `Silo's combined row is left as Silo has it, a show last watched over a year ago too`() {
+        silo.episode(81189, 1, 2).apply {
+            played = true
+            finishedAt = daysAgo(400)
+        }
+        silo.episode(81189, 1, 3)
+        silo.nextUp += "episode-tvdb-81189-1-3"
+        assertEquals(listOf(id("episode-tvdb-81189-1-3")), load().content.continueWatching.map { it.id })
+        assertEquals("Settings' rules read nothing for it", 0, silo.requests("GET", "/api/v2/progress").size)
+    }
+
+    @Test
+    fun `in Silo's separate mode, Up next is Silo's own Next Up row, with no title Continue watching shows`() =
+        runBlocking {
+            silo.separateNextUp = true
+            silo.movie(1, position = 600.0)
+            silo.episode(73587, 1, 2, position = 300.0)
+            silo.episode(73587, 1, 3) // the show under way: Silo wouldn't list it, and Nixie never shows it twice
+            silo.episode(81189, 1, 3)
+            silo.nextUp += listOf("episode-tvdb-73587-1-3", "episode-tvdb-81189-1-3")
+
+            val cards = SiloHome.rowCards(session())
+            assertEquals(listOf("episode-tvdb-73587-1-2", "movie-tmdb-1"), cards.continueWatching.map { it.contentId })
+            assertEquals(listOf("episode-tvdb-81189-1-3"), cards.nextUp.map { it.contentId })
+            assertEquals(listOf("next_up"), cards.nextUp.map { it.itemSource })
+            assertEquals(1, silo.count("GET /api/v2/home/sections/${HomeSilo.NEXT_UP_ID}/items"))
+
+            val p = load()
+            assertEquals(listOf("Episode 2", "Film 1"), titles(p.content.continueWatching))
+            assertEquals(listOf(id("episode-tvdb-81189-1-3")), p.content.upNext.map { it.id })
+            assertFalse(p.content.nixieExtras.nextInContinue)
+        }
+
+    @Test
+    fun `in Silo's combined row, Nixie adds no show watched again to Up next`() = runBlocking {
+        // TV 1.2.1: Nixie's own additions sit beside Silo's own Next Up row only (desktop's Silo path has none)
+        for (n in 1..3) {
+            val episode = silo.episode(5, 1, n)
+            episode.played = true
+            episode.finishedAt = daysAgo(if (n == 1) 1 else 30)
+        }
+        val cards = SiloHome.rowCards(session(), rules = UpNextRules(rewatching = true))
+        assertTrue(cards.continueWatching.isEmpty() && cards.nextUp.isEmpty())
+        assertEquals(0, silo.requests("GET", "/api/v2/progress").size)
+    }
+
+    @Test
+    fun `a next episode marked watched with no resume point stays, in either row, whatever Settings say`() {
+        // TV 1.2.1 (desktop's hotfix review, a Major): a show being watched again likely comes with its next episode
+        // marked watched; Silo listed it as next_up, so the watched filter never takes it out
+        silo.movie(1, position = 600.0)
+        silo.episode(5, 1, 1).played = true
+        silo.episode(5, 1, 2).played = true
+        silo.nextUp += "episode-tvdb-5-1-2"
+        val next = id("episode-tvdb-5-1-2")
+        for (separate in listOf(false, true)) {
+            silo.separateNextUp = separate
+            for (rewatching in listOf(true, false)) {
+                val p = runBlocking {
+                    HomeStart.rows(home, null, NixieHomeSettings(rewatching = rewatching), localNow()).toList().last()
+                }
+                val row = if (separate) p.content.upNext else p.content.continueWatching
+                assertTrue("separate $separate, rewatching $rewatching", next in row.map { it.id })
+            }
+        }
+    }
+
+    @Test
+    fun `a title watched before and under way again stays in Continue watching, whatever Settings say`() {
+        // Silo keeps its watched mark while it plays again, and counts it as under way on its own page
+        silo.movie(1, position = 600.0).played = true
+        silo.movie(2, position = 300.0)
+        for (rewatching in listOf(true, false)) {
+            val p = runBlocking {
+                HomeStart.rows(home, null, NixieHomeSettings(rewatching = rewatching), localNow()).toList().last()
+            }
+            assertEquals("rewatching $rewatching", listOf("Film 2", "Film 1"), titles(p.content.continueWatching))
+            assertEquals(600_000L, p.content.continueWatching.last().resumePositionMs)
+        }
+    }
+
+    @Test
+    fun `Continue Listening listed first is passed over, Continue watching is found by its title key`() = runBlocking {
+        silo.listeningFirst = true
+        silo.movie(1, position = 600.0)
+        val p = load()
+        assertEquals(listOf("Film 1"), titles(p.content.continueWatching))
+        assertEquals(0, silo.count("GET /api/v2/home/sections/${HomeSilo.LISTENING_ID}/items"))
+    }
+
+    @Test
+    fun `with no title keys, the first continue row of films and episodes is Continue watching`() = runBlocking {
+        // an older Silo, or a row renamed: Continue Listening's first card is an audiobook
+        silo.listeningFirst = true
+        silo.noTitleKeys = true
+        silo.movie(1, position = 600.0)
+        assertEquals(listOf("Film 1"), titles(load().content.continueWatching))
+        assertEquals(0, silo.count("GET /api/v2/home/sections/${HomeSilo.LISTENING_ID}/items"))
+    }
+
+    @Test
+    fun `one line per row says what was found, shown and left out, with no names or ids`() = runBlocking {
+        val lines = java.util.concurrent.CopyOnWriteArrayList<String>()
+        SiloHome.logRow = { lines += it }
+        silo.separateNextUp = true
+        silo.movie(1, position = 600.0)
+        silo.episode(73587, 1, 2, position = 300.0)
+        silo.episode(73587, 1, 3)
+        silo.episode(81189, 1, 3)
+        silo.nextUp += listOf("episode-tvdb-73587-1-3", "episode-tvdb-81189-1-3")
+
+        SiloHome.rowCards(session())
+        assertEquals(
+            listOf(
+                "Home's Continue watching: Silo's row found by its title key; 2 shown (2 in progress, 0 up next), " +
+                    "0 left out",
+                "Home's Up next: Silo's row found; 1 shown (0 in progress, 1 up next), " +
+                    "1 left out (1 in Continue watching)",
+            ),
+            lines,
+        )
+        lines.clear()
+        silo.separateNextUp = false
+        silo.noContinueSection = true
+        SiloHome.rowCards(session(), label = "The launcher")
+        assertEquals(
+            listOf(
+                "The launcher's Continue watching: Silo's row not listed (off on this profile's Home, or no cards); " +
+                    "0 shown (0 in progress, 0 up next), 0 left out",
+                "The launcher's Up next: Silo's row not listed (next episodes are in Continue watching); " +
+                    "0 shown (0 in progress, 0 up next), 0 left out",
+            ),
+            lines,
+        )
+    }
+
     // ---- the age limit (stream E's native filter)
 
     @Test
     fun `an age-limited profile's Home leaves out titles over its limit, and isLocked asks for the PIN`() =
         runBlocking {
+            silo.separateNextUp = true // TV 1.2.1: Up next as Silo's own Next Up row
             silo.movie(1, position = 600.0).rating = "R"
             silo.movie(2, position = 300.0).rating = "PG"
             // an episode's card carries its show's rating, as the QA server's do (2026-12-04)
@@ -568,6 +742,51 @@ class SiloHomeTest {
             content.recentReleases.map { it.item.title },
         )
         assertTrue(content.recentlyAdded.first().item.posterUrl!!.contains("exp=${HomeSilo.EXP}"))
+    }
+
+    @Test
+    fun `the launcher's row reads past a section cut at its own limit, so a Silo profile keeps 1_0's titles`() =
+        runBlocking {
+            // TV 1.2 (checks, queue 2): 1.0.x listed 34 here on Silo's Jellyfin layer (20 resumable + 20 next up), 1.1.0
+            // 20: the section stops at its own limit and says no has_more, so nothing was read past it
+            repeat(14) { silo.movie(it + 1, position = 60.0) }
+            repeat(20) { n ->
+                silo.episode(1000 + n, 1, 2)
+                silo.nextUp += "episode-tvdb-${1000 + n}-1-2"
+            }
+            silo.sectionCap = 20
+            manager.leave()
+
+            val content = HomeScreenRepository(jellyfin, accounts, Owner(), siloSessions).load()!!
+            assertEquals(34, content.continueWatching.size)
+            assertEquals(List(14) { false } + List(20) { true }, content.continueWatching.map { it.nextUp })
+            val more = silo.requests("GET", "/api/v2/catalog").single { it.param("source") == "section" }
+            assertEquals("where the section's own 20 ended", "20", more.param("seek"))
+        }
+
+    @Test
+    fun `the launcher's row is Silo's combined row in its order, at most 20 of each kind`() = runBlocking {
+        // TV 1.2.1: as many as before (and as the Jellyfin path's 20 resumed and 20 next), in Silo's order
+        repeat(22) { silo.movie(it + 1, position = 60.0) }
+        repeat(25) { n ->
+            silo.episode(2000 + n, 1, 2)
+            silo.nextUp += "episode-tvdb-${2000 + n}-1-2"
+        }
+        val mixed = (0 until 25).flatMap { n ->
+            listOfNotNull("episode-tvdb-${2000 + n}-1-2", "movie-tmdb-${n + 1}".takeIf { n < 22 })
+        }
+        silo.order += mixed
+        manager.leave()
+
+        val content = HomeScreenRepository(jellyfin, accounts, Owner(), siloSessions).load()!!
+        val row = content.continueWatching
+        val expected = mixed.take(SiloHome.LAUNCHER_MOST * 2).let { first ->
+            val films = first.filter { it.startsWith("movie") }.take(20)
+            films.toSet() + first.filter { it.startsWith("episode") }.take(20)
+        }
+        assertEquals(mixed.filter { it in expected }.map(::id), row.map { it.item.id })
+        assertEquals(20, row.count { it.nextUp })
+        assertEquals(20, row.count { !it.nextUp })
     }
 
     private suspend fun limit(protection: Protection, pin: String? = null) {

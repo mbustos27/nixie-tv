@@ -16,12 +16,14 @@ import time
 import unittest
 import urllib.error
 import urllib.request
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
 
 import tvserver  # noqa: E402
+import tv_native_more  # noqa: E402
 
 # Always the pinned copy (desktop/SOURCE.md): a change in the desktop repository must not change these tests.
 DESKTOP_DIR = tvserver.DEFAULT_DESKTOP
@@ -794,6 +796,59 @@ class SiloNativeProfileTests(unittest.TestCase):
         self.assertEqual(422, self.profile_call(s, token, "/api/v2/catalog/filters/search?facet=colour")[0])
         compat = s.call("/__harness/silo-compat")[1]
         self.assertEqual((0, 0, 0), (compat["layer"], compat["probe"], compat["handoff"]), compat)
+
+    def test_settings_effective_and_the_profiles_own_values(self):
+        """TV 1.1.1 (B7): Settings' language rows on Silo read the resolved settings; the fake had none, a 404 that
+        Settings called "the server cannot be reached"."""
+        s = self.server()
+        token = self.login(s)["access_token"]
+        keys = "?keys=playback.audio_language&keys=playback.subtitle_mode"
+        status, _, effective = self.profile_call(s, token, "/api/v2/settings/values/effective" + keys)
+        self.assertEqual(200, status)
+        self.assertEqual({"playback.audio_language": None, "playback.subtitle_mode": "auto"},
+                         {i["key"]: i["value"] for i in effective["items"]})
+        status, _, saved = self.profile_call(s, token, "/api/v2/settings/values/playback.audio_language?scope=profile", "PUT",
+                                             {"value": "ja"})
+        self.assertEqual((200, "ja"), (status, saved["value"]))
+        status, _, effective = self.profile_call(s, token, "/api/v2/settings/values/effective" + keys)
+        self.assertEqual("ja", {i["key"]: i["value"] for i in effective["items"]}["playback.audio_language"])
+        self.assertEqual(204, self.profile_call(s, token, "/api/v2/settings/values/playback.audio_language?scope=profile", "DELETE")[0])
+        self.assertEqual(404, self.profile_call(s, token, "/api/v2/settings/values/playback.audio_language?scope=profile", "DELETE")[0])
+        # without a profile, Silo's viewer gate
+        self.assertEqual(422, self.native(s, "/api/v2/settings/values/effective" + keys, token=token)[0])
+
+    def test_the_watchlist_and_a_holiday_row_only_when_asked(self):
+        """TV 1.2 (rows): NIXIE_TV_HOME_EXTRAS=1 gives the watchlist and a Christmas Seasonal Picks row; without it the
+        routes are 404, as before (the app's "none")."""
+        s = self.server()
+        token = self.login(s)["access_token"]
+        row = "/api/v2/home/sections/" + tv_native_more.HOLIDAY_ROW + "/items"
+        paths = ("/api/v2/watchlist?limit=5", "/api/v2/sections/seasonal-themes", "/api/v2/profile/sections/settings", row)
+        with mock.patch.dict(os.environ, {"NIXIE_TV_HOME_EXTRAS": ""}):
+            self.assertEqual([404] * 4, [self.profile_call(s, token, p)[0] for p in paths])
+        with mock.patch.dict(os.environ, {"NIXIE_TV_HOME_EXTRAS": "1"}):
+            status, _, first = self.profile_call(s, token, "/api/v2/watchlist?limit=5&image_size=small")
+            self.assertEqual((200, 5), (status, len(first["items"])))
+            self.assertTrue(first["page"]["has_more"])
+            every, page = list(first["items"]), first["page"]
+            for _ in range(20):
+                if not page["has_more"]:
+                    break
+                more = self.profile_call(s, token, "/api/v2/watchlist?limit=200&cursor=" + page["next_cursor"])[2]
+                every, page = every + more["items"], more["page"]
+            self.assertFalse(page["has_more"])
+            ids = [c["content_id"] for c in every]
+            self.assertEqual(len(ids), len(set(ids)))
+            self.assertEqual({"movie", "series"}, {c["type"] for c in every})
+            themes = self.profile_call(s, token, paths[1])[2]["themes"]
+            self.assertEqual(["christmas"], [t["key"] for t in themes])
+            settings = self.profile_call(s, token, paths[2])[2]["items"]
+            self.assertEqual([(tv_native_more.HOLIDAY_ROW, "seasonal_themed")], [(i["id"], i["section_type"]) for i in settings])
+            section = self.profile_call(s, token, row + "?item_limit=100")[2]
+            self.assertEqual("home.section.seasonal.christmas.cozy", section["title_key"])
+            self.assertGreaterEqual(len(section["items"]), 3)
+            self.assertEqual({"movie"}, {c["type"] for c in section["items"]})
+            self.assertEqual(400, self.profile_call(s, token, "/api/v2/watchlist?cursor=x")[0])
 
 
 class PinTests(unittest.TestCase):

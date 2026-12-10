@@ -321,7 +321,7 @@ class ProfilesViewModel @Inject constructor(
         viewModelScope.launch { _events.send(UiEvent.Navigate(route)) }
     }
 
-    private fun imageUrl(address: String, profile: Profile): String? =
-        runCatching { UUID.fromString(profile.userId) }.getOrNull()
+    private fun imageUrl(address: String, profile: Profile): String? = profile.nixieImageUrl // Nixie (TV 1.1.1): Silo's
+        ?: runCatching { UUID.fromString(profile.userId) }.getOrNull()
             ?.let { authenticator.userImageUrl(address, it, profile.primaryImageTag) }
 }

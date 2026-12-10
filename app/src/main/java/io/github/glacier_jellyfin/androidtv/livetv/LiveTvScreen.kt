@@ -90,6 +90,7 @@ import io.github.glacier_jellyfin.androidtv.ui.FilterChip
 import io.github.glacier_jellyfin.androidtv.ui.HoldOkMark
 import io.github.glacier_jellyfin.androidtv.ui.PageEdge
 import io.github.glacier_jellyfin.androidtv.ui.UiEvent
+import io.github.mbustos27.nixie.tv.library.nixieFocusFirst
 
 private val RowShape = RoundedCornerShape(18.dp)
 
@@ -128,12 +129,15 @@ fun LiveTvScreen(onNavigate: (UiEvent.Navigate) -> Unit, viewModel: LiveTvViewMo
     var contentFocused by remember { mutableStateOf(false) }
     val contentFocus = Modifier.onFocusChanged { contentFocused = it.hasFocus }
     val activeChip = remember { FocusRequester() }
-    BackHandler(enabled = contentFocused && state.sheet == null) {
-        runCatching { activeChip.requestFocus() }.onFailure { runCatching { chipsFocus.requestFocus() } }
-    }
     val navFocus = remember { FocusRequester() }
+    BackHandler(enabled = contentFocused && state.sheet == null) {
+        // Nixie (TV 1.1.1, F4): the first Back from a view goes up to the top bar, on Live TV's entry; Back there goes
+        // home. Glacier's way went to the chips first, then home.
+        nixieFocusFirst(navFocus, activeChip, chipsFocus)
+    }
     var chipsFocused by remember { mutableStateOf(false) }
-    BackFromTop(chipsFocused && state.sheet == null, backHome = true, navFocus, viewModel::onNav)
+    // Nixie (TV 1.1.1, F4): Back on the chips goes up to the bar (backHome off), and Back there goes home.
+    BackFromTop(chipsFocused && state.sheet == null, backHome = false, navFocus, viewModel::onNav)
 
     // The sort menu takes the focus with it when it closes; it goes back to the sort button.
     // A new order shows from the top, so Down lands on the first channel.

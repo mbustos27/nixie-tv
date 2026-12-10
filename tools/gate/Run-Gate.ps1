@@ -138,11 +138,17 @@ try {
             $startedServers += $s.Name
         }
     }
+    # TV 1.1.1: a second server that was up already gets its Home videos library too (FolderGalleryGate); a start does it.
+    if ('second' -notin $startedServers) {
+        powershell -NoProfile -File (Join-Path $PSScriptRoot 'Add-SecondHomeVideos.ps1') -Root $SecondServerRoot |
+            ForEach-Object { Say "  second server: $_" }
+    }
     $mainInfo = Invoke-RestMethod 'http://127.0.0.1:8496/System/Info/Public' -TimeoutSec 10
     $secondInfo = Invoke-RestMethod 'http://127.0.0.1:8506/System/Info/Public' -TimeoutSec 10
 
     # --- 3b. the transcode-refusing fake (1.0.1), only for the checks that use it ---------------------------------------
-    if ($targets | Where-Object { $_ -match 'RefusedTranscodeGate' }) {
+    # TV 1.2.0: PlayOnceGate plays the fake's video too (the main test server's titles point nowhere).
+    if ($targets | Where-Object { $_ -match 'RefusedTranscodeGate|PlayOnceGate' }) {
         $fakeUrl = "http://127.0.0.1:$FakePort"
         $taken = try { Invoke-RestMethod "$fakeUrl/System/Info/Public" -TimeoutSec 2 | Out-Null; $true } catch { $false }
         if ($taken) { throw "port $FakePort answers already: the refusing test server must be this run's own (pass -FakePort)" }

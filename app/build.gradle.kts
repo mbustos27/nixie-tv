@@ -202,7 +202,13 @@ android {
     // (app/build/outputs/roborazzi/<theme>/<screen>.png).
     testOptions.unitTests {
         isIncludeAndroidResources = true
-        all { it.systemProperty("roborazzi.test.record", "true") }
+        all {
+            it.systemProperty("roborazzi.test.record", "true")
+            // Nixie (TV 1.2, checks): the test JVM's own temp folder. Coil keeps one disk cache per JVM under
+            // java.io.tmpdir, which was the user's temp folder, shared by every worktree's test run at once; another
+            // run could wipe or lock it mid-test (PosterOnceTest and SiloImageKeysTest need its hits).
+            it.systemProperty("java.io.tmpdir", it.temporaryDir.absolutePath)
+        }
     }
 }
 

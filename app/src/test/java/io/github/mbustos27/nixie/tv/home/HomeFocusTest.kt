@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
@@ -50,6 +51,7 @@ import io.github.glacier_jellyfin.androidtv.update.UpdateViewModel
 import io.github.mbustos27.nixie.tv.data.ContinueWatchingRemovals
 import io.github.mbustos27.nixie.tv.data.RemovalServer
 import io.github.mbustos27.nixie.tv.data.ResumeSnapshot
+import io.github.mbustos27.nixie.tv.data.ShowHides
 import io.mockk.every
 import io.mockk.mockk
 import java.util.UUID
@@ -59,6 +61,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -146,6 +149,8 @@ class HomeFocusTest {
         every { events } returns emptyFlow()
         every { pin } returns PinGate(scope, mockk<ParentalControl>(relaxed = true)) { }
         every { nixieRemovals } returns removals
+        // TV 1.2 (B8): Home follows its hides too (nothing hidden here)
+        every { nixieHides } returns ShowHides(scope, mockk(relaxed = true), { "s1/ana" })
         every { nixieRemoveAsk } returns MutableStateFlow(null)
     }
 
@@ -176,6 +181,28 @@ class HomeFocusTest {
                         HomeScreen(onNavigate = {}, viewModel = viewModel, updates = updates, restore = restore)
                         // Another page over Home, as the app's navigation shows one while Home stays composed.
                         if (onPage) Box(Modifier.fillMaxSize().testTag("page").focusable())
+                    }
+                }
+            }
+        }
+        settle()
+    }
+
+    /** TV 1.1.1: off to the player (Home not composed, its saved state kept as the navigation keeps it), then Back. */
+    private var inPlayer by mutableStateOf(false)
+
+    private fun playerHome() {
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            val pages = rememberSaveableStateHolder()
+            CompositionLocalProvider(LocalInputModeManager provides DpadMode) {
+                GlacierTheme {
+                    if (!inPlayer) {
+                        pages.SaveableStateProvider("home") {
+                            HomeScreen(onNavigate = {}, viewModel = viewModel, updates = updates, restore = restore)
+                        }
+                    } else {
+                        Box(Modifier.fillMaxSize().testTag("player").focusable())
                     }
                 }
             }
@@ -247,6 +274,59 @@ class HomeFocusTest {
         upNext(signal, paper)
         pageAndBack()
         compose.onNodeWithText("Paper Moons").assertIsFocused()
+    }
+
+    @Test
+    fun `TV 1_1_1 - back from the player with the card left gone meanwhile, the focus stays in its row`() {
+        playerHome()
+        focus("Forest of Port Ellery")
+        // The clock moves by hand: a change is drawn on the second step (the first only sends it).
+        inPlayer = true
+        repeat(2) { settle() }
+        // Played from Up next (F1): while the player was up, the show moved on and Home was not composed.
+        state.value = state.value.copy(content = state.value.content!!.copy(upNext = listOf(signal, paper)))
+        repeat(2) { settle() }
+        inPlayer = false
+        repeat(2) { settle() }
+        val upNextCard = listOf("A Signal in Winter", "Paper Moons").count {
+            runCatching { compose.onNodeWithText(it).assertIsFocused() }.isSuccess
+        }
+        assertEquals("the focus is on an Up next card, not Continue watching's first", 1, upNextCard)
+    }
+
+    @Test
+    fun `TV 1_1_1 - back from the player with the whole row changed meanwhile, the focus stays in that row`() {
+        state.value = state.value.copy(content = state.value.content!!.copy(upNext = listOf(forest)))
+        playerHome()
+        focus("Forest of Port Ellery")
+        inPlayer = true
+        repeat(2) { settle() }
+        // Played on from Up next: its one show finished, another show came in its place.
+        state.value = state.value.copy(content = state.value.content!!.copy(upNext = listOf(paper)))
+        repeat(2) { settle() }
+        inPlayer = false
+        repeat(2) { settle() }
+        compose.onNodeWithText("Paper Moons").assertIsFocused()
+    }
+
+    @Test
+    fun `TV 1_1_1 - a focused card its row's change left half off the screen is brought back in`() {
+        // Emulator, 1.1.1: Up next's first show moved on while the player was up; the next card kept the focus, and
+        // the row kept its scroll by the card that went, leaving the focused one two thirds off the screen.
+        val more = (1..4).map { item("Part $it", ItemKind.Episode, show = "Show $it", episode = 1) }
+        state.value = state.value.copy(
+            content = state.value.content!!.copy(upNext = listOf(signal, forest, paper) + more),
+        )
+        home()
+        focus("Forest of Port Ellery")
+        // Bounds are clipped to the screen: a card cut off by the edge is narrower than a whole one.
+        val whole = bounds("Forest of Port Ellery").width
+        assertTrue("the row scrolled to its pivot first", bounds("A Signal in Winter").width < whole - 1f)
+        upNext(forest, paper, *more.toTypedArray())
+        repeat(2) { settle() }
+        compose.onNodeWithText("Forest of Port Ellery").assertIsFocused()
+        val card = bounds("Forest of Port Ellery")
+        assertEquals("the focused card is wholly on the screen, at $card", whole, card.width, 1f)
     }
 
     @Test

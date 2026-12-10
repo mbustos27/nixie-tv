@@ -129,6 +129,7 @@ import io.github.glacier_jellyfin.androidtv.ui.CollectEvents
 import io.github.glacier_jellyfin.androidtv.ui.HoldOkMark
 import io.github.glacier_jellyfin.androidtv.ui.runtimeText
 import io.github.mbustos27.nixie.tv.designsystem.NixieVisuals
+import io.github.mbustos27.nixie.tv.play.NixieClock
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.delay
@@ -1438,7 +1439,7 @@ private fun QueueRow(
     }
 }
 
-internal val ClockFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+internal val ClockFormat: DateTimeFormatter get() = NixieClock.format() // Nixie (TV 1.1.1): was always HH:mm
 internal const val CLOCK_TICK_MS = 10_000L
 
 /** The time of day, as big as in the video player. */

@@ -56,14 +56,22 @@ import io.github.glacier_jellyfin.androidtv.ui.yearText
 import io.github.glacier_jellyfin.androidtv.update.UpdateDialog
 import io.github.glacier_jellyfin.androidtv.update.UpdateViewModel
 import io.github.glacier_jellyfin.androidtv.update.WhatsNewDialog
+import io.github.mbustos27.nixie.tv.data.ContinueWatchingRules
+import io.github.mbustos27.nixie.tv.data.HideRow
 import io.github.mbustos27.nixie.tv.home.NixieHomePage
 import io.github.mbustos27.nixie.tv.home.NixieKeepRowsFocus
 import io.github.mbustos27.nixie.tv.home.NixieRemoveSheetHost
 import io.github.mbustos27.nixie.tv.home.NixieRow
 import io.github.mbustos27.nixie.tv.home.NixieRowsFocus
+import io.github.mbustos27.nixie.tv.home.NixieRowsView
+import io.github.mbustos27.nixie.tv.home.NixieSeeAllRoute
+import io.github.mbustos27.nixie.tv.home.NixieSwapFocus
 import io.github.mbustos27.nixie.tv.home.nixieExitKeys
+import io.github.mbustos27.nixie.tv.home.nixieHasCards
+import io.github.mbustos27.nixie.tv.home.nixieRowKey
 import io.github.mbustos27.nixie.tv.home.rememberFocusHandoff
 import io.github.mbustos27.nixie.tv.home.rememberReturns
+import io.github.mbustos27.nixie.tv.home.requestFocusHeld
 import io.github.mbustos27.nixie.tv.home.requestFocusWhenReady
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -86,6 +94,8 @@ fun HomeScreen(
     // Nixie: Remove from Continue watching, with an Undo.
     val nixiePending by viewModel.nixieRemovals.pending.collectAsStateWithLifecycle()
     val nixieRemoveAsk by viewModel.nixieRemoveAsk.collectAsStateWithLifecycle()
+    // Nixie (TV 1.2, B8): Hide show from Continue watching and Up next, with an Undo card in the card's place.
+    val nixieHidden by viewModel.nixieHides.pending.collectAsStateWithLifecycle()
     val listFocus = remember { FocusRequester() }
     // Home is the bottom of the stack: Back asks before it closes the app (declared here, Nixie TV-S10: the
     // focus moves below leave the dialog alone).
@@ -113,23 +123,47 @@ fun HomeScreen(
         .onFocusChanged { if (it.isFocused) lastFocus = restoreTo }
     // Nixie: a card swapped in its place (Undo) takes the focus over (NixieHomeFocus).
     val nixieHandoff = rememberFocusHandoff { requesters[it] }
+    // Nixie (TV 1.2, B8): Hide show's Undo card, or the card its Undo (or a hide Silo didn't take) puts back, takes the
+    // focus in its own row once it is drawn (requestFocusHeld: from the card's menu the rows' restorer gave it to
+    // Continue watching's first card).
+    var nixieSwapFocus by remember { mutableStateOf<NixieSwapFocus?>(null) }
+    LaunchedEffect(nixieSwapFocus) {
+        val to = nixieSwapFocus ?: return@LaunchedEffect
+        requestFocusHeld(
+            { requesters[to.key] },
+            ready = { nixieHidden.values.any { it.card.id == to.id } == to.undoCard },
+            has = { lastFocus == to.key },
+        )
+        nixieSwapFocus = null
+    }
+    // Nixie (TV 1.2, B8, desktop 1.12's m2): a hide Silo didn't take puts its card back where its Undo card was, and
+    // that card takes the focus the Undo card had.
+    LaunchedEffect(Unit) {
+        viewModel.nixieHides.returned.collect { (row, id) ->
+            val key = nixieRowKey(if (row == HideRow.UpNext) NixieRow.UpNext else NixieRow.ContinueWatching, id)
+            withFrameNanos { }
+            if (lastFocus == key) nixieSwapFocus = NixieSwapFocus(key, id, undoCard = false)
+        }
+    }
     val continueRow = rememberLazyListState()
     val upNextRow = rememberLazyListState() // Nixie (tv-home-two-rows)
     var inContinue by remember { mutableStateOf(false) }
     // Nixie: in every Nixie row the focus stays on the same title, or its neighbour, and the row is not
     // scrolled back (NixieKeepRowsFocus): an Undo card running out or a live update must not move it.
     val nixieRowsFocus = remember { NixieRowsFocus() }
+    val nixieRowsView = remember { NixieRowsView() } // Nixie (TV 1.2, rows): the rows past Up next, for Back
     NixieKeepRowsFocus(
         state.content,
         inRow = { row -> if (row == NixieRow.ContinueWatching) inContinue else nixieRowsFocus.has(row) },
         lastFocus = { lastFocus },
         setLastFocus = { lastFocus = it },
         requester = { requesters[it] },
+        inExtraRow = nixieRowsFocus::hasRow, // Nixie (TV 1.2, rows): the watchlist's and holidays' rows too
     )
     val hasContent = state.content != null
     // Nixie (tv-home-two-rows): whether the page has a card to focus; with none (both rows empty, or not in yet) the
     // focus stays on the top bar, and Down from it goes nowhere.
-    val hasCards = state.content?.let { it.continueWatching.isNotEmpty() || it.upNext.isNotEmpty() } == true
+    val hasCards = nixieHasCards(state.content) // Nixie (TV 1.2, rows): the watchlist's and seasonal rows' too
     // Nixie (tv-home-start): the moments Home is on screen, for the start's timings and the background work.
     LaunchedEffect(hasContent) {
         if (!hasContent) return@LaunchedEffect
@@ -156,6 +190,7 @@ fun HomeScreen(
             launch {
                 continueRow.scrollToItem(0)
                 upNextRow.scrollToItem(0)
+                nixieRowsView.rowsToStart() // Nixie (TV 1.2, rows): the watchlist's and holidays' rows too
             }
             viewModel.nixieBackHere()
         }
@@ -248,6 +283,7 @@ fun HomeScreen(
             // The rows would stay shifted sideways otherwise.
             continueRow.scrollToItem(0)
             upNextRow.scrollToItem(0)
+            nixieRowsView.rowsToStart() // Nixie (TV 1.2, rows): the watchlist's and holidays' rows too
         }
     }
     var exitWasOpen by remember { mutableStateOf(false) }
@@ -295,6 +331,10 @@ fun HomeScreen(
                 upNext = content.upNext,
                 continueWatchingIn = state.nixieContinueWatchingIn,
                 upNextIn = state.nixieUpNextIn,
+                // Nixie (TV 1.2, rows): a Silo profile's watchlist and seasonal rows, and See all (NixieExtraRows).
+                extras = content.nixieExtras,
+                onOpenExtra = viewModel::openDetails,
+                onSeeAll = { row -> onNavigate(UiEvent.Navigate(NixieSeeAllRoute(row))) },
                 onOpen = viewModel::openContinueWatching,
                 onAskRemove = viewModel::nixieAskRemove,
                 onUndo = { item ->
@@ -315,9 +355,18 @@ fun HomeScreen(
                 pending = nixiePending.keys,
                 continueRow = continueRow,
                 upNextRow = upNextRow,
+                rowsView = nixieRowsView, // Nixie (TV 1.2, rows)
                 rowsFocus = nixieRowsFocus,
                 onContinueFocus = { inContinue = it },
                 cardModifier = { key -> Modifier.remembered(key) },
+                onUpNextMenu = viewModel::nixieAskUpNextMenu, // Nixie (TV 1.1.1, F1)
+                // Nixie (TV 1.2, B8): the card whose menu hid its show shows its Undo card; Undo gives the card that
+                // comes back the focus (desktop 1.12's lesson).
+                hidden = nixieHidden.values.mapTo(HashSet()) { it.card.id },
+                onUndoHide = { row, item ->
+                    item.seriesId?.let(viewModel.nixieHides::undo)
+                    nixieSwapFocus = NixieSwapFocus(nixieRowKey(row, item.id), item.id, undoCard = false)
+                },
             )
         }
 
@@ -347,13 +396,22 @@ fun HomeScreen(
         }
 
         pinPrompt?.let { PinDialog(it, onKey = viewModel.pin::key, onDismiss = viewModel.pin::dismiss) }
-        // Nixie: holding OK on a Continue watching card.
+        // Nixie: holding OK on a Continue watching card; TV 1.1.1 (F1): an Up next card too; the menu has Details.
         NixieRemoveSheetHost(
             nixieRemoveAsk,
             onRemove = viewModel::nixieConfirmRemove,
             onCancel = { viewModel.nixieAskRemove(null) },
             // The card, or the Undo card in its place, takes the focus back.
-            returnTo = { requesters["continue-${it.id}"] },
+            returnTo = { requesters[nixieRowKey(viewModel.nixieMenuRow.value, it.id)] },
+            onDetails = viewModel::nixieMenuDetails,
+            removable = viewModel::nixieRemovable,
+            hideable = viewModel.nixieHideMenu::offered, // Nixie (TV 1.2, B8)
+            onHide = {
+                val card = nixieRemoveAsk
+                val key = card?.let { nixieRowKey(viewModel.nixieMenuRow.value, it.id) }
+                viewModel.nixieHideMenu.confirm()
+                if (card != null && key != null) nixieSwapFocus = NixieSwapFocus(key, card.id, undoCard = true)
+            },
         )
 
         val installed = updates.updates.installed
@@ -378,15 +436,23 @@ fun HomeScreen(
     }
 }
 
-/** A Continue watching card's second line: the episode and the minutes left, or the minutes left, or the year. */
+/**
+ * A Continue watching card's second line: the episode and the minutes left, or the minutes left, or the year. Nixie
+ * (TV 1.2.1, desktop 1.12.3): a next episode in Silo's Continue Watching row (nothing started) says "Next episode"
+ * where the time left would be.
+ */
 @Composable
 internal fun continueSubtitle(item: MediaItem): String { // Nixie (tv-home-two-rows): internal, for NixieHomePage
     val season = item.seasonNumber
     val episode = item.episodeNumber
     val left = item.remainingMinutes
+    val next = !ContinueWatchingRules.isUnderWay(item)
     return when {
         item.kind == ItemKind.Episode && season != null && episode != null && left != null ->
             stringResource(R.string.episode_minutes_left, season, episode, left)
+
+        item.kind == ItemKind.Episode && season != null && episode != null && next ->
+            stringResource(R.string.nixie_next_episode_line, season, episode)
 
         item.kind == ItemKind.Episode && season != null && episode != null ->
             listOfNotNull(stringResource(R.string.episode_short, season, episode), item.title).joinToString(" · ")

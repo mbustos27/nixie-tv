@@ -28,6 +28,11 @@ Limits: `minor` and `patch` ≤ 99, `N` between 1 and 98. The rule exists twice,
 (`versionCodeOf`) and in `core/updater` (`AppVersion`); keep them identical. `nixie-release` refuses a versionCode that
 isn't above the last one in `release/released.txt`.
 
+A build that was never published doesn't count. TV 1.1.1, 1.2.0 and 1.2.1 were built unsigned on 2026-12-08 and never
+published; their changes ship as one release, 1.2.0 (1020099), above 1.1.0 (1010099). A release can't take a higher
+versionCode than its version gives: the installed app's updater takes only an APK whose versionCode is the one its
+release's tag gives.
+
 ## How the app updates itself
 
 1. The release reads `https://api.github.com/repos/mbustos27/nixie-tv/releases` at every start, and whenever the user

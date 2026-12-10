@@ -168,6 +168,40 @@ class WatchNextTest {
     }
 
     @Test
+    fun silosCombinedRow_nextEpisodesAmongTheStartedTitles_keepTheRowsOrderOnTheLauncher() {
+        // TV 1.2.1: Silo's combined Continue Watching row mixes next episodes (no time of their own) among the titles
+        // under way; the launcher orders Watch Next by engagement time, so each sits just behind the title before it
+        val ids = List(4) { UUID.nameUUIDFromBytes("mixed-$it".toByteArray()) }
+        fun next(n: Int) = HomeScreenTitle(
+            item(ids[n], ItemKind.Episode, "Next $n", show = "Show $n", season = 1, number = 2),
+            durationMs = 2_700_000,
+            lastPlayedAt = null,
+            nextUp = true,
+        )
+        fun started(n: Int, at: Long) = HomeScreenTitle(
+            item(ids[n], ItemKind.Movie, "Started $n", resumeMs = 60_000),
+            durationMs = 5_400_000,
+            lastPlayedAt = at,
+        )
+        val content = content(alice).copy(
+            continueWatching = listOf(next(0), started(1, now - 60_000), next(2), started(3, now - 3_600_000)),
+        )
+        publish(watchNext(), content)
+
+        val times = ids.map {
+            checkNotNull(rowOf(it)).getAsLong(WatchNextPrograms.COLUMN_LAST_ENGAGEMENT_TIME_UTC_MILLIS)
+        }
+        assertEquals("newest first, in the row's order", times.sortedDescending(), times)
+        assertEquals(4, times.toSet().size)
+        assertEquals("a started title keeps its own time", now - 60_000, times[1])
+        assertEquals(now - 3_600_000, times[3])
+        assertEquals(
+            listOf(WatchNextPrograms.WATCH_NEXT_TYPE_NEXT, WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE),
+            ids.take(2).map { rowOf(it)!!.getAsInteger(WatchNextPrograms.COLUMN_WATCH_NEXT_TYPE) },
+        )
+    }
+
+    @Test
     fun aTapOnARow_opensNixieOnThatTitle_andPlaysIt_forItsOwnProfileOnly() {
         publish(watchNext(), content(alice))
         val intent = Intent.parseUri(

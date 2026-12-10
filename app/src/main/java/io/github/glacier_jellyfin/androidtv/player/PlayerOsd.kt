@@ -89,6 +89,8 @@ fun PlayerOsd(
     onOpen: (OsdButton) -> Unit,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
+    // Nixie (TV 1.2.0, desktop 1.12.4): OK on the seek bar, its own source in the log line.
+    nixieOnSeekBarOk: () -> Unit = onTogglePlay,
 ) {
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.align(Alignment.TopCenter).osdScrim(top = true))
@@ -123,7 +125,7 @@ fun PlayerOsd(
                     seekBackMs = state.seekBackMs,
                     seekForwardMs = state.seekForwardMs,
                     onScrub = onScrub,
-                    onCommit = { if (scrubMs != null) onCommitScrub() else onTogglePlay() },
+                    onCommit = { if (scrubMs != null) onCommitScrub() else nixieOnSeekBarOk() },
                 )
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

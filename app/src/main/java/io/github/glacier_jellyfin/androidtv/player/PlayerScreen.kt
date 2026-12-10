@@ -62,10 +62,14 @@ import io.github.glacier_jellyfin.androidtv.core.designsystem.GlacierText
 import io.github.glacier_jellyfin.androidtv.core.designsystem.OverlayCard
 import io.github.glacier_jellyfin.androidtv.core.designsystem.SpinningDiamond
 import io.github.glacier_jellyfin.androidtv.core.designsystem.blockKeysWhile
+import io.github.glacier_jellyfin.androidtv.core.designsystem.ignoreHeldOk
 import io.github.glacier_jellyfin.androidtv.detail.TrackKind
 import io.github.glacier_jellyfin.androidtv.ui.Artwork
 import io.github.glacier_jellyfin.androidtv.ui.CollectEvents
 import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
+import io.github.mbustos27.nixie.tv.play.NixieSkipRow
+import io.github.mbustos27.nixie.tv.play.PlayKeys
+import io.github.mbustos27.nixie.tv.play.SkipHideFocus
 import kotlinx.coroutines.delay
 
 /** OSD hides after this long without input while playing (agreed: 3 s). */
@@ -120,10 +124,14 @@ fun PlayerScreen(onBack: () -> Unit, viewModel: PlayerViewModel = hiltViewModel(
     var skipHidden by remember { mutableStateOf(false) }
     val skip = progress.skip?.takeUnless { skipHidden }
 
+    // Nixie (TV 1.1.1): the Skip pill's X (NixieSkipRow); Back over the pill hides it like the X, the next Back leaves.
+    val nixieSkip = remember { SkipHideFocus() }
+
     /** Shrunk to its countdown over the bare picture; Up or the OSD brings the card back. */
     var upNextCollapsed by remember { mutableStateOf(false) }
     var upNextWake by remember { mutableIntStateOf(0) }
     val promptsAllowed = !overlayOpen && !state.loading && !state.failed
+    BackHandler(enabled = skip != null && promptsAllowed) { viewModel.nixieHideSkip() } // Nixie (TV 1.1.1)
 
     /** Skip button or "Up next" card on screen; with the OSD hidden, it holds the focus. The shrunk card does not. */
     val prompt = when {
@@ -151,9 +159,12 @@ fun PlayerScreen(onBack: () -> Unit, viewModel: PlayerViewModel = hiltViewModel(
     }
 
     /** Pausing focuses the timeline, ready to scrub; OK there plays on. */
-    fun togglePlay() {
-        val pausing = state.playWhenReady
-        viewModel.togglePlay()
+    // Nixie (TV 1.2.0, desktop 1.12.4): the press's source for the log, and [play] for the Play and Pause keys (PlayKeys).
+    fun togglePlay(source: PlayKeys.Source = PlayKeys.Source.Button, play: Boolean? = null) {
+        val pausing = PlayKeys.pauses(state.playWhenReady, play) ?: return showOsd(
+            if (state.playWhenReady) playFocus else seekFocus,
+        )
+        viewModel.nixiePlayPause(source, play)
         if (!pausing) return showOsd(playFocus)
         // Already showing, the OSD's focus effect does not run again.
         if (osdVisible) runCatching { seekFocus.requestFocus() }
@@ -245,7 +256,24 @@ fun PlayerScreen(onBack: () -> Unit, viewModel: PlayerViewModel = hiltViewModel(
             .focusRequester(rootFocus)
             // Loading shows over a live OSD: nothing behind the loader may react to the remote.
             .blockKeysWhile(state.loading && !state.failed)
+            // Nixie (TV 1.2.0, desktop 1.12.4): an OK still held from the page before (its Play) presses nothing here.
+            .ignoreHeldOk()
             .onPreviewKeyEvent { event ->
+                // Nixie (TV 1.2.0, desktop 1.12.4): one press is one pause or play (PlayKeys). A held key's repeats do
+                // nothing anywhere in the player; the media keys work with a panel open too.
+                val repeat = event.type == KeyEventType.KeyDown && PlayKeys.isRepeat(event.nativeKeyEvent.repeatCount)
+                if (repeat && PlayKeys.isOk(event.key)) return@onPreviewKeyEvent true
+                PlayKeys.mediaPress(event.key)?.let { press ->
+                    if (event.type != KeyEventType.KeyDown || repeat) return@onPreviewKeyEvent true
+                    interaction++
+                    // With a panel open the controls stay as they are, so the panel keeps the focus.
+                    if (overlayOpen) {
+                        viewModel.nixiePlayPause(press.source, press.play)
+                    } else {
+                        togglePlay(press.source, press.play)
+                    }
+                    return@onPreviewKeyEvent true
+                }
                 if (overlayOpen) return@onPreviewKeyEvent false
                 // Compose turns an unhandled Back into "exit focus": with focus on an OSD control it would
                 // first move focus to the root and only the second Back would stop. Stop on the first one.
@@ -255,18 +283,14 @@ fun PlayerScreen(onBack: () -> Unit, viewModel: PlayerViewModel = hiltViewModel(
                         backDown = true
                     } else if (event.type == KeyEventType.KeyUp && backDown) {
                         backDown = false
-                        viewModel.stop()
+                        // Nixie (TV 1.1.1): over the Skip pill, Back hides it (as its X); the next Back leaves.
+                        if (skip != null && promptsAllowed) viewModel.nixieHideSkip() else viewModel.stop()
                     }
                     return@onPreviewKeyEvent true
                 }
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 interaction++
                 when (event.key) {
-                    Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause -> {
-                        togglePlay()
-                        true
-                    }
-
                     Key.MediaRewind -> {
                         viewModel.seekBy(-state.seekBackMs)
                         true
@@ -278,7 +302,10 @@ fun PlayerScreen(onBack: () -> Unit, viewModel: PlayerViewModel = hiltViewModel(
                     }
 
                     // With the OSD hidden, Left/Right scrub straight away by the seek steps, except between the card's buttons.
-                    Key.DirectionLeft, Key.DirectionRight -> if (!osdVisible && !state.loading &&
+                    // Nixie (TV 1.1.1): between the Skip pill and its X first.
+                    Key.DirectionLeft, Key.DirectionRight -> if (nixieSkip.move(event.key, skipFocus)) {
+                        true
+                    } else if (!osdVisible && !state.loading &&
                         prompt != upNextFocus
                     ) {
                         showOsd(seekFocus)
@@ -290,7 +317,7 @@ fun PlayerScreen(onBack: () -> Unit, viewModel: PlayerViewModel = hiltViewModel(
 
                     // OK presses a focused prompt; otherwise, with the OSD hidden, it pauses like a click on the picture.
                     Key.DirectionCenter, Key.Enter -> if (!osdVisible && prompt == null) {
-                        togglePlay()
+                        togglePlay(PlayKeys.Source.Ok)
                         true
                     } else {
                         false
@@ -368,10 +395,11 @@ fun PlayerScreen(onBack: () -> Unit, viewModel: PlayerViewModel = hiltViewModel(
                     scrubMs?.let(viewModel::seekTo)
                     scrubMs = null
                 },
-                onTogglePlay = ::togglePlay,
+                onTogglePlay = { togglePlay(PlayKeys.Source.Button) },
                 onSeekBy = viewModel::seekBy,
                 onPrevious = viewModel::playPrevious,
                 onNext = viewModel::playNext,
+                nixieOnSeekBarOk = { togglePlay(PlayKeys.Source.SeekBarOk) },
             )
         }
 
@@ -425,13 +453,16 @@ fun PlayerScreen(onBack: () -> Unit, viewModel: PlayerViewModel = hiltViewModel(
                                 bottom = SKIP_LAYER_BOTTOM,
                             ),
                     ) {
-                        SkipButton(
-                            skip,
-                            progress.positionMs,
-                            playing = state.playing,
-                            onClick = viewModel::skipSegment,
-                            modifier = Modifier.focusRequester(skipFocus),
-                        )
+                        // Nixie (TV 1.1.1): the pill's X beside it hides the pill for the rest of its segment.
+                        NixieSkipRow(nixieSkip, onHide = viewModel::nixieHideSkip) { pillFocus ->
+                            SkipButton(
+                                skip,
+                                progress.positionMs,
+                                playing = state.playing,
+                                onClick = viewModel::skipSegment,
+                                modifier = Modifier.focusRequester(skipFocus).then(pillFocus),
+                            )
+                        }
                     }
                 }
             }

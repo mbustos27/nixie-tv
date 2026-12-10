@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.mbustos27.nixie.tv.home
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -22,6 +24,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -30,8 +33,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 import io.github.glacier_jellyfin.androidtv.R
@@ -51,6 +56,7 @@ import io.github.glacier_jellyfin.androidtv.ui.LocalCardSizes
 import io.github.glacier_jellyfin.androidtv.ui.ProgressBar
 import io.github.glacier_jellyfin.androidtv.ui.yearText
 import io.github.mbustos27.nixie.tv.data.ContinueWatchingRemovals
+import io.github.mbustos27.nixie.tv.data.NixieRowIds
 import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
 import java.util.UUID
 
@@ -73,13 +79,15 @@ internal fun upNextSubtitle(item: MediaItem): String {
 
 /**
  * A card taken out of Continue watching, in its place for [ContinueWatchingRemovals.UNDO_MS]:
- * it says so, a bar runs down the time left, and OK puts the card back.
+ * it says so, a bar runs down the time left, and OK puts the card back. TV 1.2 (B8): a hidden show's card too, in
+ * either row ([said]: "Show hidden").
  */
 @Composable
 fun NixieUndoCard(
     title: String,
     onUndo: () -> Unit,
     modifier: Modifier = Modifier,
+    @StringRes said: Int = R.string.nixie_cw_removed,
 ) {
     val sizes = LocalCardSizes.current
     val shape = RoundedCornerShape(GlacierShapes.RadiusMd)
@@ -103,7 +111,7 @@ fun NixieUndoCard(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    stringResource(R.string.nixie_cw_removed),
+                    stringResource(said),
                     style = GlacierText.body(22, FontWeight.SemiBold),
                     color = GlacierColors.Ice,
                 )
@@ -134,8 +142,11 @@ fun NixieUndoCard(
 }
 
 /**
- * The Remove sheet for [item] (none while null). Once it closes, Remove or Cancel, the focus goes back
- * to the card's place ([returnTo]), where the Undo card now stands after a removal.
+ * The card's menu for [item] (none while null): its page ([onDetails], TV 1.1.1: OK on the card plays it) and, for a
+ * Continue watching card ([removable]), Remove. Once it closes with Remove or Cancel, the focus goes back to the card's
+ * place ([returnTo]), where the Undo card now stands after a removal. Without [onDetails] it is the Remove sheet alone.
+ * TV 1.2 (B8): an episode's card on Silo ([hideable]) also has Hide show ([onHide]), whose Undo card stands in the card's
+ * place too.
  */
 @Composable
 fun NixieRemoveSheetHost(
@@ -143,6 +154,10 @@ fun NixieRemoveSheetHost(
     onRemove: () -> Unit,
     onCancel: () -> Unit,
     returnTo: (MediaItem) -> FocusRequester?,
+    onDetails: (() -> Unit)? = null,
+    removable: (MediaItem) -> Boolean = { true },
+    hideable: (MediaItem) -> Boolean = { false },
+    onHide: () -> Unit = {},
 ) {
     var back by remember { mutableStateOf<MediaItem?>(null) }
     item?.let {
@@ -156,6 +171,14 @@ fun NixieRemoveSheetHost(
                 back = it
                 onCancel()
             },
+            onDetails = onDetails,
+            removable = removable(it),
+            // TV 1.2 (B8)
+            hideable = hideable(it),
+            onHide = {
+                back = it
+                onHide()
+            },
         )
     }
     LaunchedEffect(back) {
@@ -166,25 +189,69 @@ fun NixieRemoveSheetHost(
     }
 }
 
-/** Holding OK on a Continue watching card: take it out of the row. Cancel has the focus. */
+/** The test tag of the card's menu (TV 1.1.1). */
+const val NIXIE_CARD_MENU_TAG = "nixie-card-menu"
+
+/**
+ * The card's menu's width: Glacier's sheet, and TV 1.2's with Hide show (up to four buttons: Cancel, Details, Remove,
+ * Hide show; German's "Serie ausblenden" is the longest) and its two lines of words.
+ */
+private const val NARROW_SHEET = 560
+private const val WIDE_SHEET = 920
+
+/**
+ * Holding OK on a Continue watching card: take it out of the row. Cancel has the focus. TV 1.1.1 (F1): with
+ * [onDetails] it is the card's menu, titled with the card's [title]: Details (its page), and Remove when [removable]
+ * (Up next's cards have none). TV 1.2 (B8): Hide show when [hideable] (an episode's card on Silo), in either row; the
+ * menu says what it does before it is pressed (desktop 1.12's Major: the watch service's part was only in a tooltip).
+ */
 @Composable
 fun NixieRemoveSheet(
     title: String,
     onRemove: () -> Unit,
     onCancel: () -> Unit,
+    onDetails: (() -> Unit)? = null,
+    removable: Boolean = true,
+    hideable: Boolean = false,
+    onHide: () -> Unit = {},
 ) {
-    ModalSheet(onDismiss = onCancel) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(
-                stringResource(R.string.nixie_cw_remove_title),
-                style = GlacierText.display(28),
-                color = GlacierColors.Ice,
-            )
-            Text(
-                stringResource(R.string.nixie_cw_remove_body, title),
-                style = GlacierText.body(19),
-                color = GlacierColors.Mist,
-            )
+    // TV 1.2 (B8): Hide show needs a wider sheet (Remove was cut short beside two buttons in 1.1.1).
+    val wide = onDetails != null && hideable
+    ModalSheet(onDismiss = onCancel, width = if (wide) WIDE_SHEET else NARROW_SHEET) {
+        Column(
+            Modifier.testTag(NIXIE_CARD_MENU_TAG),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (onDetails != null) {
+                Text(title, style = GlacierText.display(28), color = GlacierColors.Ice, maxLines = 2)
+                if (removable) {
+                    Text(
+                        stringResource(R.string.nixie_cw_menu_body),
+                        style = GlacierText.body(19),
+                        color = GlacierColors.Mist,
+                    )
+                }
+                if (hideable) {
+                    Text(
+                        stringResource(R.string.nixie_hide_menu_body, title),
+                        style = GlacierText.body(19),
+                        color = GlacierColors.Mist,
+                        textAlign = TextAlign.Center, // two lines: centred as the menu is
+                    )
+                }
+            } else {
+                Text(
+                    stringResource(R.string.nixie_cw_remove_title),
+                    style = GlacierText.display(28),
+                    color = GlacierColors.Ice,
+                )
+                Text(
+                    stringResource(R.string.nixie_cw_remove_body, title),
+                    style = GlacierText.body(19),
+                    color = GlacierColors.Mist,
+                )
+            }
         }
         val cancelFocus = remember { FocusRequester() }
         // Holding OK opened the sheet: its repeats and its release must not press a button, and the
@@ -195,7 +262,18 @@ fun NixieRemoveSheet(
                 onClick = onCancel,
                 modifier = Modifier.focusRequester(cancelFocus),
             )
-            PillButton(stringResource(R.string.nixie_cw_remove), onClick = onRemove, primary = true)
+            if (onDetails != null) {
+                PillButton(stringResource(R.string.nixie_card_details), onClick = onDetails, primary = !removable)
+            }
+            if (removable) {
+                // "Remove", as the menu's line explains: "Remove from Continue watching" did not fit the sheet
+                // beside Cancel and Details and was cut to "Remov…" (emulator, 1.1.1).
+                PillButton(stringResource(R.string.nixie_cw_remove), onClick = onRemove, primary = true)
+            }
+            if (onDetails != null && hideable) {
+                // TV 1.2 (B8): "Hide show", as the menu's line explains.
+                PillButton(stringResource(R.string.nixie_hide_show), onClick = onHide)
+            }
         }
         LaunchedEffect(Unit) {
             withFrameNanos { }
@@ -208,7 +286,8 @@ fun NixieRemoveSheet(
  * A row whose titles changed (an Undo card running out, a live update, back from the player) keeps the
  * focus on the same title while it is there, else on its neighbour, the next one or else the one before.
  * The row is never scrolled back: the focus, kept or moved, brings its card into view. [keys] are the
- * row's focus keys in order; [lastFocus] is the key the screen restores on its way back.
+ * row's focus keys in order; [lastFocus] is the key the screen restores on its way back. TV 1.2 (rows): a row left with
+ * no card hands the focus to [elsewhere]'s (another row's), not to the top bar.
  */
 @Composable
 fun NixieKeepRowFocus(
@@ -217,6 +296,7 @@ fun NixieKeepRowFocus(
     lastFocus: () -> String?,
     setLastFocus: (String?) -> Unit,
     requester: (String) -> FocusRequester?,
+    elsewhere: () -> String? = { null },
 ) {
     var before by rememberSaveable { mutableStateOf<String?>(null) }
     // Where the focus was as the titles changed: a card that goes takes the focus with it, somewhere.
@@ -227,7 +307,7 @@ fun NixieKeepRowFocus(
         val was = before?.split(KEY_SEPARATOR)
         before = after.joinToString(KEY_SEPARATOR)
         val last = focusedThen?.takeIf { was != null && was != after && it in was } ?: return@LaunchedEffect
-        val target = focusAfterChange(was.orEmpty(), after, last)
+        val target = focusAfterChange(was.orEmpty(), after, last) ?: elsewhere()
         setLastFocus(target)
         val moved = target != null && target != last
         if (moved && (inRow || hadFocus)) {
@@ -243,7 +323,37 @@ fun NixieKeepRowFocus(
 }
 
 /** How many frames [NixieKeepRowFocus] asks for the neighbour's focus at most. */
-private const val KEEP_FRAMES = 4
+internal const val KEEP_FRAMES = 4
+
+/**
+ * TV 1.1.1: a lazy row keeps its scroll by the first card it showed. When that card went while the next one had the
+ * focus at the row's pivot (a show that moved on while the player was up), the focused card stayed where the scroll
+ * left it, two thirds off the screen, as nothing moved the focus to bring it in. Once the row's [keys] changed and
+ * [NixieKeepRowFocus] is done, a [focused] card of a row that [hasFocus] and is not wholly on the screen goes to the
+ * row's start. Otherwise the row is not scrolled.
+ */
+@Composable
+fun NixieFocusedCardInView(
+    state: LazyListState,
+    keys: List<Any>,
+    focused: () -> String?,
+    hasFocus: () -> Boolean,
+) {
+    val focusedNow by rememberUpdatedState(focused)
+    val hasFocusNow by rememberUpdatedState(hasFocus)
+    LaunchedEffect(keys) {
+        repeat(KEEP_FRAMES + 2) { withFrameNanos { } }
+        if (!hasFocusNow()) return@LaunchedEffect
+        val id = focusedNow() ?: return@LaunchedEffect
+        val index = keys.indexOfFirst { it.toString() == id }.takeIf { it >= 0 } ?: return@LaunchedEffect
+        val info = state.layoutInfo
+        val card = info.visibleItemsInfo.firstOrNull { it.key == keys[index] }
+        val whole = card != null &&
+            card.offset >= info.viewportStartOffset &&
+            card.offset + card.size <= info.viewportEndOffset
+        if (!whole) state.scrollToItem(index)
+    }
+}
 
 /** Where the focus goes when a row's keys change from [before] to [after]: see [NixieKeepRowFocus]. */
 fun focusAfterChange(
@@ -258,7 +368,7 @@ fun focusAfterChange(
     return next ?: previous ?: after.firstOrNull()
 }
 
-private const val KEY_SEPARATOR = "\n"
+internal const val KEY_SEPARATOR = "\n"
 
 /** Home's own rows; each is kept by [NixieKeepRowFocus] through [NixieKeepRowsFocus]. */
 enum class NixieRow { ContinueWatching, UpNext }
@@ -269,29 +379,43 @@ fun nixieRowKey(row: NixieRow, id: UUID): String = when (row) {
     NixieRow.UpNext -> "nixie-up-next-$id"
 }
 
-/** Every Nixie row of [content] with its cards' focus keys, in order; null before the content. */
+/**
+ * Every Nixie row of [content] with its cards' focus keys, in order, and TV 1.2's See all card's last when the row
+ * holds more; null before the content.
+ */
 fun nixieRows(content: HomeContent?): Map<NixieRow, List<String>?> = NixieRow.entries.associateWith { row ->
-    val items = when (row) {
-        NixieRow.ContinueWatching -> content?.continueWatching
-        NixieRow.UpNext -> content?.upNext
+    val (items, id) = when (row) {
+        NixieRow.ContinueWatching -> content?.continueWatching to NixieRowIds.CONTINUE
+        NixieRow.UpNext -> content?.upNext to NixieRowIds.UP_NEXT
     }
-    items?.map { nixieRowKey(row, it.id) }
+    items?.map { nixieRowKey(row, it.id) }?.let { it + nixieSeeAllKeys(content, id) }
 }
 
 /** Which of Home's own rows has the focus, as the rows report it. */
 class NixieRowsFocus {
     private val focused = mutableStateMapOf<NixieRow, Boolean>()
+    private val extras = mutableStateMapOf<String, Boolean>()
 
     fun report(row: NixieRow, hasFocus: Boolean) {
         focused[row] = hasFocus
     }
 
     fun has(row: NixieRow): Boolean = focused[row] == true
+
+    /** TV 1.2 (rows): the watchlist's row or a holiday's ([NixieRowIds]) has the focus, or not. */
+    fun report(row: String, hasFocus: Boolean) {
+        extras[row] = hasFocus
+    }
+
+    /** TV 1.2 (rows): whether the watchlist's row or a holiday's ([NixieRowIds]) has the focus. */
+    fun hasRow(row: String): Boolean = extras[row] == true
 }
 
 /**
  * [NixieKeepRowFocus] for every Nixie row of [content]: a card that goes, in any of them, hands the focus to its
- * neighbour, never to the top bar. [inRow] says whether a row has the focus.
+ * neighbour, never to the top bar; a row left with no card hands it to the next row's first card, else the one
+ * before's. [inRow] says whether a row has the focus; TV 1.2 (rows): the watchlist's and the holidays' rows are kept
+ * too ([nixieExtraRows]), [inExtraRow] saying whether one has the focus.
  */
 @Composable
 fun NixieKeepRowsFocus(
@@ -300,8 +424,23 @@ fun NixieKeepRowsFocus(
     lastFocus: () -> String?,
     setLastFocus: (String?) -> Unit,
     requester: (String) -> FocusRequester?,
+    inExtraRow: (String) -> Boolean = { false },
 ) {
-    nixieRows(content).forEach { (row, keys) ->
-        key(row) { NixieKeepRowFocus(keys, inRow(row), lastFocus, setLastFocus, requester) }
+    val rows = nixieRows(content)
+    val extras = nixieExtraRows(content)
+    // every row's keys in the page's order: where the focus goes when its own row has no card left
+    val order = rows.values.toList() + extras.values.toList()
+    rows.entries.forEachIndexed { index, (row, keys) ->
+        val elsewhere = { focusOnRowGone(order, index) }
+        key(row) { NixieKeepRowFocus(keys, inRow(row), lastFocus, setLastFocus, requester, elsewhere) }
+    }
+    extras.entries.forEachIndexed { at, (row, keys) ->
+        val elsewhere = { focusOnRowGone(order, rows.size + at) }
+        key(row) { NixieKeepRowFocus(keys, inExtraRow(row), lastFocus, setLastFocus, requester, elsewhere) }
     }
 }
+
+/** Where the focus goes when Home's row [index] of [rows] (focus keys, the page's order) has no card left. */
+fun focusOnRowGone(rows: List<List<String>?>, index: Int): String? =
+    rows.drop(index + 1).firstNotNullOfOrNull { it?.firstOrNull() }
+        ?: rows.take(index).asReversed().firstNotNullOfOrNull { it?.firstOrNull() }

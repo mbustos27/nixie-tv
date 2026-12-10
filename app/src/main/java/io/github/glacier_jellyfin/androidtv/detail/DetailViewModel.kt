@@ -47,6 +47,11 @@ import io.github.mbustos27.nixie.tv.data.ResumeSnapshot
 import io.github.mbustos27.nixie.tv.data.WatchedServer
 import io.github.mbustos27.nixie.tv.data.WatchedUndo
 import io.github.mbustos27.nixie.tv.data.WatchedUndoResult
+import io.github.mbustos27.nixie.tv.data.play.afterPick
+import io.github.mbustos27.nixie.tv.data.play.ifKept
+import io.github.mbustos27.nixie.tv.data.play.keepsSubtitles
+import io.github.mbustos27.nixie.tv.data.play.subtitleIn
+import io.github.mbustos27.nixie.tv.detail.MarkFailed
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.Job
@@ -252,7 +257,9 @@ class DetailViewModel @Inject constructor(
             )
         }
         val audio = remembered?.audio ?: tracks.defaultAudio
-        val subtitle = when (val index = remembered?.subtitle) {
+        // Nixie (TV 1.1.1): nothing kept for the show: the profile's subtitles on or off, as the player (KeptSubtitles).
+        val kept = settings.current().nixieSubtitles.ifKept(preferences) // only with "Remember subtitle choice" on
+        val subtitle = when (val index = remembered?.subtitle ?: kept.subtitleIn(tracks)) {
             // Under the last title's audio, not the server's default: a forced pick stays forced under its own language.
             null -> tracks.subtitleFor(audio)
 
@@ -366,6 +373,44 @@ class DetailViewModel @Inject constructor(
                 focusEpisode = episodes.indexOfFirst { it.id == details.item.id }.coerceAtLeast(0),
             )
         }
+        nixieEpisodeSeasons(seriesId) // Nixie (TV 1.1.1, F3)
+    }
+
+    // ---- Nixie (TV 1.1.1, F3): the episode page's way up (design rule 8): Go to show and the season chips
+
+    /** The show whose seasons the episode page lists, once per show (an episode switched in place keeps them). */
+    private var nixieSeasonsOf: UUID? = null
+
+    /** The show's seasons for the episode page's chips, behind the page (never waited for); none on a failure. */
+    private fun nixieEpisodeSeasons(seriesId: UUID) {
+        if (nixieSeasonsOf == seriesId && _state.value.seasons.isNotEmpty()) return
+        nixieSeasonsOf = seriesId
+        viewModelScope.launch {
+            runSuspendCatching { repository.seasons(seriesId) }
+                .onSuccess { seasons ->
+                    _state.update { if (it.details?.seriesId == seriesId) it.copy(seasons = seasons) else it }
+                }
+                .onFailure { Log.w(TAG, "Loading the show's seasons for the episode page failed", it) }
+        }
+    }
+
+    /** A season chip on the episode page: its episodes in the row below; the page's episode stays. */
+    fun nixieShowSeason(season: Season) {
+        val seriesId = _state.value.details?.seriesId ?: return
+        viewModelScope.launch { selectSeason(season, seriesId, focusId = _state.value.item?.id) }
+    }
+
+    /** The episode page's "Go to show": the show's page, on the episode's season. */
+    fun nixieGoToShow() {
+        val details = _state.value.details ?: return
+        val seriesId = details.seriesId ?: return
+        navigate(
+            DetailRoute(
+                seriesId.toString(),
+                themeArea = seriesId.toString(),
+                seasonId = (_state.value.season?.id ?: details.seasonId)?.toString(),
+            ),
+        )
     }
 
     private suspend fun loadCollection(details: ItemDetails) {
@@ -639,7 +684,10 @@ class DetailViewModel @Inject constructor(
         viewModelScope.launch {
             runSuspendCatching { repository.setFavorite(item.id, favorite) }
                 .onSuccess { toast(if (favorite) R.string.favorite_added else R.string.favorite_removed) }
-                .onFailure { updateItem { current -> current.copy(isFavorite = !favorite) } }
+                .onFailure {
+                    updateItem { current -> current.copy(isFavorite = !favorite) }
+                    toast(MarkFailed.message(it)) // Nixie (TV 1.2.0): says why, it went back without a word
+                }
         }
     }
 
@@ -682,6 +730,7 @@ class DetailViewModel @Inject constructor(
                 }
                 .onFailure {
                     updateItem { item }
+                    toast(MarkFailed.message(it)) // Nixie (TV 1.2.0): says why, it went back without a word
                     if (item.kind == ItemKind.Series) {
                         restoreSeasonsAndEpisodes(before)
                     } else {
@@ -816,7 +865,10 @@ class DetailViewModel @Inject constructor(
                 }
             }
                 .onSuccess { toast(if (played) R.string.marked_watched else R.string.marked_unwatched) }
-                .onFailure { Log.w(TAG, "Marking the collection failed", it) }
+                .onFailure {
+                    Log.w(TAG, "Marking the collection failed", it)
+                    toast(MarkFailed.message(it)) // Nixie (TV 1.2.0)
+                }
             val details = _state.value.details ?: return@launch
             runSuspendCatching {
                 loadCollection(details)
@@ -838,6 +890,7 @@ class DetailViewModel @Inject constructor(
         trackSelections.set(itemId, selection)
         _state.update { it.copy(selection = selection, trackPanel = null) }
         recordTracks(selection)
+        if (kind == TrackKind.Subtitles) nixieKeepSubtitles(index) // Nixie (TV 1.1.1)
         viewModelScope.launch {
             _events.send(
                 UiEvent.Toast(
@@ -846,6 +899,14 @@ class DetailViewModel @Inject constructor(
                 ),
             )
         }
+    }
+
+    /** Nixie (TV 1.1.1): a pick of subtitles here (null: off) is kept for the profile too (KeptSubtitles). */
+    private fun nixieKeepSubtitles(index: Int?) {
+        // The review (1.1.1): "Remember subtitle choice" off keeps no pick.
+        if (!serverPreferences.preferences.value.keepsSubtitles()) return
+        val picked = _state.value.details?.tracks?.subtitles?.firstOrNull { it.index == index }?.toKey()
+        viewModelScope.launch { settings.update { it.copy(nixieSubtitles = it.nixieSubtitles.afterPick(picked)) } }
     }
 
     /** A pick here, "subtitles off" included, is what the show's next episode starts with, as in the player. */

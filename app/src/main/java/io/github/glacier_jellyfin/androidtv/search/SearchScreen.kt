@@ -85,6 +85,7 @@ fun SearchScreen(onNavigate: (UiEvent.Navigate) -> Unit, viewModel: SearchViewMo
     CollectEvents(viewModel.events, onNavigate)
     val keyFocus = remember { FocusRequester() }
     val fieldFocus = remember { FocusRequester() }
+    val keyboardKey = remember { FocusRequester() } // Nixie (TV 1.2, F6): the system keyboard's key
     var systemKeyboard by rememberSaveable { mutableStateOf(false) }
     // Focus returns to whichever control opened the system keyboard.
     var openedFromField by rememberSaveable { mutableStateOf(false) }
@@ -97,7 +98,8 @@ fun SearchScreen(onNavigate: (UiEvent.Navigate) -> Unit, viewModel: SearchViewMo
     LaunchedEffect(Unit) {
         withFrameNanos { }
         if (!initialFocusDone) {
-            initialFocusDone = runCatching { keyFocus.requestFocus() }.isSuccess
+            // Nixie (TV 1.2, F6): the page opens on the system keyboard's key: OK, then speak or type there.
+            initialFocusDone = runCatching { keyboardKey.requestFocus() }.isSuccess
             return@LaunchedEffect
         }
         val index = resultKeys(state).indexOf(lastOpened)
@@ -113,7 +115,7 @@ fun SearchScreen(onNavigate: (UiEvent.Navigate) -> Unit, viewModel: SearchViewMo
     val navFocus = remember { FocusRequester() }
     var inResults by remember { mutableStateOf(false) }
     var inInput by remember { mutableStateOf(false) }
-    BackHandler(enabled = inResults) { runCatching { keyFocus.requestFocus() } }
+    BackHandler(enabled = inResults) { runCatching { keyboardKey.requestFocus() } } // Nixie (TV 1.2, F6): its key
     BackHandler(enabled = inInput) { runCatching { navFocus.requestFocus() } }
     // Nixie (TV-S4, review): a better match that arrives late shows at the top, unless the focus is in the grid.
     KeepBestInView(gridState, state.results.firstOrNull()?.resultKey, focusInGrid = { inResults })
@@ -151,6 +153,7 @@ fun SearchScreen(onNavigate: (UiEvent.Navigate) -> Unit, viewModel: SearchViewMo
                         systemKeyboard = true
                     },
                     firstKeyFocus = keyFocus,
+                    keyboardKeyFocus = keyboardKey, // Nixie (TV 1.2, F6)
                 )
             }
             Results(
@@ -189,7 +192,7 @@ fun SearchScreen(onNavigate: (UiEvent.Navigate) -> Unit, viewModel: SearchViewMo
         open = systemKeyboard,
         onClose = { done ->
             systemKeyboard = false
-            (if (openedFromField) fieldFocus else keyFocus).requestFocus()
+            (if (openedFromField) fieldFocus else keyboardKey).requestFocus() // Nixie (TV 1.2, F6): its own key
             if (done) viewModel.searchNow() // Nixie (TV-S4, review): Enter searches at once, one character too
         },
     )
@@ -201,6 +204,7 @@ private fun Keypad(
     onQueryChange: (String) -> Unit,
     onSystemKeyboard: () -> Unit,
     firstKeyFocus: FocusRequester,
+    keyboardKeyFocus: FocusRequester, // Nixie (TV 1.2, F6)
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(KeyGap.dp)) {
         KeypadRows.forEachIndexed { rowIndex, row ->
@@ -220,7 +224,12 @@ private fun Keypad(
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(KeyGap.dp)) {
-            KeyCap(onClick = onSystemKeyboard, width = span(2), height = KeyHeight) { color ->
+            KeyCap(
+                onClick = onSystemKeyboard,
+                width = span(2),
+                height = KeyHeight,
+                modifier = Modifier.focusRequester(keyboardKeyFocus), // Nixie (TV 1.2, F6)
+            ) { color ->
                 Icon(
                     GlacierIcons.Keyboard,
                     contentDescription = stringResource(R.string.keyboard_system),

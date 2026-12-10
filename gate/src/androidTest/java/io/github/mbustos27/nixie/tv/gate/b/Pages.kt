@@ -169,7 +169,8 @@ object Pages {
     /** Search: the query typed with the system keyboard; waits for the results' heading. */
     fun search(query: String) {
         fromBarNoWait(TopBar.SEARCH)
-        Rows.focusOn("Title, genre, person", max = 3, keyName = "Up") { Keys.up() }
+        // TV 1.2 (F6): the page opens on the system keyboard's key, the keypad's last row: Up to the field above it.
+        Rows.focusOn("Title, genre, person", max = 8, keyName = "Up") { Keys.up() }
         SignIn.typeIntoFocusedField(query)
         Screen.waitFor("for “$query”", PAGE_MS, "the results' heading for '$query'")
     }

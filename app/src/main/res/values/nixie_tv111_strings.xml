@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Nixie contributors -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="nixie_card_details">Details</string>
+    <string name="nixie_cw_menu_body">Remove takes it out of Continue watching, and its resume point goes too, on every device.</string>
+    <string name="nixie_go_to_show">Go to show</string>
+    <string name="nixie_skip_hide">Hide</string>
+    <string name="nixie_silo_code_enter">Sign in there and enter this code:</string>
+    <string name="nixie_player_higher">Connection is better again · switching to a higher quality</string>
+    <!-- TV 1.1.1: the server answered, with a refusal: never "cannot be reached" -->
+    <string name="nixie_settings_server_refused">Unavailable · the server didn\'t give these settings</string>
+</resources>
