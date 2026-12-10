@@ -18,7 +18,6 @@ import androidx.media3.common.util.ExperimentalApi
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
-import androidx.media3.decoder.ffmpeg.FfmpegLibrary
 import androidx.media3.exoplayer.DecoderCounters
 import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.DefaultLoadControl
@@ -31,7 +30,6 @@ import androidx.media3.exoplayer.analytics.PlayerId
 import androidx.media3.exoplayer.audio.AudioCapabilities
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
-import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.ClippingMediaSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.ForwardingMediaSourceFactory
@@ -1156,6 +1154,8 @@ object GlacierPlayer {
         val renderers = DefaultRenderersFactory(context)
             .setEnableDecoderFallback(true)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+            // Nixie (TV 1.2.0): DTS to FFmpeg here too, see FfmpegFirstSelector.
+            .setMediaCodecSelector(FfmpegFirstSelector(decodeCompressed = { false }))
         return ExoPlayer.Builder(context, renderers)
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSource))
             .setAudioAttributes(
@@ -1222,17 +1222,8 @@ object GlacierPlayer {
             // Media3 asks for the decoders at every track selection (also for the period of a stream handed over to), so
             // the answer follows the sink's switch: while compressed sound is decoded here, FFmpeg takes it, not a platform
             // decoder (see AudioPath.platformMayDecode); the renderer then reports the format as unsupported.
-            setMediaCodecSelector { mimeType, secure, tunneling ->
-                val ffmpeg =
-                    mimeType in AudioPath.COMPRESSED && FfmpegLibrary.isAvailable() && FfmpegLibrary.supportsFormat(
-                        mimeType,
-                    )
-                if (AudioPath.platformMayDecode(mimeType, sink?.decodeCompressed == true, ffmpeg)) {
-                    MediaCodecSelector.DEFAULT.getDecoderInfos(mimeType, secure, tunneling)
-                } else {
-                    emptyList()
-                }
-            }
+            // Nixie (TV 1.2.0): DTS goes to FFmpeg from the first selection on, see FfmpegFirstSelector.
+            setMediaCodecSelector(FfmpegFirstSelector(decodeCompressed = { sink?.decodeCompressed == true }))
         }
 
         override fun buildAudioSink(

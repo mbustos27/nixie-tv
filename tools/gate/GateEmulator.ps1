@@ -19,12 +19,14 @@ $GateAdb = Join-Path $GateSdk 'platform-tools\adb.exe'
 # with NIXIE_HARNESS_PREPARE; no machine's own path is written here.
 $GatePrepare = $env:NIXIE_HARNESS_PREPARE
 if (-not $GatePrepare) {
-    $dir = Split-Path -Parent $PSScriptRoot
-    while ($dir -and -not $GatePrepare) {
-        $candidate = Join-Path (Split-Path -Parent $dir) 'fluentfin-mpv\tools\ui-harness\offscreen\prepare.ps1'
-        if (Test-Path $candidate) { $GatePrepare = $candidate }
-        $up = Split-Path -Parent $dir
-        $dir = if ($up -and $up -ne $dir) { $up } else { $null }
+    # Names of their own: this file is dot-sourced and PowerShell's names ignore case, so a $dir here was
+    # Start-GateEmulator.ps1's -Dir (its status.txt and release.flag went to the folder this search ended on).
+    $gateSearch = Split-Path -Parent $PSScriptRoot
+    while ($gateSearch -and -not $GatePrepare) {
+        $gateCandidate = Join-Path (Split-Path -Parent $gateSearch) 'fluentfin-mpv\tools\ui-harness\offscreen\prepare.ps1'
+        if (Test-Path $gateCandidate) { $GatePrepare = $gateCandidate }
+        $gateUp = Split-Path -Parent $gateSearch
+        $gateSearch = if ($gateUp -and $gateUp -ne $gateSearch) { $gateUp } else { $null }
     }
     if (-not $GatePrepare) { $GatePrepare = 'fluentfin-mpv\tools\ui-harness\offscreen\prepare.ps1 (not found; set NIXIE_HARNESS_PREPARE)' }
 }

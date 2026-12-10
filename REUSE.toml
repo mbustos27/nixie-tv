@@ -76,6 +76,8 @@ path = [
     "PRIVACY.md",
     "docs/PUBLISH-CHECKLIST.md",
     "docs/brand/README.md",
+    "AGENTS.md",
+    "CLAUDE.md",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = "2026 Nixie contributors"

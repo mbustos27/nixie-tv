@@ -51,6 +51,7 @@ import io.github.mbustos27.nixie.tv.data.play.afterPick
 import io.github.mbustos27.nixie.tv.data.play.ifKept
 import io.github.mbustos27.nixie.tv.data.play.keepsSubtitles
 import io.github.mbustos27.nixie.tv.data.play.subtitleIn
+import io.github.mbustos27.nixie.tv.detail.MarkFailed
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.Job
@@ -683,7 +684,10 @@ class DetailViewModel @Inject constructor(
         viewModelScope.launch {
             runSuspendCatching { repository.setFavorite(item.id, favorite) }
                 .onSuccess { toast(if (favorite) R.string.favorite_added else R.string.favorite_removed) }
-                .onFailure { updateItem { current -> current.copy(isFavorite = !favorite) } }
+                .onFailure {
+                    updateItem { current -> current.copy(isFavorite = !favorite) }
+                    toast(MarkFailed.message(it)) // Nixie (TV 1.2.0): says why, it went back without a word
+                }
         }
     }
 
@@ -726,6 +730,7 @@ class DetailViewModel @Inject constructor(
                 }
                 .onFailure {
                     updateItem { item }
+                    toast(MarkFailed.message(it)) // Nixie (TV 1.2.0): says why, it went back without a word
                     if (item.kind == ItemKind.Series) {
                         restoreSeasonsAndEpisodes(before)
                     } else {
@@ -860,7 +865,10 @@ class DetailViewModel @Inject constructor(
                 }
             }
                 .onSuccess { toast(if (played) R.string.marked_watched else R.string.marked_unwatched) }
-                .onFailure { Log.w(TAG, "Marking the collection failed", it) }
+                .onFailure {
+                    Log.w(TAG, "Marking the collection failed", it)
+                    toast(MarkFailed.message(it)) // Nixie (TV 1.2.0)
+                }
             val details = _state.value.details ?: return@launch
             runSuspendCatching {
                 loadCollection(details)

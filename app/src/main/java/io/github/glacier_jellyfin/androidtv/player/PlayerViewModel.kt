@@ -80,6 +80,7 @@ import io.github.mbustos27.nixie.tv.data.play.subtitleIn
 import io.github.mbustos27.nixie.tv.data.skips.SkipChain
 import io.github.mbustos27.nixie.tv.data.skips.SkipSources
 import io.github.mbustos27.nixie.tv.jellyfin.ServerBusyException
+import io.github.mbustos27.nixie.tv.play.PlayKeys
 import io.github.mbustos27.nixie.tv.play.PlayerReturn
 import io.github.mbustos27.nixie.tv.play.SiloPlayNotes
 import io.github.mbustos27.nixie.tv.play.SkipClosed
@@ -1800,6 +1801,18 @@ class PlayerViewModel @Inject constructor(
     fun togglePlay() {
         val player = _state.value.player ?: return
         if (player.playWhenReady) player.pause() else player.play()
+    }
+
+    /**
+     * Nixie (TV 1.2.0, desktop 1.12.4): a pause or play the user asked for from [source]: [play] true plays, false pauses,
+     * null toggles; one log line says which and where from (PlayKeys.asked), never the title. False when it changed nothing.
+     */
+    fun nixiePlayPause(source: PlayKeys.Source, play: Boolean? = null): Boolean {
+        val player = _state.value.player ?: return false
+        val pause = PlayKeys.pauses(player.playWhenReady, play) ?: return false
+        Log.i(TAG, PlayKeys.asked(pause, source))
+        if (pause) player.pause() else player.play()
+        return true
     }
 
     fun pause() {

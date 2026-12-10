@@ -88,6 +88,8 @@ internal object AudioPath {
 
         // Nixie (TV 1.1.1, the no-sound report's cause 4): DTS always to FFmpeg where it decodes it. Boxes declare a
         // platform DTS decoder that is only a stub (the onn 4K Plus: a 22 KB library), which may play silence.
+        // Nixie (TV 1.2.0): also at the first selection, where the onn's c2.amlogic.audio.decoder.dtshd put out 2 of a
+        // DTS-HD 5.1 track's 6 channels; Media3 asks through FfmpegFirstSelector at every selection.
         mime in FFMPEG_FIRST -> false
 
         else -> !decodeCompressed
@@ -225,9 +227,14 @@ internal object AudioPath {
     ): String {
         val route = when {
             !isDecoded(encoding) -> if (packed) "IEC 61937" else "passthrough"
+
             inputMime == MimeTypes.AUDIO_RAW -> "PCM as it is"
+
             decoder == null -> "decoder not known"
-            decoder.startsWith("ffmpeg", ignoreCase = true) -> "ffmpeg"
+
+            // Nixie (TV 1.2.0): FFmpeg's decoder by its name too ("ffmpegLavc62.28.103-dca"), as a platform one is.
+            decoder.startsWith("ffmpeg", ignoreCase = true) -> "ffmpeg $decoder"
+
             else -> "platform $decoder"
         }
         val age = capabilitiesAgeMs?.let { "capabilities read ${age(it)} ago" } ?: "capabilities read: not known"

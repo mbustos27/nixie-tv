@@ -316,8 +316,8 @@ class HomeSilo : AutoCloseable {
         else -> cards()
     }
 
-    private fun listed(section: String) = section == sectionId && !noContinueSection ||
-        section == NEXT_UP_ID && separateNextUp || section == LISTENING_ID && listeningFirst
+    private fun listed(section: String) = (section == sectionId && !noContinueSection) ||
+        (section == NEXT_UP_ID && separateNextUp) || (section == LISTENING_ID && listeningFirst)
 
     private fun typeOf(section: String) = if (section == NEXT_UP_ID) "next_up" else "continue_watching"
 
