@@ -19,7 +19,7 @@ class NixieImageMemoryTest {
     }
 
     @Test
-    fun `a low-RAM box gets less, a big one keeps Coil's fifth up to a ceiling, and none gets under a screen's worth`() {
+    fun `a low-RAM box gets less, a big one keeps Coil's fifth to a ceiling, none under a screen's worth`() {
         assertEquals(16 * mb, NixieImageMemory.cacheBytes(384, 1_000 * mb, lowRam = true))
         assertEquals((256 * mb * 0.20).toLong(), NixieImageMemory.cacheBytes(256, 4_096 * mb, lowRam = false))
         assertEquals(96 * mb, NixieImageMemory.cacheBytes(1_024, 8_192 * mb, lowRam = false))

@@ -48,12 +48,16 @@ class NixieStallLogTest {
         assertEquals(
             "Library",
             NixieStallLog.screenName(
-                "io.github.glacier_jellyfin.androidtv.navigation.LibraryRoute/{kind}?libraryId={libraryId}&title={title}",
+                "io.github.glacier_jellyfin.androidtv.navigation.LibraryRoute/{kind}?libraryId={libraryId}" +
+                    "&title={title}",
             ),
         )
         assertEquals("Home", NixieStallLog.screenName("io.github.glacier_jellyfin.androidtv.navigation.HomeRoute"))
         assertEquals("Search", NixieStallLog.screenName("io.github.x.SearchRoute?query=lighthouse"))
-        assertEquals("NixieLibraries", NixieStallLog.screenName("io.github.mbustos27.nixie.tv.library.NixieLibrariesRoute"))
+        assertEquals(
+            "NixieLibraries",
+            NixieStallLog.screenName("io.github.mbustos27.nixie.tv.library.NixieLibrariesRoute"),
+        )
         assertEquals("Unknown", NixieStallLog.screenName(null))
         assertEquals("Unknown", NixieStallLog.screenName("  "))
     }

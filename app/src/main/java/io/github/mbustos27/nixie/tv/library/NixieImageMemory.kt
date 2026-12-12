@@ -79,7 +79,10 @@ object NixieImageMemory {
         val totalRam = manager?.let { ActivityManager.MemoryInfo().also(it::getMemoryInfo).totalMem } ?: 0L
         val lowRam = manager?.isLowRamDevice == true
         val bytes = cacheBytes(heapClass, totalRam, lowRam)
-        Log.i(TAG, "Picture memory: ${bytes / MB} MB (heap class $heapClass MB, RAM ${totalRam / MB} MB, low-RAM $lowRam)")
+        Log.i(
+            TAG,
+            "Picture memory: ${bytes / MB} MB (heap class $heapClass MB, RAM ${totalRam / MB} MB, low-RAM $lowRam)",
+        )
         return MemoryCache.Builder().maxSizeBytes(bytes).build()
     }
 

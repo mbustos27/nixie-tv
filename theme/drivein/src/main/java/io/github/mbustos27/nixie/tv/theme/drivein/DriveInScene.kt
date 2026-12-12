@@ -279,7 +279,8 @@ internal fun BoxScope.DriveInHero(
 /** Behind the setup and sign-in screens: the lot at dusk, low along the bottom. */
 @Composable
 internal fun BoxScope.DriveInLot() {
-    Canvas(Modifier.matchParentSize().nixieStill()) { // TV 1.4 (speed): drawn once, not on every frame
+    Canvas(Modifier.matchParentSize().nixieStill()) {
+        // TV 1.4 (speed): drawn once, not on every frame
         val horizon = size.height * 0.86f
         with(Dusk) {
             ground()
