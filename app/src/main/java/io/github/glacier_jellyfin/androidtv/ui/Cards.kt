@@ -50,6 +50,7 @@ import io.github.glacier_jellyfin.androidtv.core.designsystem.GlacierText
 import io.github.glacier_jellyfin.androidtv.core.designsystem.LocalAccent
 import io.github.glacier_jellyfin.androidtv.core.designsystem.MarqueeText
 import io.github.glacier_jellyfin.androidtv.core.designsystem.PillShape
+import io.github.glacier_jellyfin.androidtv.core.designsystem.PlainText
 import io.github.glacier_jellyfin.androidtv.core.designsystem.focusFrame
 import io.github.glacier_jellyfin.androidtv.core.designsystem.startGradient
 import io.github.glacier_jellyfin.androidtv.parental.LockBadge
@@ -545,13 +546,8 @@ fun GridCard(
                 active = focused,
             )
             if (caption != null) {
-                Text(
-                    caption,
-                    style = GlacierText.body(16),
-                    color = GlacierColors.Mist,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                // Nixie (TV 1.4, grid): on the plain-text path (PlainText), as the title.
+                PlainText(caption, style = GlacierText.body(16), color = GlacierColors.Mist)
             }
         }
     }

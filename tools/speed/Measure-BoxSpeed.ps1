@@ -10,6 +10,8 @@
   (`input keyevent`) and reads gfxinfo back: frames, the 50/90/99th percentiles, the GPU's, slow UI thread and slow
   draw commands, and the frames over 33, 50 and 200 ms from gfxinfo's histogram. A build with the stall log
   (TV 1.4) also leaves its "Frames on ..." lines in logcat; they are copied too. Writes <Out>\<Label>.txt.
+  Before the scenes it compiles the build from its baseline profile, as the box's background dexopt compiles the
+  release; -NoCompile measures it on the JIT only, as adb installs it.
 
   The build must be signed in already, on a local test server only (the TV repo's fake Silo through
   `adb reverse`, or the QA Silo); sign in once by hand. `install -r` keeps the sign-in between builds.
@@ -31,6 +33,8 @@ param(
     # Home's top bar to the first library kind (Movies): from the first row, Up to the bar's Home, then right twice.
     [string] $LibraryKeys = 'DPAD_UP DPAD_UP DPAD_RIGHT DPAD_RIGHT DPAD_CENTER',
     [int] $GapMs = 450,
+    # TV 1.4 (grid): measure the build as adb installed it (the JIT only), as the first runs of 12-12 did.
+    [switch] $NoCompile,
     [switch] $OwnerSaidOk
 )
 $ErrorActionPreference = 'Stop'
@@ -44,6 +48,16 @@ $report = Join-Path $Out "$Label.txt"
 Adb install -r $Apk | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "install failed: $Apk" }
 Adb reverse "tcp:$Port" "tcp:$Port" | Out-Null
+# TV 1.4 (grid): a build adb installs runs on the JIT only (dexopt "verify"), while the owner's release runs compiled
+# from its profile (bg-dexopt's "speed-profile"). One start lets the profile installer write the build's baseline
+# profile, then the build is compiled from it, so a run measures what the box runs day to day.
+if (-not $NoCompile) {
+    Adb shell am start -W -n "$Package/io.github.glacier_jellyfin.androidtv.MainActivity" | Out-Null
+    Start-Sleep -Seconds 14
+    Adb shell am force-stop $Package | Out-Null
+    Adb shell cmd package compile -m speed-profile -f $Package | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "compiling $Package failed" }
+}
 # The box's clock at the start, so only this run's log lines are read (the box's log is never cleared).
 $since = (Adb shell "date '+%m-%d %H:%M:%S.000'").Trim()
 

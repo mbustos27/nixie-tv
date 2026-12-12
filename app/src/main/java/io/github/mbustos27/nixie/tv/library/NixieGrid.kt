@@ -11,9 +11,12 @@ import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -350,6 +353,25 @@ const val PREFETCH_SETTLE_MS = 300L
 
 /** The most pictures remembered as fetched ahead. */
 private const val FETCHED_KEPT = 2_000
+
+/**
+ * TV 1.4 (grid, the owner's onn box): which card holds the library grid's restore focus requester (the card the focus goes
+ * back to when it comes into the grid from outside, or is put back after a page or a sheet). Each composed card read
+ * the last focused id for it, so every move of the focus made the composition of every card on and around the screen
+ * (about 60 on a 1080p TV) be checked again: about 60 recompositions a key press on a 2 GB box. The mark moves only
+ * when the focus leaves the grid or a card is put back ([mark]); the last focused id is still kept at every move.
+ */
+@Stable
+class NixieRestoreMark(initial: String?) {
+    /** The card that holds the restore focus requester; read by the cards in composition. */
+    var id: String? by mutableStateOf(initial)
+        private set
+
+    /** [to] holds the restore focus from now on (the focus left the grid from it, or is about to be put back on it). */
+    fun mark(to: String?) {
+        if (id != to) id = to
+    }
+}
 
 /** Runs [content] in a composition scope of its own: a state it reads composes only it again, not its caller. */
 @Composable

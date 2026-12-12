@@ -21,10 +21,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -103,20 +105,34 @@ internal fun driveInLetter(
     else -> NavEntryLook(Color.Transparent, DriveInPalette.TextSecondary.copy(alpha = 0.3f), Color.Transparent)
 }
 
-/** A poster: the art, opaque (glass is for chrome), with a little night at its foot. */
+/**
+ * A poster: the art, opaque (glass is for chrome), with a little night at its foot.
+ *
+ * TV 1.4 (grid): the tile under the art and the night at its foot are drawn around the art, not as two boxes of their
+ * own: two nodes fewer for each card a 2 GB box composes as a row scrolls in. The same paint in the same order.
+ */
 @Composable
 private fun BoxScope.PosterArt(imageUrl: String?, artwork: Artwork) {
-    Box(
-        Modifier.matchParentSize().background(
-            Brush.verticalGradient(listOf(DriveInPalette.Tile, DriveInPalette.BoardBottom)),
-        ),
-    )
-    artwork(imageUrl, Modifier.fillMaxSize())
-    Box(
-        Modifier.matchParentSize().background(
-            Brush.verticalGradient(0.7f to Color.Transparent, 1f to DriveInPalette.Night.copy(alpha = 0.45f)),
-        ),
-    )
+    val tile = DriveInPalette.Tile
+    val bottom = DriveInPalette.BoardBottom
+    val night = DriveInPalette.Night
+    val layers = remember(tile, bottom, night) { posterLayers(tile, bottom, night) }
+    artwork(imageUrl, Modifier.fillMaxSize().then(layers))
+}
+
+/** The tile's gradient under the art and the night's at its foot, over it. */
+internal fun posterLayers(
+    tile: Color,
+    bottom: Color,
+    night: Color,
+): Modifier {
+    val under = Brush.verticalGradient(listOf(tile, bottom))
+    val foot = Brush.verticalGradient(0.7f to Color.Transparent, 1f to night.copy(alpha = 0.45f))
+    return Modifier.drawWithContent {
+        drawRect(under)
+        drawContent()
+        drawRect(foot)
+    }
 }
 
 internal val DriveInBrowse = BrowseSlots(
