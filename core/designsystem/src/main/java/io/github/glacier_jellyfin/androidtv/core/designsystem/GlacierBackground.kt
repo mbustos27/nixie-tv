@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.takeOrElse
+import io.github.mbustos27.nixie.tv.designsystem.NixieStillGround
 import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
 
 /**
@@ -21,15 +22,13 @@ import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
 @Composable
 fun GlacierBackground(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
     val accent = LocalAccent.current.deep
+    // Nixie: a theme may paint its own ground (Drive-in: a dusk sky); tv14-speed: in a layer of its own, drawn once.
+    val themed = NixieTheme.slots.pageGround
     Box(
         modifier = modifier
             .fillMaxSize()
             .drawBehind {
-                // Nixie: a theme may paint its own ground (Drive-in: a dusk sky).
-                NixieTheme.slots.pageGround?.let {
-                    it()
-                    return@drawBehind
-                }
+                if (themed != null) return@drawBehind
                 drawRect(Ground)
                 glow(
                     accent.copy(alpha = 0.42f),
@@ -41,8 +40,10 @@ fun GlacierBackground(modifier: Modifier = Modifier, content: @Composable BoxSco
                 )
                 drawRect(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Ground.copy(alpha = 0.7f)))
             },
-        content = content,
-    )
+    ) {
+        themed?.let { NixieStillGround(it) }
+        content()
+    }
 }
 
 /** CSS `radial-gradient(ellipse rx ry at cx cy, color, transparent stop)`, in design pixels. */
