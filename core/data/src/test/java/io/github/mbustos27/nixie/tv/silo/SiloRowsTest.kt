@@ -359,6 +359,22 @@ class SiloRowsTest {
         assertEquals("another profile, read for it", 3, silo.count("GET /api/v2/sections/seasonal-themes"))
     }
 
+    @Test
+    fun `a server that ignores item_limit has the same row, and the day keeps only what Silo could send`() {
+        // TV 1.4 (speed): the box's fake answered all 25,000 films for item_limit=100; best rated last here
+        val many = (1..1_000).map { card("movie-tmdb-r$it", "Film r$it", rating = it / 100.0) }
+        seasonalSilo("s-1" to section("s-1", many, "home.section.seasonal.christmas.cozy"))
+        val p = load(december).content.nixieExtras
+        val row = p.seasonal.single()
+        assertEquals(
+            "the best rated of all it sent, as before",
+            (1_000 downTo 1_000 - SiloRows.ROW_MOST + 1).map { "Film r$it" },
+            titles(row.items),
+        )
+        assertTrue("See all", NixieRowIds.seasonal(NixieHoliday.Christmas) in p.more)
+        assertEquals(SiloRows.KEPT_CARDS, SiloRows.keptCards())
+    }
+
     // ---- B7: the seasonal rows
 
     @Test

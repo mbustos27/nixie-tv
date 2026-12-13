@@ -147,6 +147,7 @@ def _route(items_mod, sn, outer, h, method, r, sid):
 # ---- Home's watchlist and holiday rows (TV 1.2, rows): only with NIXIE_TV_HOME_EXTRAS=1
 
 HOLIDAY_ROW = "tv-seasonal-christmas"
+HOLIDAY_ROW_LIMIT = 100  # the section's own limit, as the QA Silo's home sections have it
 HOME_EXTRAS = ("/watchlist", "/sections/seasonal-themes", "/profile/sections/settings",
                "/home/sections/%s/items" % HOLIDAY_ROW)
 
@@ -188,8 +189,22 @@ def _home_extras(items_mod, sn, outer, h, profile, r):
     if r == "/profile/sections/settings":
         return h._json(200, {"items": [{"id": HOLIDAY_ROW, "section_type": "seasonal_themed", "hidden": False}]})
     films = _titles(outer, ("movie",))
-    return h._json(200, {"id": HOLIDAY_ROW, "title": "Cozy Christmas", "title_key": "home.section.seasonal.christmas.cozy",
-                         "items": cards(films), "has_more": False, "total_count": len(films)})
+    # TV 1.4 (speed): as Silo answers a home section: at most its own limit (100), or item_limit's if lower, and
+    # has_more when the request's item_limit cut it. Before, it answered every film: 42 MB of JSON with 25,000 films,
+    # which no Silo sends and which made the 2 GB box's heap the measure. NIXIE_TV_HOLIDAY_WHOLE=1 answers whole again
+    # (a server that ignores item_limit).
+    if os.environ.get("NIXIE_TV_HOLIDAY_WHOLE") == "1":
+        return h._json(200, {"id": HOLIDAY_ROW, "title": "Cozy Christmas", "title_key": "home.section.seasonal.christmas.cozy",
+                             "items": cards(films), "has_more": False, "total_count": len(films)})
+    item_limit = items_mod._limit(h, None, HOLIDAY_ROW_LIMIT, "item_limit")
+    if h._one("item_limit") and item_limit is None:
+        return sn.invalid(h, "query.item_limit", "out_of_range", "expected number <= %d" % HOLIDAY_ROW_LIMIT)
+    limit = min(HOLIDAY_ROW_LIMIT, item_limit) if item_limit else HOLIDAY_ROW_LIMIT
+    out = {"id": HOLIDAY_ROW, "title": "Cozy Christmas", "title_key": "home.section.seasonal.christmas.cozy",
+           "item_limit": limit, "items": cards(films[:limit]), "total_count": len(films)}
+    if item_limit and len(films) > limit:
+        out["has_more"] = True
+    return h._json(200, out)
 
 
 # ---- settings (TV 1.1.1): the profile's playback preferences, as the QA server answers them
