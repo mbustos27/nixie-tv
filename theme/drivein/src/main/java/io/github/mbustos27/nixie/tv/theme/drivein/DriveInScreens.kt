@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,6 +47,7 @@ import io.github.glacier_jellyfin.androidtv.core.designsystem.GlacierText
 import io.github.mbustos27.nixie.tv.designsystem.Artwork
 import io.github.mbustos27.nixie.tv.designsystem.BrowseSlots
 import io.github.mbustos27.nixie.tv.designsystem.ItemSlots
+import io.github.mbustos27.nixie.tv.designsystem.LocalArtworkGround
 import io.github.mbustos27.nixie.tv.designsystem.NavEntryLook
 import io.github.mbustos27.nixie.tv.designsystem.NixieGlyphs
 import io.github.mbustos27.nixie.tv.designsystem.NixieReadout
@@ -116,22 +118,31 @@ private fun BoxScope.PosterArt(imageUrl: String?, artwork: Artwork) {
     val tile = DriveInPalette.Tile
     val bottom = DriveInPalette.BoardBottom
     val night = DriveInPalette.Night
-    val layers = remember(tile, bottom, night) { posterLayers(tile, bottom, night) }
-    artwork(imageUrl, Modifier.fillMaxSize().then(layers))
+    val under = remember(tile, bottom) { posterGround(tile, bottom) }
+    val layers = remember(night) { posterLayers(night) }
+    // TV 1.4 (grid): the tile is the art's ground (LocalArtworkGround), painted only until a poster covers it.
+    CompositionLocalProvider(LocalArtworkGround provides under) {
+        artwork(imageUrl, Modifier.fillMaxSize().then(layers))
+    }
 }
 
-/** The tile's gradient under the art and the night's at its foot, over it. */
-internal fun posterLayers(
-    tile: Color,
-    bottom: Color,
-    night: Color,
-): Modifier {
-    val under = Brush.verticalGradient(listOf(tile, bottom))
-    val foot = Brush.verticalGradient(0.7f to Color.Transparent, 1f to night.copy(alpha = 0.45f))
+/** The tile's gradient under the art. */
+internal fun posterGround(tile: Color, bottom: Color): Brush = Brush.verticalGradient(listOf(tile, bottom))
+
+/** Where the night at a poster's foot begins (its first stop). */
+internal const val POSTER_FOOT_FROM = 0.7f
+
+/**
+ * The night's gradient at the art's foot, over it. TV 1.4 (grid): painted from [POSTER_FOOT_FROM] down only (a pixel
+ * above it for the rounding): above that it is clear, and the gradient still spans the whole poster, so it looks the
+ * same with 70% less of each card filled again in every frame.
+ */
+internal fun posterLayers(night: Color): Modifier {
+    val foot = Brush.verticalGradient(POSTER_FOOT_FROM to Color.Transparent, 1f to night.copy(alpha = 0.45f))
     return Modifier.drawWithContent {
-        drawRect(under)
         drawContent()
-        drawRect(foot)
+        val top = (size.height * POSTER_FOOT_FROM - 1f).coerceAtLeast(0f)
+        drawRect(foot, topLeft = Offset(0f, top), size = Size(size.width, size.height - top))
     }
 }
 

@@ -31,9 +31,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,6 +56,7 @@ import io.github.glacier_jellyfin.androidtv.core.designsystem.PlainText
 import io.github.glacier_jellyfin.androidtv.core.designsystem.focusFrame
 import io.github.glacier_jellyfin.androidtv.core.designsystem.startGradient
 import io.github.glacier_jellyfin.androidtv.parental.LockBadge
+import io.github.mbustos27.nixie.tv.designsystem.LocalArtworkGround
 import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
 import io.github.mbustos27.nixie.tv.designsystem.asAccentText
 import kotlinx.coroutines.delay
@@ -113,7 +116,16 @@ fun Artwork(url: String?, modifier: Modifier = Modifier) {
     val fill = remember(deep, ground) { Brush.linearGradient(listOf(deep.copy(alpha = 0.45f), ground)) }
     // Nixie (TV-S2): an opaque picture covers the fill, so it is not drawn under it in every frame of a scroll.
     var covered by remember(url) { mutableStateOf(false) }
-    Box(modifier.drawBehind { if (!covered) drawRect(fill) }) {
+    // Nixie (TV 1.4, grid): a theme's ground under the picture (LocalArtworkGround), on the same terms.
+    val themeGround = LocalArtworkGround.current
+    Box(
+        modifier.drawBehind {
+            if (!covered) {
+                themeGround?.let { drawRect(it) }
+                drawRect(fill)
+            }
+        },
+    ) {
         if (url != null) {
             var attempt by remember(url) { mutableIntStateOf(0) }
             var failed by remember(url) { mutableStateOf(false) }
@@ -145,10 +157,27 @@ private const val ARTWORK_RETRY_DELAY_MS = 800L
 /** Nixie (TV-S2): the grid card's soft sheen from the top right (linear-gradient 200deg in the design), made once. */
 private val CardSheen = Brush.linearGradient(
     0f to Color(0x1AE8F4F7),
-    0.42f to Color.Transparent,
+    CARD_SHEEN_END to Color.Transparent,
     start = Offset(Float.POSITIVE_INFINITY, 0f),
     end = Offset(0f, Float.POSITIVE_INFINITY),
 )
+
+/** Where [CardSheen] is clear: its last stop, along the card's diagonal from the top right. */
+private const val CARD_SHEEN_END = 0.42f
+
+/**
+ * TV 1.4 (grid): how far down a [width] x [height] card [CardSheen] shows. Along the diagonal from (width, 0) to
+ * (0, height) a point is at ((width - x) * width + y * height) / (width² + height²); it is clear from [CARD_SHEEN_END]
+ * on, so nothing below this line (reached at x = width) is ever tinted. A poster (2:3): 61% of its height. One pixel
+ * more for the edge's rounding.
+ */
+internal fun cardSheenDepth(width: Float, height: Float): Float =
+    if (height <= 0f) 0f else minOf(height, CARD_SHEEN_END * (width * width + height * height) / height + 1f)
+
+/** [CardSheen] over the card, painted down to [cardSheenDepth] only: the gradient still spans the whole card. */
+private val DrawCardSheen: DrawScope.() -> Unit = {
+    drawRect(CardSheen, size = Size(size.width, cardSheenDepth(size.width, size.height)))
+}
 
 /**
  * "Continue watching": 16:9 still, progress bar, play button on focus, title and time left.
@@ -504,7 +533,8 @@ fun GridCard(
                 )
             }
             // Nixie (TV-S2): the same sheen object every time, so a card composed again leaves its drawing as it was.
-            Box(Modifier.fillMaxSize().background(CardSheen))
+            // TV 1.4 (grid): filled only as deep as it shows (cardSheenDepth), not over the whole card.
+            Box(Modifier.fillMaxSize().drawBehind(DrawCardSheen))
             if (locked) LockBadge(Modifier.align(Alignment.TopStart))
             when {
                 // With options, the mark in the corner says that holding OK opens them.
