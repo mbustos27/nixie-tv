@@ -67,9 +67,11 @@ import io.github.glacier_jellyfin.androidtv.detail.TrackKind
 import io.github.glacier_jellyfin.androidtv.ui.Artwork
 import io.github.glacier_jellyfin.androidtv.ui.CollectEvents
 import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
+import io.github.mbustos27.nixie.tv.play.BackOverPrompt
 import io.github.mbustos27.nixie.tv.play.NixieSkipRow
 import io.github.mbustos27.nixie.tv.play.PlayKeys
 import io.github.mbustos27.nixie.tv.play.SkipHideFocus
+import io.github.mbustos27.nixie.tv.play.backOverPrompt
 import kotlinx.coroutines.delay
 
 /** OSD hides after this long without input while playing (agreed: 3 s). */
@@ -131,7 +133,9 @@ fun PlayerScreen(onBack: () -> Unit, viewModel: PlayerViewModel = hiltViewModel(
     var upNextCollapsed by remember { mutableStateOf(false) }
     var upNextWake by remember { mutableIntStateOf(0) }
     val promptsAllowed = !overlayOpen && !state.loading && !state.failed
+    val countdownRunning = upNext?.second?.autoPlay == true && promptsAllowed
     BackHandler(enabled = skip != null && promptsAllowed) { viewModel.nixieHideSkip() } // Nixie (TV 1.1.1)
+    BackHandler(enabled = skip == null && countdownRunning) { viewModel.dismissUpNext() } // Nixie (TV 1.4)
 
     /** Skip button or "Up next" card on screen; with the OSD hidden, it holds the focus. The shrunk card does not. */
     val prompt = when {
@@ -284,7 +288,12 @@ fun PlayerScreen(onBack: () -> Unit, viewModel: PlayerViewModel = hiltViewModel(
                     } else if (event.type == KeyEventType.KeyUp && backDown) {
                         backDown = false
                         // Nixie (TV 1.1.1): over the Skip pill, Back hides it (as its X); the next Back leaves.
-                        if (skip != null && promptsAllowed) viewModel.nixieHideSkip() else viewModel.stop()
+                        val skipShowing = skip != null && promptsAllowed
+                        when (backOverPrompt(skipShowing, countdownRunning)) {
+                            BackOverPrompt.HideSkip -> viewModel.nixieHideSkip()
+                            BackOverPrompt.StopCountdown -> viewModel.dismissUpNext()
+                            BackOverPrompt.Leave -> viewModel.stop()
+                        }
                     }
                     return@onPreviewKeyEvent true
                 }
