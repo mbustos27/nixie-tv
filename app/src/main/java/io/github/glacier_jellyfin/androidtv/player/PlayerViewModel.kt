@@ -87,6 +87,7 @@ import io.github.mbustos27.nixie.tv.play.SkipClosed
 import io.github.mbustos27.nixie.tv.play.Standby
 import io.github.mbustos27.nixie.tv.play.StandbyOpen
 import io.github.mbustos27.nixie.tv.play.StartTiming
+import io.github.mbustos27.nixie.tv.play.StillWatchingRule
 import io.github.mbustos27.nixie.tv.silo.SiloPlay
 import io.github.mbustos27.nixie.tv.silo.SiloPlayAsk
 import io.github.mbustos27.nixie.tv.silo.SiloPlayRefused
@@ -174,6 +175,10 @@ data class PlayerUiState(
     val skipHideMs: Long = 10_000,
     /** The "Up next" card shrinks to its countdown after this long with the OSD hidden, 0 for never (Settings › Playback). */
     val upNextCollapseMs: Long = 0,
+    /** "Still watching?" is on for this profile (Settings › Playback). */
+    val askStill: Boolean = true,
+    /** The prompt is up: the episode ended and nothing plays until Continue (or Stop, or 30 s). */
+    val stillAsking: Boolean = false,
     /** The hand over to another stream that is under way, for the info sheet; null without one. */
     val switch: StreamSwitch? = null,
     /** The last completed changes of stream of this title (hand overs and moves between tiers), newest last. */
@@ -255,6 +260,9 @@ class PlayerViewModel @Inject constructor(
     private var fileAudioDecoded: Boolean? = null
     private var started = false
     private var closing = false
+    private val still = StillWatchingRule()
+    private var stillByItself = false
+    private var stillJob: Job? = null
     private var ticker: Job? = null
     private var opening: Job? = null
 
@@ -591,6 +599,7 @@ class PlayerViewModel @Inject constructor(
                         matchFrameRate = profile.playback.matchFrameRate,
                         skipHideMs = profile.playback.skipButtonHide.ms,
                         upNextCollapseMs = profile.playback.upNextCollapse.ms,
+                        askStill = profile.playback.askStillWatching,
                     )
                 }
             }
@@ -840,6 +849,7 @@ class PlayerViewModel @Inject constructor(
     /** Segments and the neighbouring episodes; playback does without them when they fail. */
     private fun loadExtras(item: ItemDetails) {
         val id = item.item.id
+        countForStill(item)
         viewModelScope.launch {
             val segments = playback.segments(id)
                 // Nixie: the chapters' and a learned skip for what the server has none of; online ones arrive later.
@@ -937,10 +947,51 @@ class PlayerViewModel @Inject constructor(
                 _progress.value.durationMs,
             ) != null
         ) {
-            switchTo(next)
+            if (still.due(state.askStill, state.isEpisode, SystemClock.elapsedRealtime())) {
+                askStillWatching(next)
+            } else {
+                stillByItself = true
+                switchTo(next)
+            }
         } else {
             finish()
         }
+    }
+
+    /** Nixie (TV 1.4): "Still watching?" counts the episode that plays now. */
+    private fun countForStill(item: ItemDetails) {
+        if (item.item.kind == ItemKind.Episode) {
+            still.episodeStarted(stillByItself, SystemClock.elapsedRealtime())
+        } else {
+            still.reset()
+        }
+        stillByItself = false
+    }
+
+    /** Nixie (TV 1.4): the episode ended and the rule says ask: nothing plays until Continue; nobody answers, it stops. */
+    private fun askStillWatching(next: MediaItem) {
+        _state.update { it.copy(stillAsking = true) }
+        stillJob?.cancel()
+        stillJob = viewModelScope.launch {
+            delay(still.limits.promptMs)
+            finish()
+        }
+        stillNext = next
+    }
+
+    private var stillNext: MediaItem? = null
+
+    /** Any press in the player: the rule hears of it. */
+    fun nixieStillInput() = still.input(SystemClock.elapsedRealtime())
+
+    /** "Continue": the next episode plays now and the count starts again. */
+    fun stillContinue() {
+        val next = stillNext ?: return
+        stillJob?.cancel()
+        stillNext = null
+        still.continued(SystemClock.elapsedRealtime())
+        stillByItself = true
+        switchTo(next)
     }
 
     /** Stops this title and plays [item] from its resume point, with the tracks chosen for it (or the server's). */
@@ -961,6 +1012,7 @@ class PlayerViewModel @Inject constructor(
                 next = null,
                 seriesCast = emptyList(),
                 upNextDismissed = false,
+                stillAsking = false,
                 chaptersOpen = false,
                 trackPanel = null,
                 infoOpen = false,
