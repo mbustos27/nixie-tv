@@ -80,6 +80,7 @@ import io.github.mbustos27.nixie.tv.data.play.subtitleIn
 import io.github.mbustos27.nixie.tv.data.skips.SkipChain
 import io.github.mbustos27.nixie.tv.data.skips.SkipSources
 import io.github.mbustos27.nixie.tv.jellyfin.ServerBusyException
+import io.github.mbustos27.nixie.tv.play.EarlyEnd
 import io.github.mbustos27.nixie.tv.play.NEIGHBOUR_RETRY_MS
 import io.github.mbustos27.nixie.tv.play.PlayKeys
 import io.github.mbustos27.nixie.tv.play.PlayerReturn
@@ -308,6 +309,7 @@ class PlayerViewModel @Inject constructor(
 
     /** Output failures already recovered from for this title. */
     private var outputRecoveries = 0
+    private var earlyReopens = 0
     private val stalls = StallTracker()
 
     /** Times this title already moved to a smaller stream because playback ran dry. */
@@ -941,6 +943,7 @@ class PlayerViewModel @Inject constructor(
 
     private fun onEnded() {
         val state = _state.value
+        if (reopenAfterEarlyEnd(state)) return
         val next = state.next?.takeIf { autoPlaysNext() } // Nixie: the server's autoplay setting
         if (next != null && !state.upNextDismissed && policy.upNextAtMs(
                 state.segments,
@@ -966,6 +969,17 @@ class PlayerViewModel @Inject constructor(
             still.reset()
         }
         stillByItself = false
+    }
+
+    /** Nixie (TV 1.4): a stream that ended far from the title's end stopped; it opens again at the same spot (EarlyEnd). */
+    private fun reopenAfterEarlyEnd(state: PlayerUiState): Boolean {
+        val at = currentPositionMs()
+        if (!EarlyEnd.shouldReopen(at, state.details?.item?.runtimeMs, earlyReopens)) return false
+        earlyReopens++
+        Log.w(TAG, "The stream stopped early, opening it again ($earlyReopens)")
+        _state.update { it.copy(loading = true) }
+        reopen(audio = state.audioIndex, subtitle = state.subtitleIndex, at = at)
+        return true
     }
 
     /** Nixie (TV 1.4): the episode ended and the rule says ask: nothing plays until Continue; nobody answers, it stops. */
@@ -1002,6 +1016,7 @@ class PlayerViewModel @Inject constructor(
         fromStart = false
         segments = null
         outputRecoveries = 0
+        earlyReopens = 0
         autoSkipped.clear()
         nixieSkipClosed.clear() // Nixie (TV 1.2): the closed Skip pills were the last title's
         _state.update {
