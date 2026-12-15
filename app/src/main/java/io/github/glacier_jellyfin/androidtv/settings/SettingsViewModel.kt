@@ -55,6 +55,7 @@ import io.github.glacier_jellyfin.androidtv.player.choosesDolbyVisionProfile7
 import io.github.glacier_jellyfin.androidtv.player.playbackSetup
 import io.github.glacier_jellyfin.androidtv.ui.UiEvent
 import io.github.mbustos27.nixie.tv.data.NixieHomeSettings
+import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
 import io.github.mbustos27.nixie.tv.diagnostics.NixieReport
 import io.github.mbustos27.nixie.tv.diagnostics.NixieReportProblem
 import javax.inject.Inject
@@ -578,7 +579,12 @@ class SettingsViewModel @Inject constructor(
     // Nixie (tv-1.0-r1): Report a problem's code, with this build's version and the server's as Settings › System shows
     // it (no request: the saved one until the fresh one came). Nothing is sent.
     fun showReport() = _state.update {
-        val report = NixieReportProblem.report(BuildConfig.VERSION_NAME, it.serverSummary?.version, nixieOnSilo)
+        val report = NixieReportProblem.report(
+            BuildConfig.VERSION_NAME,
+            it.serverSummary?.version,
+            nixieOnSilo,
+            NixieTheme.current.id,
+        )
         it.copy(diagnostics = it.diagnostics.copy(report = report))
     }
 
