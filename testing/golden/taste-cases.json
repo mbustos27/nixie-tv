@@ -1,0 +1,2122 @@
+{
+  "version": 1,
+  "note": "Made by desktop\u0027s C# Taste (FluentFin.Core.SmartCollections). Do not edit by hand; regenerate it from the desktop repo.",
+  "constants": {
+    "smoothing": 10,
+    "prior": 2,
+    "started": 0.25,
+    "showMost": 3,
+    "episodesPerStep": 10
+  },
+  "titles": [
+    {
+      "id": 1,
+      "kind": "Movie",
+      "played": true,
+      "favorite": false,
+      "playCount": 1,
+      "startedWithoutFinish": false,
+      "episodesPlayed": 0
+    },
+    {
+      "id": 2,
+      "kind": "Movie",
+      "played": false,
+      "favorite": true,
+      "playCount": 0,
+      "startedWithoutFinish": false,
+      "episodesPlayed": 0
+    },
+    {
+      "id": 3,
+      "kind": "Movie",
+      "played": false,
+      "favorite": false,
+      "playCount": 2,
+      "startedWithoutFinish": false,
+      "episodesPlayed": 0
+    },
+    {
+      "id": 4,
+      "kind": "Movie",
+      "played": false,
+      "favorite": false,
+      "playCount": 0,
+      "startedWithoutFinish": true,
+      "episodesPlayed": 0
+    },
+    {
+      "id": 5,
+      "kind": "Movie",
+      "played": false,
+      "favorite": false,
+      "playCount": 0,
+      "startedWithoutFinish": false,
+      "episodesPlayed": 0
+    },
+    {
+      "id": 6,
+      "kind": "Series",
+      "played": false,
+      "favorite": false,
+      "playCount": 0,
+      "startedWithoutFinish": false,
+      "episodesPlayed": 5
+    },
+    {
+      "id": 7,
+      "kind": "Series",
+      "played": false,
+      "favorite": false,
+      "playCount": 0,
+      "startedWithoutFinish": false,
+      "episodesPlayed": 10
+    },
+    {
+      "id": 8,
+      "kind": "Series",
+      "played": false,
+      "favorite": false,
+      "playCount": 0,
+      "startedWithoutFinish": false,
+      "episodesPlayed": 40
+    },
+    {
+      "id": 9,
+      "kind": "Series",
+      "played": true,
+      "favorite": false,
+      "playCount": 0,
+      "startedWithoutFinish": false,
+      "episodesPlayed": 0
+    },
+    {
+      "id": 10,
+      "kind": "Series",
+      "played": false,
+      "favorite": true,
+      "playCount": 0,
+      "startedWithoutFinish": false,
+      "episodesPlayed": 0
+    },
+    {
+      "id": 11,
+      "kind": "Series",
+      "played": false,
+      "favorite": true,
+      "playCount": 0,
+      "startedWithoutFinish": false,
+      "episodesPlayed": 3
+    },
+    {
+      "id": 12,
+      "kind": "Series",
+      "played": false,
+      "favorite": false,
+      "playCount": 0,
+      "startedWithoutFinish": false,
+      "episodesPlayed": 0
+    }
+  ],
+  "weights": [
+    {
+      "id": 1,
+      "weight": 1
+    },
+    {
+      "id": 2,
+      "weight": 1
+    },
+    {
+      "id": 3,
+      "weight": 0.25
+    },
+    {
+      "id": 4,
+      "weight": 0.25
+    },
+    {
+      "id": 5,
+      "weight": 0
+    },
+    {
+      "id": 6,
+      "weight": 1.5
+    },
+    {
+      "id": 7,
+      "weight": 2
+    },
+    {
+      "id": 8,
+      "weight": 3
+    },
+    {
+      "id": 9,
+      "weight": 3
+    },
+    {
+      "id": 10,
+      "weight": 1
+    },
+    {
+      "id": 11,
+      "weight": 1.3
+    },
+    {
+      "id": 12,
+      "weight": 0
+    }
+  ],
+  "total": 14.3,
+  "totalMovies": 2.5,
+  "totalSeries": 11.8,
+  "liftOf": [
+    {
+      "pool": [
+        1,
+        2,
+        3
+      ],
+      "kind": null,
+      "titlesOfKind": 0,
+      "lift": 1
+    },
+    {
+      "pool": [
+        1,
+        2,
+        3
+      ],
+      "kind": null,
+      "titlesOfKind": 12,
+      "lift": 0.7623318385650224
+    },
+    {
+      "pool": [
+        1,
+        2,
+        3
+      ],
+      "kind": null,
+      "titlesOfKind": 40,
+      "lift": 1.3832384052074858
+    },
+    {
+      "pool": [
+        1,
+        2,
+        3
+      ],
+      "kind": null,
+      "titlesOfKind": 1000,
+      "lift": 2.080375936169171
+    },
+    {
+      "pool": [
+        1,
+        2,
+        3
+      ],
+      "kind": "Movie",
+      "titlesOfKind": 0,
+      "lift": 1
+    },
+    {
+      "pool": [
+        1,
+        2,
+        3
+      ],
+      "kind": "Movie",
+      "titlesOfKind": 12,
+      "lift": 1.619047619047619
+    },
+    {
+      "pool": [
+        1,
+        2,
+        3
+      ],
+      "kind": "Movie",
+      "titlesOfKind": 40,
+      "lift": 1.9428571428571428
+    },
+    {
+      "pool": [
+        1,
+        2,
+        3
+      ],
+      "kind": "Movie",
+      "titlesOfKind": 1000,
+      "lift": 2.1170610211706102
+    },
+    {
+      "pool": [
+        1,
+        2,
+        3
+      ],
+      "kind": "Series",
+      "titlesOfKind": 0,
+      "lift": 1
+    },
+    {
+      "pool": [
+        1,
+        2,
+        3
+      ],
+      "kind": "Series",
+      "titlesOfKind": 12,
+      "lift": 0.8585858585858586
+    },
+    {
+      "pool": [
+        1,
+        2,
+        3
+      ],
+      "kind": "Series",
+      "titlesOfKind": 40,
+      "lift": 1.4731369150779896
+    },
+    {
+      "pool": [
+        1,
+        2,
+        3
+      ],
+      "kind": "Series",
+      "titlesOfKind": 1000,
+      "lift": 2.088041662572467
+    },
+    {
+      "pool": [
+        5,
+        12
+      ],
+      "kind": null,
+      "titlesOfKind": 0,
+      "lift": 1
+    },
+    {
+      "pool": [
+        5,
+        12
+      ],
+      "kind": null,
+      "titlesOfKind": 12,
+      "lift": 0.4562737642585552
+    },
+    {
+      "pool": [
+        5,
+        12
+      ],
+      "kind": null,
+      "titlesOfKind": 40,
+      "lift": 0.7366482504604052
+    },
+    {
+      "pool": [
+        5,
+        12
+      ],
+      "kind": null,
+      "titlesOfKind": 1000,
+      "lift": 0.9859016070196195
+    },
+    {
+      "pool": [
+        5,
+        12
+      ],
+      "kind": "Movie",
+      "titlesOfKind": 0,
+      "lift": 1
+    },
+    {
+      "pool": [
+        5,
+        12
+      ],
+      "kind": "Movie",
+      "titlesOfKind": 12,
+      "lift": 0.8275862068965518
+    },
+    {
+      "pool": [
+        5,
+        12
+      ],
+      "kind": "Movie",
+      "titlesOfKind": 40,
+      "lift": 0.9411764705882353
+    },
+    {
+      "pool": [
+        5,
+        12
+      ],
+      "kind": "Movie",
+      "titlesOfKind": 1000,
+      "lift": 0.9975062344139651
+    },
+    {
+      "pool": [
+        5,
+        12
+      ],
+      "kind": "Series",
+      "titlesOfKind": 0,
+      "lift": 1
+    },
+    {
+      "pool": [
+        5,
+        12
+      ],
+      "kind": "Series",
+      "titlesOfKind": 12,
+      "lift": 0.5042016806722689
+    },
+    {
+      "pool": [
+        5,
+        12
+      ],
+      "kind": "Series",
+      "titlesOfKind": 40,
+      "lift": 0.7722007722007722
+    },
+    {
+      "pool": [
+        5,
+        12
+      ],
+      "kind": "Series",
+      "titlesOfKind": 1000,
+      "lift": 0.9883376161296699
+    },
+    {
+      "pool": [
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "kind": null,
+      "titlesOfKind": 0,
+      "lift": 1
+    },
+    {
+      "pool": [
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "kind": null,
+      "titlesOfKind": 12,
+      "lift": 1.3344077356970185
+    },
+    {
+      "pool": [
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "kind": null,
+      "titlesOfKind": 40,
+      "lift": 3.0649639089394785
+    },
+    {
+      "pool": [
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "kind": null,
+      "titlesOfKind": 1000,
+      "lift": 6.571115661158993
+    },
+    {
+      "pool": [
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "kind": "Movie",
+      "titlesOfKind": 0,
+      "lift": 1
+    },
+    {
+      "pool": [
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "kind": "Movie",
+      "titlesOfKind": 12,
+      "lift": 3.9903614457831327
+    },
+    {
+      "pool": [
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "kind": "Movie",
+      "titlesOfKind": 40,
+      "lift": 5.661538461538462
+    },
+    {
+      "pool": [
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "kind": "Movie",
+      "titlesOfKind": 1000,
+      "lift": 6.840148698884758
+    },
+    {
+      "pool": [
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "kind": "Series",
+      "titlesOfKind": 0,
+      "lift": 1
+    },
+    {
+      "pool": [
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "kind": "Series",
+      "titlesOfKind": 12,
+      "lift": 1.553470919324578
+    },
+    {
+      "pool": [
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "kind": "Series",
+      "titlesOfKind": 40,
+      "lift": 3.394833948339484
+    },
+    {
+      "pool": [
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "kind": "Series",
+      "titlesOfKind": 1000,
+      "lift": 6.626332469029098
+    },
+    {
+      "pool": [
+        1,
+        4,
+        5,
+        6
+      ],
+      "kind": null,
+      "titlesOfKind": 0,
+      "lift": 1
+    },
+    {
+      "pool": [
+        1,
+        4,
+        5,
+        6
+      ],
+      "kind": null,
+      "titlesOfKind": 12,
+      "lift": 0.7019704433497537
+    },
+    {
+      "pool": [
+        1,
+        4,
+        5,
+        6
+      ],
+      "kind": null,
+      "titlesOfKind": 40,
+      "lift": 1.3848396501457725
+    },
+    {
+      "pool": [
+        1,
+        4,
+        5,
+        6
+      ],
+      "kind": null,
+      "titlesOfKind": 1000,
+      "lift": 2.308963639898892
+    },
+    {
+      "pool": [
+        1,
+        4,
+        5,
+        6
+      ],
+      "kind": "Movie",
+      "titlesOfKind": 0,
+      "lift": 1
+    },
+    {
+      "pool": [
+        1,
+        4,
+        5,
+        6
+      ],
+      "kind": "Movie",
+      "titlesOfKind": 12,
+      "lift": 1.6764705882352944
+    },
+    {
+      "pool": [
+        1,
+        4,
+        5,
+        6
+      ],
+      "kind": "Movie",
+      "titlesOfKind": 40,
+      "lift": 2.111111111111111
+    },
+    {
+      "pool": [
+        1,
+        4,
+        5,
+        6
+      ],
+      "kind": "Movie",
+      "titlesOfKind": 1000,
+      "lift": 2.3631840796019903
+    },
+    {
+      "pool": [
+        1,
+        4,
+        5,
+        6
+      ],
+      "kind": "Series",
+      "titlesOfKind": 0,
+      "lift": 1
+    },
+    {
+      "pool": [
+        1,
+        4,
+        5,
+        6
+      ],
+      "kind": "Series",
+      "titlesOfKind": 12,
+      "lift": 0.800561797752809
+    },
+    {
+      "pool": [
+        1,
+        4,
+        5,
+        6
+      ],
+      "kind": "Series",
+      "titlesOfKind": 40,
+      "lift": 1.4937106918238994
+    },
+    {
+      "pool": [
+        1,
+        4,
+        5,
+        6
+      ],
+      "kind": "Series",
+      "titlesOfKind": 1000,
+      "lift": 2.320242282141461
+    },
+    {
+      "pool": [],
+      "kind": null,
+      "titlesOfKind": 0,
+      "lift": 1
+    },
+    {
+      "pool": [],
+      "kind": null,
+      "titlesOfKind": 12,
+      "lift": 1
+    },
+    {
+      "pool": [],
+      "kind": null,
+      "titlesOfKind": 40,
+      "lift": 1
+    },
+    {
+      "pool": [],
+      "kind": null,
+      "titlesOfKind": 1000,
+      "lift": 1
+    },
+    {
+      "pool": [],
+      "kind": "Movie",
+      "titlesOfKind": 0,
+      "lift": 1
+    },
+    {
+      "pool": [],
+      "kind": "Movie",
+      "titlesOfKind": 12,
+      "lift": 1
+    },
+    {
+      "pool": [],
+      "kind": "Movie",
+      "titlesOfKind": 40,
+      "lift": 1
+    },
+    {
+      "pool": [],
+      "kind": "Movie",
+      "titlesOfKind": 1000,
+      "lift": 1
+    },
+    {
+      "pool": [],
+      "kind": "Series",
+      "titlesOfKind": 0,
+      "lift": 1
+    },
+    {
+      "pool": [],
+      "kind": "Series",
+      "titlesOfKind": 12,
+      "lift": 1
+    },
+    {
+      "pool": [],
+      "kind": "Series",
+      "titlesOfKind": 40,
+      "lift": 1
+    },
+    {
+      "pool": [],
+      "kind": "Series",
+      "titlesOfKind": 1000,
+      "lift": 1
+    }
+  ],
+  "lift": [
+    {
+      "hits": 0,
+      "evidence": 0,
+      "share": -0.1,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": 0,
+      "evidence": 0,
+      "share": 0,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": 0,
+      "evidence": 0,
+      "share": 0.001,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": 0,
+      "evidence": 0,
+      "share": 0.05,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": 0,
+      "evidence": 0,
+      "share": 0.5,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": 0,
+      "evidence": 0,
+      "share": 1,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": 0,
+      "evidence": 0,
+      "share": 1.7,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": 0,
+      "evidence": 0,
+      "share": null,
+      "nan": true,
+      "lift": 1
+    },
+    {
+      "hits": 0,
+      "evidence": 4,
+      "share": -0.1,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": 0,
+      "evidence": 4,
+      "share": 0,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": 0,
+      "evidence": 4,
+      "share": 0.001,
+      "nan": false,
+      "lift": 0.998003992015968
+    },
+    {
+      "hits": 0,
+      "evidence": 4,
+      "share": 0.05,
+      "nan": false,
+      "lift": 0.9090909090909091
+    },
+    {
+      "hits": 0,
+      "evidence": 4,
+      "share": 0.5,
+      "nan": false,
+      "lift": 0.5
+    },
+    {
+      "hits": 0,
+      "evidence": 4,
+      "share": 1,
+      "nan": false,
+      "lift": 0.3333333333333333
+    },
+    {
+      "hits": 0,
+      "evidence": 4,
+      "share": 1.7,
+      "nan": false,
+      "lift": 0.3333333333333333
+    },
+    {
+      "hits": 0,
+      "evidence": 4,
+      "share": null,
+      "nan": true,
+      "lift": 1
+    },
+    {
+      "hits": 0,
+      "evidence": 20,
+      "share": -0.1,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": 0,
+      "evidence": 20,
+      "share": 0,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": 0,
+      "evidence": 20,
+      "share": 0.001,
+      "nan": false,
+      "lift": 0.9900990099009901
+    },
+    {
+      "hits": 0,
+      "evidence": 20,
+      "share": 0.05,
+      "nan": false,
+      "lift": 0.6666666666666666
+    },
+    {
+      "hits": 0,
+      "evidence": 20,
+      "share": 0.5,
+      "nan": false,
+      "lift": 0.16666666666666666
+    },
+    {
+      "hits": 0,
+      "evidence": 20,
+      "share": 1,
+      "nan": false,
+      "lift": 0.09090909090909091
+    },
+    {
+      "hits": 0,
+      "evidence": 20,
+      "share": 1.7,
+      "nan": false,
+      "lift": 0.09090909090909091
+    },
+    {
+      "hits": 0,
+      "evidence": 20,
+      "share": null,
+      "nan": true,
+      "lift": 1
+    },
+    {
+      "hits": 0,
+      "evidence": 100,
+      "share": -0.1,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": 0,
+      "evidence": 100,
+      "share": 0,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": 0,
+      "evidence": 100,
+      "share": 0.001,
+      "nan": false,
+      "lift": 0.9523809523809523
+    },
+    {
+      "hits": 0,
+      "evidence": 100,
+      "share": 0.05,
+      "nan": false,
+      "lift": 0.2857142857142857
+    },
+    {
+      "hits": 0,
+      "evidence": 100,
+      "share": 0.5,
+      "nan": false,
+      "lift": 0.038461538461538464
+    },
+    {
+      "hits": 0,
+      "evidence": 100,
+      "share": 1,
+      "nan": false,
+      "lift": 0.0196078431372549
+    },
+    {
+      "hits": 0,
+      "evidence": 100,
+      "share": 1.7,
+      "nan": false,
+      "lift": 0.0196078431372549
+    },
+    {
+      "hits": 0,
+      "evidence": 100,
+      "share": null,
+      "nan": true,
+      "lift": 1
+    },
+    {
+      "hits": 0.25,
+      "evidence": 0,
+      "share": -0.1,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": 0.25,
+      "evidence": 0,
+      "share": 0,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": 0.25,
+      "evidence": 0,
+      "share": 0.001,
+      "nan": false,
+      "lift": 1.125
+    },
+    {
+      "hits": 0.25,
+      "evidence": 0,
+      "share": 0.05,
+      "nan": false,
+      "lift": 1.125
+    },
+    {
+      "hits": 0.25,
+      "evidence": 0,
+      "share": 0.5,
+      "nan": false,
+      "lift": 1.125
+    },
+    {
+      "hits": 0.25,
+      "evidence": 0,
+      "share": 1,
+      "nan": false,
+      "lift": 1.125
+    },
+    {
+      "hits": 0.25,
+      "evidence": 0,
+      "share": 1.7,
+      "nan": false,
+      "lift": 1.125
+    },
+    {
+      "hits": 0.25,
+      "evidence": 0,
+      "share": null,
+      "nan": true,
+      "lift": 1
+    },
+    {
+      "hits": 0.25,
+      "evidence": 4,
+      "share": -0.1,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": 0.25,
+      "evidence": 4,
+      "share": 0,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": 0.25,
+      "evidence": 4,
+      "share": 0.001,
+      "nan": false,
+      "lift": 1.122754491017964
+    },
+    {
+      "hits": 0.25,
+      "evidence": 4,
+      "share": 0.05,
+      "nan": false,
+      "lift": 1.0227272727272727
+    },
+    {
+      "hits": 0.25,
+      "evidence": 4,
+      "share": 0.5,
+      "nan": false,
+      "lift": 0.5625
+    },
+    {
+      "hits": 0.25,
+      "evidence": 4,
+      "share": 1,
+      "nan": false,
+      "lift": 0.375
+    },
+    {
+      "hits": 0.25,
+      "evidence": 4,
+      "share": 1.7,
+      "nan": false,
+      "lift": 0.375
+    },
+    {
+      "hits": 0.25,
+      "evidence": 4,
+      "share": null,
+      "nan": true,
+      "lift": 1
+    },
+    {
+      "hits": 0.25,
+      "evidence": 20,
+      "share": -0.1,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": 0.25,
+      "evidence": 20,
+      "share": 0,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": 0.25,
+      "evidence": 20,
+      "share": 0.001,
+      "nan": false,
+      "lift": 1.113861386138614
+    },
+    {
+      "hits": 0.25,
+      "evidence": 20,
+      "share": 0.05,
+      "nan": false,
+      "lift": 0.75
+    },
+    {
+      "hits": 0.25,
+      "evidence": 20,
+      "share": 0.5,
+      "nan": false,
+      "lift": 0.1875
+    },
+    {
+      "hits": 0.25,
+      "evidence": 20,
+      "share": 1,
+      "nan": false,
+      "lift": 0.10227272727272728
+    },
+    {
+      "hits": 0.25,
+      "evidence": 20,
+      "share": 1.7,
+      "nan": false,
+      "lift": 0.10227272727272728
+    },
+    {
+      "hits": 0.25,
+      "evidence": 20,
+      "share": null,
+      "nan": true,
+      "lift": 1
+    },
+    {
+      "hits": 0.25,
+      "evidence": 100,
+      "share": -0.1,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": 0.25,
+      "evidence": 100,
+      "share": 0,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": 0.25,
+      "evidence": 100,
+      "share": 0.001,
+      "nan": false,
+      "lift": 1.0714285714285714
+    },
+    {
+      "hits": 0.25,
+      "evidence": 100,
+      "share": 0.05,
+      "nan": false,
+      "lift": 0.32142857142857145
+    },
+    {
+      "hits": 0.25,
+      "evidence": 100,
+      "share": 0.5,
+      "nan": false,
+      "lift": 0.04326923076923077
+    },
+    {
+      "hits": 0.25,
+      "evidence": 100,
+      "share": 1,
+      "nan": false,
+      "lift": 0.022058823529411766
+    },
+    {
+      "hits": 0.25,
+      "evidence": 100,
+      "share": 1.7,
+      "nan": false,
+      "lift": 0.022058823529411766
+    },
+    {
+      "hits": 0.25,
+      "evidence": 100,
+      "share": null,
+      "nan": true,
+      "lift": 1
+    },
+    {
+      "hits": 1,
+      "evidence": 0,
+      "share": -0.1,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": 1,
+      "evidence": 0,
+      "share": 0,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": 1,
+      "evidence": 0,
+      "share": 0.001,
+      "nan": false,
+      "lift": 1.5
+    },
+    {
+      "hits": 1,
+      "evidence": 0,
+      "share": 0.05,
+      "nan": false,
+      "lift": 1.5
+    },
+    {
+      "hits": 1,
+      "evidence": 0,
+      "share": 0.5,
+      "nan": false,
+      "lift": 1.5
+    },
+    {
+      "hits": 1,
+      "evidence": 0,
+      "share": 1,
+      "nan": false,
+      "lift": 1.5
+    },
+    {
+      "hits": 1,
+      "evidence": 0,
+      "share": 1.7,
+      "nan": false,
+      "lift": 1.5
+    },
+    {
+      "hits": 1,
+      "evidence": 0,
+      "share": null,
+      "nan": true,
+      "lift": 1
+    },
+    {
+      "hits": 1,
+      "evidence": 4,
+      "share": -0.1,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": 1,
+      "evidence": 4,
+      "share": 0,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": 1,
+      "evidence": 4,
+      "share": 0.001,
+      "nan": false,
+      "lift": 1.4970059880239521
+    },
+    {
+      "hits": 1,
+      "evidence": 4,
+      "share": 0.05,
+      "nan": false,
+      "lift": 1.3636363636363635
+    },
+    {
+      "hits": 1,
+      "evidence": 4,
+      "share": 0.5,
+      "nan": false,
+      "lift": 0.75
+    },
+    {
+      "hits": 1,
+      "evidence": 4,
+      "share": 1,
+      "nan": false,
+      "lift": 0.5
+    },
+    {
+      "hits": 1,
+      "evidence": 4,
+      "share": 1.7,
+      "nan": false,
+      "lift": 0.5
+    },
+    {
+      "hits": 1,
+      "evidence": 4,
+      "share": null,
+      "nan": true,
+      "lift": 1
+    },
+    {
+      "hits": 1,
+      "evidence": 20,
+      "share": -0.1,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": 1,
+      "evidence": 20,
+      "share": 0,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": 1,
+      "evidence": 20,
+      "share": 0.001,
+      "nan": false,
+      "lift": 1.4851485148514851
+    },
+    {
+      "hits": 1,
+      "evidence": 20,
+      "share": 0.05,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": 1,
+      "evidence": 20,
+      "share": 0.5,
+      "nan": false,
+      "lift": 0.25
+    },
+    {
+      "hits": 1,
+      "evidence": 20,
+      "share": 1,
+      "nan": false,
+      "lift": 0.13636363636363635
+    },
+    {
+      "hits": 1,
+      "evidence": 20,
+      "share": 1.7,
+      "nan": false,
+      "lift": 0.13636363636363635
+    },
+    {
+      "hits": 1,
+      "evidence": 20,
+      "share": null,
+      "nan": true,
+      "lift": 1
+    },
+    {
+      "hits": 1,
+      "evidence": 100,
+      "share": -0.1,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": 1,
+      "evidence": 100,
+      "share": 0,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": 1,
+      "evidence": 100,
+      "share": 0.001,
+      "nan": false,
+      "lift": 1.4285714285714286
+    },
+    {
+      "hits": 1,
+      "evidence": 100,
+      "share": 0.05,
+      "nan": false,
+      "lift": 0.42857142857142855
+    },
+    {
+      "hits": 1,
+      "evidence": 100,
+      "share": 0.5,
+      "nan": false,
+      "lift": 0.057692307692307696
+    },
+    {
+      "hits": 1,
+      "evidence": 100,
+      "share": 1,
+      "nan": false,
+      "lift": 0.029411764705882353
+    },
+    {
+      "hits": 1,
+      "evidence": 100,
+      "share": 1.7,
+      "nan": false,
+      "lift": 0.029411764705882353
+    },
+    {
+      "hits": 1,
+      "evidence": 100,
+      "share": null,
+      "nan": true,
+      "lift": 1
+    },
+    {
+      "hits": 3,
+      "evidence": 0,
+      "share": -0.1,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": 3,
+      "evidence": 0,
+      "share": 0,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": 3,
+      "evidence": 0,
+      "share": 0.001,
+      "nan": false,
+      "lift": 2.5
+    },
+    {
+      "hits": 3,
+      "evidence": 0,
+      "share": 0.05,
+      "nan": false,
+      "lift": 2.5
+    },
+    {
+      "hits": 3,
+      "evidence": 0,
+      "share": 0.5,
+      "nan": false,
+      "lift": 2.5
+    },
+    {
+      "hits": 3,
+      "evidence": 0,
+      "share": 1,
+      "nan": false,
+      "lift": 2.5
+    },
+    {
+      "hits": 3,
+      "evidence": 0,
+      "share": 1.7,
+      "nan": false,
+      "lift": 2.5
+    },
+    {
+      "hits": 3,
+      "evidence": 0,
+      "share": null,
+      "nan": true,
+      "lift": 1
+    },
+    {
+      "hits": 3,
+      "evidence": 4,
+      "share": -0.1,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": 3,
+      "evidence": 4,
+      "share": 0,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": 3,
+      "evidence": 4,
+      "share": 0.001,
+      "nan": false,
+      "lift": 2.4950099800399204
+    },
+    {
+      "hits": 3,
+      "evidence": 4,
+      "share": 0.05,
+      "nan": false,
+      "lift": 2.2727272727272725
+    },
+    {
+      "hits": 3,
+      "evidence": 4,
+      "share": 0.5,
+      "nan": false,
+      "lift": 1.25
+    },
+    {
+      "hits": 3,
+      "evidence": 4,
+      "share": 1,
+      "nan": false,
+      "lift": 0.8333333333333334
+    },
+    {
+      "hits": 3,
+      "evidence": 4,
+      "share": 1.7,
+      "nan": false,
+      "lift": 0.8333333333333334
+    },
+    {
+      "hits": 3,
+      "evidence": 4,
+      "share": null,
+      "nan": true,
+      "lift": 1
+    },
+    {
+      "hits": 3,
+      "evidence": 20,
+      "share": -0.1,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": 3,
+      "evidence": 20,
+      "share": 0,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": 3,
+      "evidence": 20,
+      "share": 0.001,
+      "nan": false,
+      "lift": 2.4752475247524752
+    },
+    {
+      "hits": 3,
+      "evidence": 20,
+      "share": 0.05,
+      "nan": false,
+      "lift": 1.6666666666666667
+    },
+    {
+      "hits": 3,
+      "evidence": 20,
+      "share": 0.5,
+      "nan": false,
+      "lift": 0.4166666666666667
+    },
+    {
+      "hits": 3,
+      "evidence": 20,
+      "share": 1,
+      "nan": false,
+      "lift": 0.22727272727272727
+    },
+    {
+      "hits": 3,
+      "evidence": 20,
+      "share": 1.7,
+      "nan": false,
+      "lift": 0.22727272727272727
+    },
+    {
+      "hits": 3,
+      "evidence": 20,
+      "share": null,
+      "nan": true,
+      "lift": 1
+    },
+    {
+      "hits": 3,
+      "evidence": 100,
+      "share": -0.1,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": 3,
+      "evidence": 100,
+      "share": 0,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": 3,
+      "evidence": 100,
+      "share": 0.001,
+      "nan": false,
+      "lift": 2.380952380952381
+    },
+    {
+      "hits": 3,
+      "evidence": 100,
+      "share": 0.05,
+      "nan": false,
+      "lift": 0.7142857142857143
+    },
+    {
+      "hits": 3,
+      "evidence": 100,
+      "share": 0.5,
+      "nan": false,
+      "lift": 0.09615384615384616
+    },
+    {
+      "hits": 3,
+      "evidence": 100,
+      "share": 1,
+      "nan": false,
+      "lift": 0.049019607843137254
+    },
+    {
+      "hits": 3,
+      "evidence": 100,
+      "share": 1.7,
+      "nan": false,
+      "lift": 0.049019607843137254
+    },
+    {
+      "hits": 3,
+      "evidence": 100,
+      "share": null,
+      "nan": true,
+      "lift": 1
+    },
+    {
+      "hits": 7.5,
+      "evidence": 0,
+      "share": -0.1,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": 7.5,
+      "evidence": 0,
+      "share": 0,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": 7.5,
+      "evidence": 0,
+      "share": 0.001,
+      "nan": false,
+      "lift": 4.75
+    },
+    {
+      "hits": 7.5,
+      "evidence": 0,
+      "share": 0.05,
+      "nan": false,
+      "lift": 4.75
+    },
+    {
+      "hits": 7.5,
+      "evidence": 0,
+      "share": 0.5,
+      "nan": false,
+      "lift": 4.75
+    },
+    {
+      "hits": 7.5,
+      "evidence": 0,
+      "share": 1,
+      "nan": false,
+      "lift": 4.75
+    },
+    {
+      "hits": 7.5,
+      "evidence": 0,
+      "share": 1.7,
+      "nan": false,
+      "lift": 4.75
+    },
+    {
+      "hits": 7.5,
+      "evidence": 0,
+      "share": null,
+      "nan": true,
+      "lift": 1
+    },
+    {
+      "hits": 7.5,
+      "evidence": 4,
+      "share": -0.1,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": 7.5,
+      "evidence": 4,
+      "share": 0,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": 7.5,
+      "evidence": 4,
+      "share": 0.001,
+      "nan": false,
+      "lift": 4.740518962075848
+    },
+    {
+      "hits": 7.5,
+      "evidence": 4,
+      "share": 0.05,
+      "nan": false,
+      "lift": 4.3181818181818175
+    },
+    {
+      "hits": 7.5,
+      "evidence": 4,
+      "share": 0.5,
+      "nan": false,
+      "lift": 2.375
+    },
+    {
+      "hits": 7.5,
+      "evidence": 4,
+      "share": 1,
+      "nan": false,
+      "lift": 1.5833333333333333
+    },
+    {
+      "hits": 7.5,
+      "evidence": 4,
+      "share": 1.7,
+      "nan": false,
+      "lift": 1.5833333333333333
+    },
+    {
+      "hits": 7.5,
+      "evidence": 4,
+      "share": null,
+      "nan": true,
+      "lift": 1
+    },
+    {
+      "hits": 7.5,
+      "evidence": 20,
+      "share": -0.1,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": 7.5,
+      "evidence": 20,
+      "share": 0,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": 7.5,
+      "evidence": 20,
+      "share": 0.001,
+      "nan": false,
+      "lift": 4.702970297029703
+    },
+    {
+      "hits": 7.5,
+      "evidence": 20,
+      "share": 0.05,
+      "nan": false,
+      "lift": 3.1666666666666665
+    },
+    {
+      "hits": 7.5,
+      "evidence": 20,
+      "share": 0.5,
+      "nan": false,
+      "lift": 0.7916666666666666
+    },
+    {
+      "hits": 7.5,
+      "evidence": 20,
+      "share": 1,
+      "nan": false,
+      "lift": 0.4318181818181818
+    },
+    {
+      "hits": 7.5,
+      "evidence": 20,
+      "share": 1.7,
+      "nan": false,
+      "lift": 0.4318181818181818
+    },
+    {
+      "hits": 7.5,
+      "evidence": 20,
+      "share": null,
+      "nan": true,
+      "lift": 1
+    },
+    {
+      "hits": 7.5,
+      "evidence": 100,
+      "share": -0.1,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": 7.5,
+      "evidence": 100,
+      "share": 0,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": 7.5,
+      "evidence": 100,
+      "share": 0.001,
+      "nan": false,
+      "lift": 4.523809523809524
+    },
+    {
+      "hits": 7.5,
+      "evidence": 100,
+      "share": 0.05,
+      "nan": false,
+      "lift": 1.3571428571428572
+    },
+    {
+      "hits": 7.5,
+      "evidence": 100,
+      "share": 0.5,
+      "nan": false,
+      "lift": 0.18269230769230768
+    },
+    {
+      "hits": 7.5,
+      "evidence": 100,
+      "share": 1,
+      "nan": false,
+      "lift": 0.09313725490196079
+    },
+    {
+      "hits": 7.5,
+      "evidence": 100,
+      "share": 1.7,
+      "nan": false,
+      "lift": 0.09313725490196079
+    },
+    {
+      "hits": 7.5,
+      "evidence": 100,
+      "share": null,
+      "nan": true,
+      "lift": 1
+    },
+    {
+      "hits": -2,
+      "evidence": 0,
+      "share": -0.1,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": -2,
+      "evidence": 0,
+      "share": 0,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": -2,
+      "evidence": 0,
+      "share": 0.001,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": -2,
+      "evidence": 0,
+      "share": 0.05,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": -2,
+      "evidence": 0,
+      "share": 0.5,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": -2,
+      "evidence": 0,
+      "share": 1,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": -2,
+      "evidence": 0,
+      "share": 1.7,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": -2,
+      "evidence": 0,
+      "share": null,
+      "nan": true,
+      "lift": 1
+    },
+    {
+      "hits": -2,
+      "evidence": 4,
+      "share": -0.1,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": -2,
+      "evidence": 4,
+      "share": 0,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": -2,
+      "evidence": 4,
+      "share": 0.001,
+      "nan": false,
+      "lift": 0.998003992015968
+    },
+    {
+      "hits": -2,
+      "evidence": 4,
+      "share": 0.05,
+      "nan": false,
+      "lift": 0.9090909090909091
+    },
+    {
+      "hits": -2,
+      "evidence": 4,
+      "share": 0.5,
+      "nan": false,
+      "lift": 0.5
+    },
+    {
+      "hits": -2,
+      "evidence": 4,
+      "share": 1,
+      "nan": false,
+      "lift": 0.3333333333333333
+    },
+    {
+      "hits": -2,
+      "evidence": 4,
+      "share": 1.7,
+      "nan": false,
+      "lift": 0.3333333333333333
+    },
+    {
+      "hits": -2,
+      "evidence": 4,
+      "share": null,
+      "nan": true,
+      "lift": 1
+    },
+    {
+      "hits": -2,
+      "evidence": 20,
+      "share": -0.1,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": -2,
+      "evidence": 20,
+      "share": 0,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": -2,
+      "evidence": 20,
+      "share": 0.001,
+      "nan": false,
+      "lift": 0.9900990099009901
+    },
+    {
+      "hits": -2,
+      "evidence": 20,
+      "share": 0.05,
+      "nan": false,
+      "lift": 0.6666666666666666
+    },
+    {
+      "hits": -2,
+      "evidence": 20,
+      "share": 0.5,
+      "nan": false,
+      "lift": 0.16666666666666666
+    },
+    {
+      "hits": -2,
+      "evidence": 20,
+      "share": 1,
+      "nan": false,
+      "lift": 0.09090909090909091
+    },
+    {
+      "hits": -2,
+      "evidence": 20,
+      "share": 1.7,
+      "nan": false,
+      "lift": 0.09090909090909091
+    },
+    {
+      "hits": -2,
+      "evidence": 20,
+      "share": null,
+      "nan": true,
+      "lift": 1
+    },
+    {
+      "hits": -2,
+      "evidence": 100,
+      "share": -0.1,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": -2,
+      "evidence": 100,
+      "share": 0,
+      "nan": false,
+      "lift": 1
+    },
+    {
+      "hits": -2,
+      "evidence": 100,
+      "share": 0.001,
+      "nan": false,
+      "lift": 0.9523809523809523
+    },
+    {
+      "hits": -2,
+      "evidence": 100,
+      "share": 0.05,
+      "nan": false,
+      "lift": 0.2857142857142857
+    },
+    {
+      "hits": -2,
+      "evidence": 100,
+      "share": 0.5,
+      "nan": false,
+      "lift": 0.038461538461538464
+    },
+    {
+      "hits": -2,
+      "evidence": 100,
+      "share": 1,
+      "nan": false,
+      "lift": 0.0196078431372549
+    },
+    {
+      "hits": -2,
+      "evidence": 100,
+      "share": 1.7,
+      "nan": false,
+      "lift": 0.0196078431372549
+    },
+    {
+      "hits": -2,
+      "evidence": 100,
+      "share": null,
+      "nan": true,
+      "lift": 1
+    }
+  ]
+}
