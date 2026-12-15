@@ -80,6 +80,7 @@ import io.github.mbustos27.nixie.tv.data.play.subtitleIn
 import io.github.mbustos27.nixie.tv.data.skips.SkipChain
 import io.github.mbustos27.nixie.tv.data.skips.SkipSources
 import io.github.mbustos27.nixie.tv.jellyfin.ServerBusyException
+import io.github.mbustos27.nixie.tv.play.NEIGHBOUR_RETRY_MS
 import io.github.mbustos27.nixie.tv.play.PlayKeys
 import io.github.mbustos27.nixie.tv.play.PlayerReturn
 import io.github.mbustos27.nixie.tv.play.SiloPlayNotes
@@ -88,6 +89,7 @@ import io.github.mbustos27.nixie.tv.play.Standby
 import io.github.mbustos27.nixie.tv.play.StandbyOpen
 import io.github.mbustos27.nixie.tv.play.StartTiming
 import io.github.mbustos27.nixie.tv.play.StillWatchingRule
+import io.github.mbustos27.nixie.tv.play.loadWithRetries
 import io.github.mbustos27.nixie.tv.silo.SiloPlay
 import io.github.mbustos27.nixie.tv.silo.SiloPlayAsk
 import io.github.mbustos27.nixie.tv.silo.SiloPlayRefused
@@ -895,14 +897,12 @@ class PlayerViewModel @Inject constructor(
         val seriesId = item.seriesId ?: return
         if (item.item.kind != ItemKind.Episode) return
         viewModelScope.launch {
-            try {
-                val neighbours = details.neighbours(seriesId, id)
-                if (id == itemId) _state.update { it.copy(previous = neighbours.previous, next = neighbours.next) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "Loading neighbouring episodes failed", e)
-            }
+            // Nixie (TV 1.4, desktop 1.14.0): a list that comes late still gives the episode its Next.
+            val neighbours = loadWithRetries(
+                NEIGHBOUR_RETRY_MS,
+                onFailure = { Log.w(TAG, "Loading neighbouring episodes failed", it) },
+            ) { details.neighbours(seriesId, id) } ?: return@launch
+            if (id == itemId) _state.update { it.copy(previous = neighbours.previous, next = neighbours.next) }
         }
     }
 
