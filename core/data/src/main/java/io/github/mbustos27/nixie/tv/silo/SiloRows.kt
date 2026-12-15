@@ -121,7 +121,11 @@ object SiloRows {
             runCatching { seasonalOfTheDay(silo, today, screen) }
                 .onFailure { Log.w(TAG, "The seasonal rows couldn't be read (${why(it)})") }.getOrNull()
         }
-        NixieExtrasAnswer(watchlist.await(), seasonal.await())
+        val forYou = async {
+            runCatching { SiloForYou.rows(silo, screen) }
+                .onFailure { Log.w(TAG, "The For you rows couldn't be read (${why(it)})") }.getOrNull()
+        }
+        NixieExtrasAnswer(watchlist.await(), seasonal.await(), forYou.await())
     }
 
     private fun why(e: Throwable) = (e as? SiloError)?.let { "${it.failure} ${it.status}" } ?: e.javaClass.simpleName

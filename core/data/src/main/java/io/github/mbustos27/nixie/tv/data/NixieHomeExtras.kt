@@ -64,6 +64,12 @@ data class NixieSeasonalRow(
     val more: Boolean = false,
 )
 
+/**
+ * TV 1.5 (For you): one of Silo's taste rows on Home: Silo's own words for why ([label], "Because you watched ..."),
+ * and its titles in Silo's order.
+ */
+data class NixieForYouRow(val key: String, val label: String, val items: List<MediaItem>)
+
 /** TV 1.2 (B6): the watchlist row: the newest titles on the profile's watchlist, newest first. */
 data class NixieWatchlistRow(val items: List<MediaItem>, val more: Boolean)
 
@@ -75,6 +81,8 @@ data class NixieWatchlistRow(val items: List<MediaItem>, val more: Boolean)
 data class NixieHomeExtras(
     val watchlist: List<MediaItem> = emptyList(),
     val seasonal: List<NixieSeasonalRow> = emptyList(),
+    /** TV 1.5 (For you): Silo's taste rows. */
+    val forYou: List<NixieForYouRow> = emptyList(),
     val more: Set<String> = emptySet(),
     val nextInContinue: Boolean = false,
 )
@@ -83,7 +91,12 @@ data class NixieHomeExtras(
  * TV 1.2 (rows): one read of the extras ([HomeParts.nixieExtras]); a part that failed is null, so Home keeps what it
  * showed of it.
  */
-data class NixieExtrasAnswer(val watchlist: NixieWatchlistRow?, val seasonal: List<NixieSeasonalRow>?)
+data class NixieExtrasAnswer(
+    val watchlist: NixieWatchlistRow?,
+    val seasonal: List<NixieSeasonalRow>?,
+    /** TV 1.5 (For you): Silo's taste rows; null when they weren't read, so Home keeps what it showed. */
+    val forYou: List<NixieForYouRow>? = null,
+)
 
 /** TV 1.2 (F5): Home's rows by id: what See all opens, and what [NixieHomeExtras.more] names. */
 object NixieRowIds {
@@ -125,5 +138,6 @@ fun HomeContent.withExtras(answer: NixieExtrasAnswer): HomeContent {
             more = others + rows.filter { it.more }.map { NixieRowIds.seasonal(it.holiday) },
         )
     }
+    answer.forYou?.let { rows -> extras = extras.copy(forYou = rows) }
     return copy(nixieExtras = extras)
 }
