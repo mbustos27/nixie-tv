@@ -64,6 +64,9 @@ import io.github.mbustos27.nixie.tv.designsystem.asAccentText
 /** A card's focus key in the watchlist row. */
 private fun nixieWatchlistKey(item: MediaItem): String = "nixie-watchlist-${item.id}"
 
+/** A card's focus key in For you row number [slot]. */
+private fun nixieForYouKey(slot: Int, item: MediaItem): String = "nixie-foryou-$slot-${item.id}"
+
 /** A card's focus key in [holiday]'s row (a title may be in two holidays' rows). */
 private fun nixieSeasonalKey(holiday: NixieHoliday, item: MediaItem): String =
     "nixie-seasonal-${holiday.key}-${item.id}"
@@ -89,6 +92,11 @@ fun nixieExtraRows(content: HomeContent?): Map<String, List<String>?> {
 
     val rows = LinkedHashMap<String, List<String>?>()
     rows[NixieRowIds.WATCHLIST] = extras?.let { keys(NixieRowIds.WATCHLIST, it.watchlist.map(::nixieWatchlistKey)) }
+    // TV 1.5 (For you): Silo's taste rows, in slots, each there the whole year like a holiday's
+    for (slot in 0 until NixieRowIds.FOR_YOU_MOST) {
+        val id = NixieRowIds.forYou(slot)
+        rows[id] = extras?.let { e -> keys(id, e.forYou.getOrNull(slot)?.items.orEmpty().map { nixieForYouKey(slot, it) }) }
+    }
     NixieHoliday.entries.forEach { holiday ->
         val id = NixieRowIds.seasonal(holiday)
         rows[id] = extras?.let { e ->
@@ -104,6 +112,8 @@ object NixieExtrasTags {
     const val WATCHLIST = "nixie-home-watchlist"
     const val SEE_ALL = "nixie-see-all-"
 
+    fun forYou(slot: Int) = "nixie-home-foryou-$slot"
+
     fun seasonal(holiday: NixieHoliday) = "nixie-home-seasonal-${holiday.key}"
 }
 
@@ -113,9 +123,9 @@ fun nixieHasCards(content: HomeContent?): Boolean = content != null && (
     )
 
 /** The extras' titles, in their rows' order. */
-fun NixieHomeExtras.items(): List<MediaItem> = watchlist + seasonal.flatMap { it.items }
+fun NixieHomeExtras.items(): List<MediaItem> = watchlist + forYou.flatMap { it.items } + seasonal.flatMap { it.items }
 
-private fun NixieHomeExtras.hasCards() = watchlist.isNotEmpty() || seasonal.any { it.items.isNotEmpty() }
+private fun NixieHomeExtras.hasCards() = watchlist.isNotEmpty() || forYou.any { it.items.isNotEmpty() } || seasonal.any { it.items.isNotEmpty() }
 
 /** A holiday row's title. */
 @StringRes
@@ -168,6 +178,29 @@ fun NixieExtraRows(
                 onOpen = onOpen,
                 onSeeAll = onSeeAll,
                 cardModifier = { cardModifier(it, nixieWatchlistKey(it)) },
+                seeAllModifier = seeAllModifier,
+            )
+        }
+    }
+    // TV 1.5 (For you): Silo's taste rows, each with Silo's own words as its title
+    extras.forYou.filter { it.items.isNotEmpty() }.take(NixieRowIds.FOR_YOU_MOST).forEachIndexed { slot, row ->
+        val at = index++
+        val id = NixieRowIds.forYou(slot)
+        key(id) {
+            NixieExtraRow(
+                title = row.label,
+                row = id,
+                items = row.items,
+                extras = extras,
+                index = at,
+                modifier = Modifier
+                    .testTag(NixieExtrasTags.forYou(slot))
+                    .nixieRowAt(view, at)
+                    .onFocusChanged { rowsFocus?.report(id, it.hasFocus) },
+                view = view,
+                onOpen = onOpen,
+                onSeeAll = onSeeAll,
+                cardModifier = { cardModifier(it, nixieForYouKey(slot, it)) },
                 seeAllModifier = seeAllModifier,
             )
         }

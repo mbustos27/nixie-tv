@@ -103,6 +103,12 @@ object NixieRowIds {
     const val CONTINUE = "continue"
     const val UP_NEXT = "up-next"
     const val WATCHLIST = "watchlist"
+
+    /** TV 1.5 (For you): Silo's taste rows Home shows at most. */
+    const val FOR_YOU_MOST = 3
+
+    /** The id of For you row number [slot]. */
+    fun forYou(slot: Int): String = "for-you-$slot"
     private const val SEASONAL = "seasonal-"
 
     fun seasonal(holiday: NixieHoliday): String = SEASONAL + holiday.key

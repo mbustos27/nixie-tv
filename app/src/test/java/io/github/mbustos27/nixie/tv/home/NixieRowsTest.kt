@@ -5,12 +5,14 @@ package io.github.mbustos27.nixie.tv.home
 import io.github.glacier_jellyfin.androidtv.core.data.media.HomeContent
 import io.github.glacier_jellyfin.androidtv.core.data.media.ItemKind
 import io.github.glacier_jellyfin.androidtv.core.data.media.MediaItem
+import io.github.mbustos27.nixie.tv.data.NixieForYouRow
 import io.github.mbustos27.nixie.tv.data.NixieHoliday
 import io.github.mbustos27.nixie.tv.data.NixieHomeExtras
 import io.github.mbustos27.nixie.tv.data.NixieRowIds
 import io.github.mbustos27.nixie.tv.data.NixieSeasonalRow
 import java.util.UUID
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -86,6 +88,9 @@ class NixieRowsTest {
                     "nixie-watchlist-${UUID(4, 6)}",
                     "nixie-see-all-watchlist",
                 ),
+                "for-you-0" to emptyList(),
+                "for-you-1" to emptyList(),
+                "for-you-2" to emptyList(),
                 "seasonal-thanksgiving" to emptyList(),
                 "seasonal-christmas" to listOf("nixie-seasonal-christmas-${UUID(4, 7)}"),
                 "seasonal-halloween" to emptyList(),
@@ -93,6 +98,27 @@ class NixieRowsTest {
             nixieExtraRows(content),
         )
         assertEquals("before the content, none", setOf(null), nixieExtraRows(null).values.toSet())
+    }
+
+    @Test
+    fun `Silo's For you rows are kept by slot, each with its cards' keys and no See all`() {
+        val content = HomeContent(
+            libraries = emptyList(),
+            continueWatching = listOf(item(1)),
+            upNext = emptyList(),
+            latest = emptyList(),
+            nixieExtras = NixieHomeExtras(
+                forYou = listOf(
+                    NixieForYouRow("a", "Because you watched X", listOf(item(8), item(9))),
+                    NixieForYouRow("b", "Slow dramas", listOf(item(10))),
+                ),
+            ),
+        )
+        val rows = nixieExtraRows(content)
+        assertEquals(listOf("nixie-foryou-0-${UUID(4, 8)}", "nixie-foryou-0-${UUID(4, 9)}"), rows[NixieRowIds.forYou(0)])
+        assertEquals(listOf("nixie-foryou-1-${UUID(4, 10)}"), rows[NixieRowIds.forYou(1)])
+        assertEquals("a slot with no row has no card", emptyList<String>(), rows[NixieRowIds.forYou(2)])
+        assertTrue("Home has cards to focus", nixieHasCards(content))
     }
 
     @Test
