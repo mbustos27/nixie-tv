@@ -8,10 +8,7 @@ package io.github.mbustos27.nixie.tv.data
  *
  * Kept on this TV, counts only in the log, never sent anywhere.
  */
-class NixieTaste private constructor(
-    private val weights: Map<String, Double>,
-    private val totals: Map<Kind, Double>,
-) {
+class NixieTaste private constructor(private val weights: Map<String, Double>, private val totals: Map<Kind, Double>) {
     enum class Kind { Movie, Series }
 
     /** One title as the evidence reads it: its id, its kind, and what the viewer did with it. */
@@ -40,7 +37,11 @@ class NixieTaste private constructor(
     fun weightOf(id: String): Double = weights[id] ?: 0.0
 
     /** The lift of the titles [pool] among [titlesOfKind] titles of [kind] (null: of every kind). */
-    fun liftOf(pool: Iterable<String>, kind: Kind?, titlesOfKind: Int): Double {
+    fun liftOf(
+        pool: Iterable<String>,
+        kind: Kind?,
+        titlesOfKind: Int,
+    ): Double {
         var size = 0
         var hits = 0.0
         for (id in pool) {
@@ -105,7 +106,11 @@ class NixieTaste private constructor(
          * give, 1 with no evidence, never negative. [share] is the pool's share of the library, 0 to 1; 0 or less, or
          * not a number, is no lift (1).
          */
-        fun lift(hits: Double, evidence: Double, share: Double): Double {
+        fun lift(
+            hits: Double,
+            evidence: Double,
+            share: Double,
+        ): Double {
             if (share.isNaN() || share <= 0) return 1.0
             val p = minOf(share, 1.0)
             return (maxOf(0.0, hits) + PRIOR) / ((maxOf(0.0, evidence) * p) + PRIOR)

@@ -68,18 +68,18 @@ object SiloForYou {
     ): List<NixieForYouRow> {
         val seen = HashSet<String>()
         val rows = mutableListOf<NixieForYouRow>()
-        for ((at, row) in doc.items.withIndex()) {
+        val clusters = doc.items.withIndex().filter { (_, row) -> row.type == null || row.type == "cluster" }
+        for ((at, row) in clusters) {
             if (rows.size >= ROWS_MOST) break
-            if (row.type != null && row.type != "cluster") continue
             val fresh = row.items.filter { SiloMapper.kindOf(it.type) in SHOWN && seen.add(it.contentId) }
             val items = toItems(fresh)
             val label = row.title?.trim().orEmpty()
-            if (items.size < FEWEST || label.isEmpty()) {
+            if (items.size >= FEWEST && label.isNotEmpty()) {
+                rows += NixieForYouRow(key = row.key ?: (at + 1).toString(), label = label, items = items)
+            } else {
                 // a row we leave out gives its titles back, so a later row may show them
                 fresh.forEach { seen.remove(it.contentId) }
-                continue
             }
-            rows += NixieForYouRow(key = row.key ?: (at + 1).toString(), label = label, items = items)
         }
         return rows
     }

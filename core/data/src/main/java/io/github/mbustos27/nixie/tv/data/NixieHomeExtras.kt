@@ -68,7 +68,11 @@ data class NixieSeasonalRow(
  * TV 1.5 (For you): one of Silo's taste rows on Home: Silo's own words for why ([label], "Because you watched ..."),
  * and its titles in Silo's order.
  */
-data class NixieForYouRow(val key: String, val label: String, val items: List<MediaItem>)
+data class NixieForYouRow(
+    val key: String,
+    val label: String,
+    val items: List<MediaItem>,
+)
 
 /** TV 1.2 (B6): the watchlist row: the newest titles on the profile's watchlist, newest first. */
 data class NixieWatchlistRow(val items: List<MediaItem>, val more: Boolean)

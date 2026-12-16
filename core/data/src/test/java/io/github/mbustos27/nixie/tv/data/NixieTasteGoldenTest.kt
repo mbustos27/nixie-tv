@@ -47,8 +47,11 @@ class NixieTasteGoldenTest {
         },
     )
 
-    private fun close(expected: Double, actual: Double, what: String) =
-        assertEquals(what, expected, actual, 1e-12)
+    private fun close(
+        expected: Double,
+        actual: Double,
+        what: String,
+    ) = assertEquals(what, expected, actual, 1e-12)
 
     @Test
     fun theRulesAreTheSameConstants() {
@@ -100,7 +103,11 @@ class NixieTasteGoldenTest {
             val share = if (o["nan"]!!.jsonPrimitive.boolean) Double.NaN else o["share"]!!.jsonPrimitive.double
             val hits = o["hits"]!!.jsonPrimitive.double
             val evidence = o["evidence"]!!.jsonPrimitive.double
-            close(o["lift"]!!.jsonPrimitive.double, NixieTaste.lift(hits, evidence, share), "lift $hits $evidence $share")
+            close(
+                o["lift"]!!.jsonPrimitive.double,
+                NixieTaste.lift(hits, evidence, share),
+                "lift $hits $evidence $share",
+            )
         }
     }
 

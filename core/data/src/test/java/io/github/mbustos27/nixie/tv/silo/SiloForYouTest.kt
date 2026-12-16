@@ -15,13 +15,18 @@ class SiloForYouTest {
 
     private fun card(id: String, type: String = "movie") = """{"content_id":"$id","type":"$type","title":"T$id"}"""
 
-    private fun row(key: String?, title: String?, type: String?, vararg ids: String, kind: String = "movie") =
-        listOfNotNull(
-            key?.let { "\"key\":\"$it\"" },
-            title?.let { "\"title\":\"$it\"" },
-            type?.let { "\"type\":\"$it\"" },
-            "\"items\":[${ids.joinToString(",") { card(it, kind) }}]",
-        ).joinToString(",", "{", "}")
+    private fun row(
+        key: String?,
+        title: String?,
+        type: String?,
+        vararg ids: String,
+        kind: String = "movie",
+    ) = listOfNotNull(
+        key?.let { "\"key\":\"$it\"" },
+        title?.let { "\"title\":\"$it\"" },
+        type?.let { "\"type\":\"$it\"" },
+        "\"items\":[${ids.joinToString(",") { card(it, kind) }}]",
+    ).joinToString(",", "{", "}")
 
     private fun rows(vararg rows: String): List<io.github.mbustos27.nixie.tv.data.NixieForYouRow> {
         val doc = Json { ignoreUnknownKeys = true }

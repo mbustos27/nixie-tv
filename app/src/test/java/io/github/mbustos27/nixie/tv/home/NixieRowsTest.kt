@@ -115,7 +115,10 @@ class NixieRowsTest {
             ),
         )
         val rows = nixieExtraRows(content)
-        assertEquals(listOf("nixie-foryou-0-${UUID(4, 8)}", "nixie-foryou-0-${UUID(4, 9)}"), rows[NixieRowIds.forYou(0)])
+        assertEquals(
+            listOf("nixie-foryou-0-${UUID(4, 8)}", "nixie-foryou-0-${UUID(4, 9)}"),
+            rows[NixieRowIds.forYou(0)],
+        )
         assertEquals(listOf("nixie-foryou-1-${UUID(4, 10)}"), rows[NixieRowIds.forYou(1)])
         assertEquals("a slot with no row has no card", emptyList<String>(), rows[NixieRowIds.forYou(2)])
         assertTrue("Home has cards to focus", nixieHasCards(content))

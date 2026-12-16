@@ -95,7 +95,12 @@ fun nixieExtraRows(content: HomeContent?): Map<String, List<String>?> {
     // TV 1.5 (For you): Silo's taste rows, in slots, each there the whole year like a holiday's
     for (slot in 0 until NixieRowIds.FOR_YOU_MOST) {
         val id = NixieRowIds.forYou(slot)
-        rows[id] = extras?.let { e -> keys(id, e.forYou.getOrNull(slot)?.items.orEmpty().map { nixieForYouKey(slot, it) }) }
+        rows[id] = extras?.let { e ->
+            keys(
+                id,
+                e.forYou.getOrNull(slot)?.items.orEmpty().map { nixieForYouKey(slot, it) },
+            )
+        }
     }
     NixieHoliday.entries.forEach { holiday ->
         val id = NixieRowIds.seasonal(holiday)
@@ -125,7 +130,8 @@ fun nixieHasCards(content: HomeContent?): Boolean = content != null && (
 /** The extras' titles, in their rows' order. */
 fun NixieHomeExtras.items(): List<MediaItem> = watchlist + forYou.flatMap { it.items } + seasonal.flatMap { it.items }
 
-private fun NixieHomeExtras.hasCards() = watchlist.isNotEmpty() || forYou.any { it.items.isNotEmpty() } || seasonal.any { it.items.isNotEmpty() }
+private fun NixieHomeExtras.hasCards() =
+    watchlist.isNotEmpty() || forYou.any { it.items.isNotEmpty() } || seasonal.any { it.items.isNotEmpty() }
 
 /** A holiday row's title. */
 @StringRes
