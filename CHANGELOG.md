@@ -22,6 +22,11 @@ versions.
 Nixie for TV is based on [Glacier](https://github.com/Glacier-Jellyfin/glacier-androidtv) 0.10.1. Below Nixie's own
 versions, Glacier's release notes up to that version are kept as the base.
 
+## [Unreleased]
+
+### New
+- Home on a Silo profile has up to three "For you" rows, each titled with Silo's own words for why.
+
 ## [1.3.0] - 2026-12-10
 
 ### Install

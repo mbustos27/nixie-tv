@@ -81,4 +81,10 @@ object Fixture {
 
     /** The fake's test user on [refusing], not its admin. */
     val refusingUser: GateUser get() = user("refusingUser")
+
+    /** TV 1.5: the TV's Silo-native fake, reached as localhost (the runner reverses the port); only for its checks. */
+    val silo: GateServer get() = server("silo")
+
+    /** The fake's test user on [silo]. */
+    val siloUser: GateUser get() = user("siloUser")
 }

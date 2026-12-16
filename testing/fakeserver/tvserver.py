@@ -38,6 +38,8 @@ server profile from profiles.json laid over it. Standard library only.
   (search and one), catalog/filters/search, the catalog's `groups` rules and sort=rating_tmdb.
   TV 1.2 (rows): NIXIE_TV_HOME_EXTRAS=1 adds the watchlist (the library's films and shows) and one Christmas Seasonal Picks
   row (its films), so Home's watchlist and holiday rows and See all show on the emulator; off, those routes stay 404.
+  TV 1.5 (For you): NIXIE_TV_FOR_YOU=1 marks two films of each of three genres played at the start (silo-native), so
+  Silo's For you rows have three taste clusters.
 - --refuse-transcodes (Nixie TV 1.0.1): a server where the test user may not transcode, as a shared server answers: a
   PlaybackInfo whose MaxStreamingBitrate is below a file's bitrate gets that file with nothing allowed and the
   ErrorCode NoCompatibleStream (route "playbackinfo-refused" in the summary); an unlimited one plays the file.
@@ -125,6 +127,8 @@ def tv_server_class(desktop, profile, refuse_transcodes=False, bitrate_test_kbps
             # (device, client) pairs for its own rule, and a shared name broke both (bug hunt M5).
             self.tv_token_device = {}
             self.version = profile["version"]
+            if desktop_profile and os.environ.get("NIXIE_TV_FOR_YOU") == "1":
+                watch_three_genres(self.lib)
             self.profile_log = open(os.path.join(self.out, "device-profiles.jsonl"), "a", encoding="utf-8")
             self.profile_lock = threading.Lock()
             # the TV's silo profiles (silofake.py): their options, the refused routes and the quick-connect exchanges they
@@ -300,6 +304,17 @@ def tv_server_class(desktop, profile, refuse_transcodes=False, bitrate_test_kbps
                                "options": {k: v for k, v in self.tv_silo.items() if not k.startswith("_")}}, f, indent=2)
 
     return TvServer
+
+
+def watch_three_genres(lib):
+    """TV 1.5 (For you): two films of each of the three most common first genres, played: three taste clusters."""
+    by_genre = {}
+    for iid, item in sorted(lib.items.items()):
+        if item["kind"] == "movie" and item.get("genres"):
+            by_genre.setdefault(item["genres"][0], []).append(iid)
+    for _, films in sorted(by_genre.items(), key=lambda g: (-len(g[1]), g[0]))[:3]:
+        for iid in films[:2]:
+            lib.set_played(iid, True)
 
 
 def refuse_smaller(obj, body, query_max=None):

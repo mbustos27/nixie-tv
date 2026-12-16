@@ -51,6 +51,8 @@ param(
     # 1.0.1: the transcode-refusing fake (RefusedTranscodeGate)
     [int]$FakePort = 8516,
     [int]$FakeTestKbps = 400,
+    # TV 1.5: the Silo-native fake (ForYouGate)
+    [int]$SiloFakePort = 8520,
     [string]$FakeMediaRoot = 'F:\Dev\nixie-gate-fake-media',
     [string]$Mpv,
     [string]$Python = 'python'
@@ -120,11 +122,15 @@ $startedServers = @()
 $emulator = $null
 $fakeProcess = $null
 $fakeInfo = $null
+$siloProcess = $null
+# TV 1.5: the Silo checks need no Jellyfin; a run of only them starts none.
+$needsJellyfin = [bool]($targets | Where-Object { $_ -notmatch 'ForYouGate' })
 $failed = 0; $passed = 0; $broken = $false
 try {
     # --- 3. the servers ------------------------------------------------------------------------------------------------
     foreach ($s in @(@{ Name = 'main'; Url = 'http://127.0.0.1:8496'; Args = @('-File', "`"$(Join-Path $MainServerRoot 'Start-RealJellyfin.ps1')`"") },
             @{ Name = 'second'; Url = 'http://127.0.0.1:8506'; Args = @('-File', "`"$(Join-Path $PSScriptRoot 'Start-SecondJellyfin.ps1')`"", '-Root', "`"$SecondServerRoot`"") })) {
+        if (-not $needsJellyfin) { continue }
         $up = try { Invoke-RestMethod "$($s.Url)/System/Info/Public" -TimeoutSec 3 | Out-Null; $true } catch { $false }
         if (-not $up) {
             Say "starting the $($s.Name) server"
@@ -139,12 +145,14 @@ try {
         }
     }
     # TV 1.1.1: a second server that was up already gets its Home videos library too (FolderGalleryGate); a start does it.
-    if ('second' -notin $startedServers) {
+    if ($needsJellyfin -and 'second' -notin $startedServers) {
         powershell -NoProfile -File (Join-Path $PSScriptRoot 'Add-SecondHomeVideos.ps1') -Root $SecondServerRoot |
             ForEach-Object { Say "  second server: $_" }
     }
-    $mainInfo = Invoke-RestMethod 'http://127.0.0.1:8496/System/Info/Public' -TimeoutSec 10
-    $secondInfo = Invoke-RestMethod 'http://127.0.0.1:8506/System/Info/Public' -TimeoutSec 10
+    if ($needsJellyfin) {
+        $mainInfo = Invoke-RestMethod 'http://127.0.0.1:8496/System/Info/Public' -TimeoutSec 10
+        $secondInfo = Invoke-RestMethod 'http://127.0.0.1:8506/System/Info/Public' -TimeoutSec 10
+    }
 
     # --- 3b. the transcode-refusing fake (1.0.1), only for the checks that use it ---------------------------------------
     # TV 1.2.0: PlayOnceGate plays the fake's video too (the main test server's titles point nowhere).
@@ -175,6 +183,35 @@ try {
         Say "refusing test server up at $fakeUrl (transcodes refused, link test at $FakeTestKbps kbit/s)"
     }
 
+    # --- 3c. the Silo-native fake (TV 1.5), only for ForYouGate ---------------------------------------------------------
+    if ($targets | Where-Object { $_ -match 'ForYouGate' }) {
+        $siloUrl = "http://127.0.0.1:$SiloFakePort"
+        $taken = try { Invoke-RestMethod "$siloUrl/System/Info/Public" -TimeoutSec 2 | Out-Null; $true } catch { $false }
+        if ($taken) { throw "port $SiloFakePort answers already: the Silo test server must be this run's own (pass -SiloFakePort)" }
+        $siloOut = Join-Path $Out 'silofake'
+        New-Item -ItemType Directory -Force $siloOut | Out-Null
+        $siloReady = Join-Path $siloOut 'ready.json'
+        $siloArgs = @('-B', (Join-Path $repo 'testing\fakeserver\tvserver.py'), '--profile', 'silo-native', '--out', $siloOut,
+            '--media', $FakeMediaRoot, '--media-seconds', '120', '--port', $SiloFakePort, '--ready-file', $siloReady, '--not-admin')
+        if (-not (Test-Path (Join-Path $FakeMediaRoot 'media.json'))) {
+            $mpvPath = if ($Mpv) { $Mpv } else { (Get-Command mpv -ErrorAction SilentlyContinue).Source }
+            if (-not $mpvPath) { throw "the Silo test server's video is not made yet and no mpv was found: pass -Mpv" }
+            $siloArgs += @('--mpv', $mpvPath)
+        }
+        $quoted = $siloArgs | ForEach-Object { if ("$_" -match '\s') { '"' + $_ + '"' } else { "$_" } }
+        # Home's watchlist and holiday rows around For you, and titles watched so there are taste clusters
+        $env:NIXIE_TV_HOME_EXTRAS = '1'
+        $env:NIXIE_TV_FOR_YOU = '1'
+        try {
+            $siloProcess = Start-Process -FilePath (Get-Command $Python -ErrorAction Stop).Source -ArgumentList $quoted -WindowStyle Hidden -PassThru `
+                -RedirectStandardOutput (Join-Path $siloOut 'stdout.log') -RedirectStandardError (Join-Path $siloOut 'stderr.log')
+        } finally { $env:NIXIE_TV_HOME_EXTRAS = $null; $env:NIXIE_TV_FOR_YOU = $null }
+        $until = (Get-Date).AddMinutes(10)
+        while (-not (Test-Path $siloReady) -and -not $siloProcess.HasExited -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 500 }
+        if (-not (Test-Path $siloReady)) { throw "the Silo test server did not start (see $siloOut\stderr.log)" }
+        Say "Silo test server up at $siloUrl"
+    }
+
     # --- 4. the emulator -----------------------------------------------------------------------------------------------
     if ($Serial) {
         $script:serial = $Serial
@@ -189,6 +226,7 @@ try {
         Adb shell svc power stayon true | Out-Null
 
         # --- 5. the fixture ------------------------------------------------------------------------------------------------
+        if (-not $needsJellyfin) { $fixture = @{ servers = @{}; users = @{} } } else {
         $mainCred = Get-Content (Join-Path $MainServerRoot 'credentials.json') -Raw | ConvertFrom-Json
         $secondCred = Get-Content (Join-Path $SecondServerRoot 'credentials.json') -Raw | ConvertFrom-Json
         $fixture = @{
@@ -201,6 +239,14 @@ try {
                 other = @{ server = 'main'; name = $mainCred.user.username; password = $mainCred.user.password }
                 secondUser = @{ server = 'second'; name = $secondCred.user.username; password = $secondCred.user.password }
             }
+        }
+        }
+        if ($siloProcess) {
+            # Silo's own address is the fake reached as localhost, so the device's port is reversed to the PC's.
+            Adb reverse "tcp:$SiloFakePort" "tcp:$SiloFakePort" | Out-Null
+            $siloCred = Get-Content (Join-Path $repo 'testing\fakeserver\desktop\credentials.json') -Raw | ConvertFrom-Json
+            $fixture.servers.silo = @{ name = 'Silo'; address = "http://localhost:$SiloFakePort" }
+            $fixture.users.siloUser = @{ server = 'silo'; name = $siloCred.username; password = $siloCred.password }
         }
         if ($fakeInfo) {
             # The fake's generated test user (not its admin), from its own credentials file.
@@ -354,6 +400,11 @@ try {
         try { Invoke-RestMethod "http://127.0.0.1:$FakePort/__harness/shutdown" -Method Post -TimeoutSec 5 | Out-Null } catch { }
         if (-not $fakeProcess.WaitForExit(10000)) { try { $fakeProcess.Kill() } catch { } }
         Say 'refusing test server stopped'
+    }
+    if ($siloProcess -and -not $siloProcess.HasExited) {
+        try { Invoke-RestMethod "http://127.0.0.1:$SiloFakePort/__harness/shutdown" -Method Post -TimeoutSec 5 | Out-Null } catch { }
+        if (-not $siloProcess.WaitForExit(10000)) { try { $siloProcess.Kill() } catch { } }
+        Say 'Silo test server stopped'
     }
     if (-not $KeepServers) {
         if ('second' -in $startedServers) { powershell -NoProfile -File (Join-Path $PSScriptRoot 'Stop-SecondJellyfin.ps1') -Root $SecondServerRoot | Out-Null; Say 'second server stopped (this run started it)' }
