@@ -15,7 +15,7 @@ import kotlin.math.pow
  */
 object NixieRecency {
     const val HALF_LIFE_YEARS = 8.0
-    const val FLOOR = 0.5
+    const val FLOOR = 0.8
     const val OLD_YEARS = 25
     const val OLD_SHARE = 0.3
 

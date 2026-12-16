@@ -3,7 +3,7 @@
   "note": "Made by desktop\u0027s C# Recency (FluentFin.Core.SmartCollections, Collections 1.16 stage 1) and QualityScore\u0027s IsNew and Ranking lines. NixieRecencyGoldenTest checks the Kotlin port against it.",
   "constants": {
     "halfLifeYears": 8,
-    "floor": 0.5,
+    "floor": 0.8,
     "oldYears": 25,
     "oldShare": 0.3
   },
@@ -35,85 +35,85 @@
     {
       "released": "2026-12-14",
       "today": "2026-12-15",
-      "weight": 0.9998814057197093,
+      "weight": 0.9999525622878838,
       "old": false
     },
     {
       "released": "2025-12-15",
       "today": "2026-12-15",
-      "weight": 0.9585292134920902,
+      "weight": 0.9834116853968361,
       "old": false
     },
     {
       "released": "2018-12-15",
       "today": "2026-12-15",
-      "weight": 0.75,
+      "weight": 0.9,
       "old": false
     },
     {
       "released": "2010-12-15",
       "today": "2026-12-15",
-      "weight": 0.625,
+      "weight": 0.8500000000000001,
       "old": false
     },
     {
       "released": "2001-12-16",
       "today": "2026-12-15",
-      "weight": 0.5573297496473086,
+      "weight": 0.8229318998589235,
       "old": false
     },
     {
       "released": "2001-12-15",
       "today": "2026-12-15",
-      "weight": 0.5573161516865113,
+      "weight": 0.8229264606746045,
       "old": false
     },
     {
       "released": "2001-12-14",
       "today": "2026-12-15",
-      "weight": 0.5573025569509947,
+      "weight": 0.8229210227803979,
       "old": true
     },
     {
       "released": "1975-07-01",
       "today": "2026-12-15",
-      "weight": 0.5057899307442355,
+      "weight": 0.8023159722976942,
       "old": true
     },
     {
       "released": "1920-01-01",
       "today": "2026-12-15",
-      "weight": 0.5000472519166456,
+      "weight": 0.8000189007666583,
       "old": true
     },
     {
       "released": "0001-01-01",
       "today": "2026-12-15",
-      "weight": 0.5,
+      "weight": 0.8,
       "old": true
     },
     {
       "released": "2003-02-27",
       "today": "2028-02-29",
-      "weight": 0.5572889654399938,
+      "weight": 0.8229155861759976,
       "old": true
     },
     {
       "released": "2003-02-28",
       "today": "2028-02-29",
-      "weight": 0.5573025569509947,
+      "weight": 0.8229210227803979,
       "old": false
     },
     {
       "released": "0001-01-01",
       "today": "0025-06-01",
-      "weight": 0.560300888356965,
+      "weight": 0.824120355342786,
       "old": false
     },
     {
       "released": "0001-01-01",
       "today": "0026-06-01",
-      "weight": 0.555299437822387,
+      "weight": 0.8221197751289548,
       "old": true
     }
   ],
@@ -132,7 +132,7 @@
       "released": "2026-12-15",
       "today": "2026-12-15",
       "isNew": true,
-      "ranking": 7.45
+      "ranking": 8.02
     },
     {
       "q": 8.4,
@@ -140,7 +140,7 @@
       "released": "2025-12-15",
       "today": "2026-12-15",
       "isNew": false,
-      "ranking": 8.321205505634971
+      "ranking": 8.36848220225399
     },
     {
       "q": 8.4,
@@ -148,7 +148,7 @@
       "released": "2025-12-16",
       "today": "2026-12-15",
       "isNew": true,
-      "ranking": 7.45
+      "ranking": 8.02
     },
     {
       "q": 8.4,
@@ -156,7 +156,7 @@
       "released": "2027-12-15",
       "today": "2026-12-15",
       "isNew": true,
-      "ranking": 7.45
+      "ranking": 8.02
     },
     {
       "q": 8.4,
@@ -172,7 +172,7 @@
       "released": "2018-12-15",
       "today": "2026-12-15",
       "isNew": false,
-      "ranking": 7.925000000000001
+      "ranking": 8.21
     },
     {
       "q": 8.4,
@@ -180,7 +180,7 @@
       "released": "1950-01-01",
       "today": "2026-12-15",
       "isNew": false,
-      "ranking": 7.451208055883576
+      "ranking": 8.02048322235343
     },
     {
       "q": 6.5,
@@ -324,7 +324,7 @@
       "released": "2026-12-15",
       "today": "2026-12-15",
       "isNew": true,
-      "ranking": 4.95
+      "ranking": 7.920000000000001
     },
     {
       "q": 9.9,
@@ -332,7 +332,7 @@
       "released": "2025-12-15",
       "today": "2026-12-15",
       "isNew": false,
-      "ranking": 9.489439213571693
+      "ranking": 9.735775685428678
     },
     {
       "q": 9.9,
@@ -340,7 +340,7 @@
       "released": "2025-12-16",
       "today": "2026-12-15",
       "isNew": true,
-      "ranking": 4.95
+      "ranking": 7.920000000000001
     },
     {
       "q": 9.9,
@@ -348,7 +348,7 @@
       "released": "2027-12-15",
       "today": "2026-12-15",
       "isNew": true,
-      "ranking": 4.95
+      "ranking": 7.920000000000001
     },
     {
       "q": 9.9,
@@ -364,7 +364,7 @@
       "released": "2018-12-15",
       "today": "2026-12-15",
       "isNew": false,
-      "ranking": 7.425000000000001
+      "ranking": 8.91
     },
     {
       "q": 9.9,
@@ -372,7 +372,7 @@
       "released": "1950-01-01",
       "today": "2026-12-15",
       "isNew": false,
-      "ranking": 4.956294606972315
+      "ranking": 7.922517842788927
     },
     {
       "q": 7.2,
@@ -388,7 +388,7 @@
       "released": "2026-12-15",
       "today": "2026-12-15",
       "isNew": true,
-      "ranking": 7.15
+      "ranking": 7.18
     },
     {
       "q": 7.2,
@@ -396,7 +396,7 @@
       "released": "2025-12-15",
       "today": "2026-12-15",
       "isNew": false,
-      "ranking": 7.195852921349209
+      "ranking": 7.198341168539684
     },
     {
       "q": 7.2,
@@ -404,7 +404,7 @@
       "released": "2025-12-16",
       "today": "2026-12-15",
       "isNew": true,
-      "ranking": 7.15
+      "ranking": 7.18
     },
     {
       "q": 7.2,
@@ -412,7 +412,7 @@
       "released": "2027-12-15",
       "today": "2026-12-15",
       "isNew": true,
-      "ranking": 7.15
+      "ranking": 7.18
     },
     {
       "q": 7.2,
@@ -428,7 +428,7 @@
       "released": "2018-12-15",
       "today": "2026-12-15",
       "isNew": false,
-      "ranking": 7.175
+      "ranking": 7.19
     },
     {
       "q": 7.2,
@@ -436,7 +436,7 @@
       "released": "1950-01-01",
       "today": "2026-12-15",
       "isNew": false,
-      "ranking": 7.15006358188861
+      "ranking": 7.180025432755444
     }
   ],
   "cap": [
