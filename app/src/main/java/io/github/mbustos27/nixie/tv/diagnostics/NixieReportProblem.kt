@@ -42,6 +42,7 @@ import io.github.glacier_jellyfin.androidtv.core.designsystem.GlacierText
 import io.github.glacier_jellyfin.androidtv.core.designsystem.LocalAccent
 import io.github.glacier_jellyfin.androidtv.core.designsystem.PillButton
 import io.github.glacier_jellyfin.androidtv.diagnostics.QrImage
+import io.github.mbustos27.nixie.tv.designsystem.NixieThemeId
 import io.github.mbustos27.nixie.tv.designsystem.asAccentText
 import java.net.URLEncoder
 
@@ -78,28 +79,43 @@ object NixieReportProblem {
     /** The form's fields the code fills in, by their ids in bug.yml. */
     const val APP_FIELD = "version"
     const val SERVER_FIELD = "jellyfin"
+    const val THEME_FIELD = "theme"
+
+    /** The form's Theme options are fixed English words (bug.yml), so they are named here, not from the app's strings. */
+    fun themeOption(id: NixieThemeId?): String? = when (id) {
+        NixieThemeId.DriveIn -> "Drive-in"
+        NixieThemeId.Cinematic -> "Cinematic"
+        NixieThemeId.Editorial -> "Editorial"
+        NixieThemeId.Glacier, null -> null
+    }
 
     /** The report for [appVersion] (this build) and [serverVersion] (the one Settings › System shows, if known). */
     fun report(
         appVersion: String?,
         serverVersion: String?,
         onSilo: Boolean = false,
+        theme: NixieThemeId? = null,
     ): NixieReport {
         val app = version(appVersion)
         val server = version(serverVersion)
         // TV 1.1 (F): Silo's build ("0a631fb9") is shown on the page; the form's field takes version numbers only
         val shown = server ?: serverVersion?.trim()?.takeIf { onSilo && SILO_BUILD.matches(it) }
-        return NixieReport(url(app, server), app, shown, onSilo)
+        return NixieReport(url(app, server, theme), app, shown, onSilo)
     }
 
     /**
      * The form's address with the versions filled in. Only a version number goes into it (see [version]): the form is
      * public, and nothing else about the TV, the server or its user belongs there.
      */
-    fun url(appVersion: String?, serverVersion: String?): String = buildString {
+    fun url(
+        appVersion: String?,
+        serverVersion: String?,
+        theme: NixieThemeId? = null,
+    ): String = buildString {
         append(FORM).append("?template=").append(TEMPLATE)
         version(appVersion)?.let { append('&').append(APP_FIELD).append('=').append(encode(it)) }
         version(serverVersion)?.let { append('&').append(SERVER_FIELD).append('=').append(encode(it)) }
+        themeOption(theme)?.let { append('&').append(THEME_FIELD).append('=').append(encode(it)) }
     }
 
     /**

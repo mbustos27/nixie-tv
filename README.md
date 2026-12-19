@@ -65,6 +65,9 @@ search; profiles with PINs and age limits; music, photos, live TV with a guide, 
 | Home | One merged Continue watching row | Continue watching, then Up next, as two rows |
 | Continue watching | No way to remove a title | Hold OK to remove a title, with Undo for 10 seconds |
 | Skips | The server's media segments | The server's segments, the file's chapter names, and skips learned from what you skip by hand; online lookups off until you turn them on |
+| Seek previews | The server's trickplay (Jellyfin) | Jellyfin's, and Silo's own previews on a Silo server |
+| Idle playback | Autoplays the next episode without limit | "Still watching?" after 3 episodes in a row or 2.5 hours without a press, in Settings › Playback |
+| Dropped streams | Steps down to a smaller quality | Opens the stream again at the same spot, up to 3 times, then steps down |
 | Servers | A Jellyfin address | A Jellyfin address, or a Silo server's own address with native Silo ([Works with Silo](#works-with-silo)) |
 | Sign-in | Password or Quick Connect | Quick Connect first when the server offers it; password as the fallback |
 | Big libraries | The first page waits for the list to be counted; an A–Z jump needs the library's index in memory | The first page comes uncounted and shows at once; an A–Z jump asks the server where the letter starts |
@@ -274,6 +277,9 @@ the public-domain films of Nixie for Windows' [showcase library](https://github.
 
 ## What's next
 
+- **1.4 (built, not released):** a smoother library grid and Home on 2 GB boxes, "Still watching?", Silo's own seek
+  previews, a stream that stops early reopens at the same spot, and Back over the next-episode countdown.
+- **1.5:** For you on Silo, as on Nixie for Windows.
 - **Fire TV:** the checks on Fire TV, for the same APK ([docs/FIRE-TV-PLAN.md](docs/FIRE-TV-PLAN.md)).
 
 For dates, see [What's Next for Nixie](https://claude.ai/artifact/3yHm5yJ1yyETe52qbJQDt5), updated with every release.

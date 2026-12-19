@@ -67,6 +67,7 @@ path = [
     "baselineprofile/**",
     "gate/**",
     "tools/gate/**",
+    "tools/speed/**",
     "docs/PHASE0-OWNER.md",
     "docs/THEMES.md",
     "docs/GLACIER-BASE.md",

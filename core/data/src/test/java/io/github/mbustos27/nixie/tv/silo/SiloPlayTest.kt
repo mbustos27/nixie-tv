@@ -554,6 +554,35 @@ class SiloPlayTest {
         }
 
     @Test
+    fun `Silo's own seek previews become a trickplay of signed tiles, and none when Silo has none`() = runBlocking {
+        val silo = rig.signIn()
+        assertNull("no flag, no previews", playback.trickplay(silo, film, null))
+        fake.trickplayAnswer = FakeSilo.Answer(
+            200,
+            """{"file_id":"4242","interval_ms":10000,"thumbnail_count":120,"thumbnail_width":320,"thumbnail_height":180,
+            "tile_columns":10,"tile_rows":10,"sheets":[{"index":1,"url":"/media/trick/1.jpg?st=b"},{"index":0,"url":"https://cdn.example/trick/0.jpg?st=a"}]}""",
+        )
+        val previews = playback.trickplay(silo, film, fileGuid)!!
+        assertEquals(
+            listOf(320, 180, 10, 10, 120),
+            listOf(previews.width, previews.height, previews.columns, previews.rows, previews.count),
+        )
+        assertEquals(10_000L, previews.intervalMs)
+        assertEquals(
+            "sheets in order, a relative one made absolute",
+            listOf("https://cdn.example/trick/0.jpg?st=a", "${silo.siloUrl}/media/trick/1.jpg?st=b"),
+            previews.tileUrls,
+        )
+        assertTrue("signed tiles are fetched with no headers", previews.signed)
+        fake.trickplayAnswer = FakeSilo.Answer(
+            200,
+            """{"file_id":"4242","interval_ms":10000,"thumbnail_count":120,"thumbnail_width":320,"thumbnail_height":180,
+            "tile_columns":10,"tile_rows":10,"sheets":[{"index":0,"url":"/media/trick/0.jpg"}]}""",
+        )
+        assertNull("a sheet short of the count cannot be cut", playback.trickplay(silo, film, null))
+    }
+
+    @Test
     fun `a remux that starts mid-file says where the stream's 0 is, and the file's markers are the skips`() =
         runBlocking {
             fake.delivery = SiloDeliveries.REMUX_PROGRESSIVE

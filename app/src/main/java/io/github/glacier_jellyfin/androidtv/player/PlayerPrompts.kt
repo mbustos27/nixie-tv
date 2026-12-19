@@ -58,6 +58,7 @@ import io.github.glacier_jellyfin.androidtv.ui.Artwork
 import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
 import io.github.mbustos27.nixie.tv.designsystem.asAccentText
 import io.github.mbustos27.nixie.tv.designsystem.nixiePanelChrome
+import io.github.mbustos27.nixie.tv.play.skipLength
 import io.github.mbustos27.nixie.tv.play.skipSource
 
 /**
@@ -110,7 +111,7 @@ fun SkipButton(
         onClick = onClick,
         shape = PillShape,
         // Nixie: the description says where the skip came from.
-        modifier = modifier.skipSource(segment.kind.skipLabel(), segment.source),
+        modifier = modifier.skipSource(segment.kind.skipLabel(), segment.source, segment.endMs - segment.startMs),
     ) { focused ->
         // Nixie: a theme's Skip button face (NixieSlots.player.skipButton) in Glacier's clickable.
         NixieTheme.slots.player.skipButton?.let { face ->
@@ -134,7 +135,7 @@ fun SkipButton(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Icon(GlacierIcons.SkipForward, contentDescription = null, tint = color, modifier = Modifier.size(22.dp))
                 Text(
-                    stringResource(segment.kind.skipLabel()),
+                    stringResource(segment.kind.skipLabel()) + " (" + skipLength(remaining) + ")",
                     style = GlacierText.body(22, FontWeight.SemiBold),
                     color = color,
                 )

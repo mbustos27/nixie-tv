@@ -22,6 +22,60 @@ versions.
 Nixie for TV is based on [Glacier](https://github.com/Glacier-Jellyfin/glacier-androidtv) 0.10.1. Below Nixie's own
 versions, Glacier's release notes up to that version are kept as the base.
 
+## [Unreleased]
+
+## [1.4.0] - 2026-12-18
+
+### Install
+- On the TV: type `is.gd/nixietv` into Downloader or a similar downloader app, or enter the code `6673217` in
+  Downloader. Either way you get the newest release. Nixie 1.1.0 and newer also offer this update by themselves when
+  you come back to them, unless their update check is off in Settings › System
+- Or download `Nixie-TV-1.4.0.apk` below and install it over 1.3.0 or an older Nixie with a file manager on the box,
+  or from a computer with `adb install -r Nixie-TV-1.4.0.apk`. `Nixie-TV-1.4.0.apk.sha256` is its checksum
+  (SECURITY.md shows how to compare). Your sign-ins and settings stay
+
+### New
+- "Still watching?": after 3 episodes in a row, or 2.5 hours without a button press, Nixie asks before it plays the
+  next episode (a 30 second prompt at the episode's end). On by default; Settings › Playback has a switch per profile.
+  The same rule as Nixie for Windows 1.15
+- Silo's own seek previews: on a Silo server, moving along the seek bar shows the picture for that spot, as Nixie for
+  Windows does. Before, the bar showed only the time
+- The Skip button says how long it skips: "Skip intro (0:45)"
+
+### Improved
+- The library grid and Home are smoother on a 2 GB box. On the test box, frames over 33 ms in the grid fell from about
+  140 to about 68 and the slowest tenth of frames from 55 to 39 ms; On a 2 GB emulator, Home left alone redraws about
+  125 times in 15 seconds instead of 960. A card now composes only when its own values change, backdrops that moved every frame move in
+  steps, still scenes are drawn once, and the pictures' memory is a tenth of the heap (at most 32 MB) on a box with
+  2.5 GB of RAM or less
+- Nixie writes a stall log: a frame of 100 ms or more gets a line saying where its time went, and leaving a screen logs
+  how many frames were slow. Screens are named by kind only, never by title
+- Back over the next-episode countdown stops it and stays on the episode
+- A stream that stops sending early is opened again at the same spot, up to 3 times, before Nixie steps down to a
+  smaller quality
+- Report a problem also fills in the form's Theme
+
+### Fixed
+- The top bar no longer flashes a Music tab before the server answers
+- A password sign-in on Silo no longer says "Signed in with Quick Connect"
+- "Next" comes back on an episode page when the episode list loads late
+- Home's seasonal row keeps at most what Silo can send, so a server that ignores the row's limit no longer stalls a
+  2 GB box on memory
+
+### Known issues
+- On Silo, Settings' "Shows you're watching again" and Up next's one-year limit apply only when Silo keeps Next Up as a
+  row of its own; otherwise Continue watching is Silo's row as Silo has it
+- On Silo there is no theme music, no Seerr requests, no music, live TV or home videos, and no log upload: Silo has
+  none of them
+- A DTS-UHD track (DTS:X Profile 2, found in some streaming files, not on Blu-ray) may play without sound on a box
+  that has no decoder for it; DTS and DTS-HD play through Nixie's own decoder
+- The seek bar's picture can sit over the Skip button's prompt when both show near the end of a title
+- Silo seek previews are not tried on a real Silo server yet, only on the test server
+
+### Checked before release
+- 1,994 unit tests pass, and the basics gate passes on the emulator in Drive-in, Cinematic and Editorial: 42 of 42 checks (play once 3, Back 24, fewer clicks 15)
+- Not checked: Silo seek previews on a real Silo server, and the seek bar's picture over the Skip button's prompt
+
 ## [1.3.0] - 2026-12-10
 
 ### Install

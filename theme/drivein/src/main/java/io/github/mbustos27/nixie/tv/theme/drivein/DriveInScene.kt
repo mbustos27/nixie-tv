@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
+import io.github.mbustos27.nixie.tv.designsystem.nixieStill
 import kotlin.random.Random
 
 /**
@@ -195,7 +196,8 @@ internal fun BoxScope.DriveInHero(
     val screenLeft = Screen.RIGHT - screenWidth
     val screenTop = Screen.TOP * k
     val horizonAt = Screen.HORIZON * k
-    Canvas(Modifier.matchParentSize()) {
+    // TV 1.4 (speed): the scene is still, so it is drawn once into a layer of its own, not on every frame.
+    Canvas(Modifier.matchParentSize().nixieStill()) {
         val horizon = horizonAt.dp.toPx()
         with(Dusk) {
             sky(horizon, sunX = 0.965f)
@@ -277,7 +279,8 @@ internal fun BoxScope.DriveInHero(
 /** Behind the setup and sign-in screens: the lot at dusk, low along the bottom. */
 @Composable
 internal fun BoxScope.DriveInLot() {
-    Canvas(Modifier.matchParentSize()) {
+    Canvas(Modifier.matchParentSize().nixieStill()) {
+        // TV 1.4 (speed): drawn once, not on every frame
         val horizon = size.height * 0.86f
         with(Dusk) {
             ground()

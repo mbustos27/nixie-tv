@@ -105,7 +105,7 @@ object SiloRows {
     private const val FORBIDDEN = 403
     private const val NOT_FOUND = 404
     private const val UNPROCESSABLE = 422
-    private const val SECTION_CARDS = 100
+    internal const val SECTION_CARDS = 100
 
     /** Home's extras: the watchlist row and the seasonal rows open on [today], each failing on its own (null). */
     suspend fun extras(
@@ -215,9 +215,22 @@ object SiloRows {
         if (open.isEmpty()) return emptyList()
         val picks = seasonalPicks(silo, open, SECTION_CARDS) ?: return emptyList()
         return open.mapNotNull { holiday ->
-            picks[holiday]?.let { HolidayPicks(holiday, nixieOrder(it.cards), it.sections.toList(), it.more) }
+            picks[holiday]?.let {
+                // TV 1.4 (speed): kept all day, so never more than Silo can send for its rows (SECTION_CARDS each); a
+                // server that ignores item_limit (the box's fake sent 25,000) kept ~140 MB of a 384 MB heap. The best
+                // first, so Home's row is the one it was.
+                val ordered = nixieOrder(it.cards)
+                val more = it.more || ordered.size > KEPT_CARDS
+                HolidayPicks(holiday, ordered.take(KEPT_CARDS), it.sections.toList(), more)
+            }
         }
     }
+
+    /** A holiday's cards kept for the day at most: the most [SECTIONS_MOST] rows of [SECTION_CARDS] can hold. */
+    internal const val KEPT_CARDS = SECTION_CARDS * SECTIONS_MOST
+
+    /** Tests: the seasonal cards kept for the day, all profiles. */
+    internal fun keptCards(): Int = seasonalKept.values.sumOf { (_, picks) -> picks.sumOf { it.cards.size } }
 
     // the rows of [picks] with at least [FEWEST] titles the profile may see
     private suspend fun rowsOf(

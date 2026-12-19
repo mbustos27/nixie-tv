@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,6 +31,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
@@ -44,6 +47,7 @@ import io.github.glacier_jellyfin.androidtv.core.designsystem.GlacierIcons
 import io.github.mbustos27.nixie.tv.designsystem.Artwork
 import io.github.mbustos27.nixie.tv.designsystem.BrowseSlots
 import io.github.mbustos27.nixie.tv.designsystem.ItemSlots
+import io.github.mbustos27.nixie.tv.designsystem.LocalArtworkGround
 import io.github.mbustos27.nixie.tv.designsystem.NavEntryLook
 import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
 import io.github.mbustos27.nixie.tv.designsystem.PlayerSlots
@@ -141,8 +145,12 @@ internal val EditorialLetterRail: (Boolean, Boolean, Boolean) -> NavEntryLook = 
 
 /** A poster as a plate: the art on the panel inside a hairline frame, as Home's picture. */
 private val EditorialPosterArt: @Composable BoxScope.(String?, Boolean, Artwork) -> Unit = { imageUrl, _, artwork ->
-    Box(Modifier.matchParentSize().background(EditorialPalette.Panel))
-    artwork(imageUrl, Modifier.fillMaxSize())
+    // TV 1.4 (grid): the panel is the art's ground (LocalArtworkGround), painted only until a poster covers it
+    val panel = EditorialPalette.Panel
+    val ground = remember(panel) { SolidColor(panel) }
+    CompositionLocalProvider(LocalArtworkGround provides ground) {
+        artwork(imageUrl, Modifier.fillMaxSize())
+    }
     Box(Modifier.matchParentSize().border(1.dp, EditorialPalette.PlateFrame, EditorialShape))
 }
 

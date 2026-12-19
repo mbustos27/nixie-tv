@@ -42,6 +42,7 @@ import io.github.mbustos27.nixie.tv.library.NixieLibrariesRoute
 import io.github.mbustos27.nixie.tv.library.NixieLibrariesScreen
 import io.github.mbustos27.nixie.tv.start.nixieDropServerPages
 import io.github.mbustos27.nixie.tv.timing.NixieKeyClock
+import io.github.mbustos27.nixie.tv.timing.NixieStallWatch
 import io.github.mbustos27.nixie.tv.timing.nixieKeyClock
 
 /** Screens without arguments; navigating to one that is already on top does nothing. */
@@ -119,6 +120,7 @@ fun GlacierNavHost(
         Log.d(TAG, "Back")
         navController.popBackStack()
     }
+    NixieStallWatch(navController) // Nixie (tv14-speed): each screen's slow frames, counted for the log
     NavHost(
         navController = navController,
         startDestination = startDestination,

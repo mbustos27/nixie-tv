@@ -30,8 +30,17 @@ data class VisualCapabilities(val tier: GlassTier) {
     /** Pixel width to ask for a picture that is shown blurred: null asks the full size (only for a live blur). */
     val blurredImageWidth: Int? get() = if (tier == GlassTier.Live) null else PRE_BLURRED_WIDTH
 
+    /**
+     * TV 1.4 (speed): how often slow decorative motion moves, in ms; 0 is every frame (live glass). Without live glass
+     * it moves in steps too small to see ([NixieAmbient]), so the box is not redrawing the screen all the time.
+     */
+    val ambientStepMs: Long get() = if (tier == GlassTier.Live) 0L else AMBIENT_STEP_MS
+
     companion object {
         const val PRE_BLURRED_WIDTH = 96
+
+        /** About 8 steps a second: the 22-second zoom moves under half a pixel at a time. */
+        const val AMBIENT_STEP_MS = 125L
     }
 }
 

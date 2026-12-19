@@ -67,9 +67,12 @@ import io.github.glacier_jellyfin.androidtv.detail.TrackKind
 import io.github.glacier_jellyfin.androidtv.ui.Artwork
 import io.github.glacier_jellyfin.androidtv.ui.CollectEvents
 import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
+import io.github.mbustos27.nixie.tv.play.BackOverPrompt
 import io.github.mbustos27.nixie.tv.play.NixieSkipRow
 import io.github.mbustos27.nixie.tv.play.PlayKeys
 import io.github.mbustos27.nixie.tv.play.SkipHideFocus
+import io.github.mbustos27.nixie.tv.play.StillWatchingCard
+import io.github.mbustos27.nixie.tv.play.backOverPrompt
 import kotlinx.coroutines.delay
 
 /** OSD hides after this long without input while playing (agreed: 3 s). */
@@ -115,7 +118,7 @@ fun PlayerScreen(onBack: () -> Unit, viewModel: PlayerViewModel = hiltViewModel(
     val buttonFocus = remember { OsdButton.entries.associateWith { FocusRequester() } }
     val skipFocus = remember { FocusRequester() }
     val upNextFocus = remember { FocusRequester() }
-    val overlayOpen = state.trackPanel != null || state.chaptersOpen || state.infoOpen
+    val overlayOpen = state.trackPanel != null || state.chaptersOpen || state.infoOpen || state.stillAsking
     // Back's release only counts when its press came here too, not to an overlay that closed on it.
     var backDown by remember { mutableStateOf(false) }
     val upNext = progress.upNext?.let { countdown -> state.next?.let { it to countdown } }
@@ -131,7 +134,9 @@ fun PlayerScreen(onBack: () -> Unit, viewModel: PlayerViewModel = hiltViewModel(
     var upNextCollapsed by remember { mutableStateOf(false) }
     var upNextWake by remember { mutableIntStateOf(0) }
     val promptsAllowed = !overlayOpen && !state.loading && !state.failed
+    val countdownRunning = upNext?.second?.autoPlay == true && promptsAllowed && !state.stillAsking
     BackHandler(enabled = skip != null && promptsAllowed) { viewModel.nixieHideSkip() } // Nixie (TV 1.1.1)
+    BackHandler(enabled = skip == null && countdownRunning) { viewModel.dismissUpNext() } // Nixie (TV 1.4)
 
     /** Skip button or "Up next" card on screen; with the OSD hidden, it holds the focus. The shrunk card does not. */
     val prompt = when {
@@ -262,6 +267,7 @@ fun PlayerScreen(onBack: () -> Unit, viewModel: PlayerViewModel = hiltViewModel(
                 // Nixie (TV 1.2.0, desktop 1.12.4): one press is one pause or play (PlayKeys). A held key's repeats do
                 // nothing anywhere in the player; the media keys work with a panel open too.
                 val repeat = event.type == KeyEventType.KeyDown && PlayKeys.isRepeat(event.nativeKeyEvent.repeatCount)
+                if (event.type == KeyEventType.KeyDown) viewModel.nixieStillInput() // Nixie (TV 1.4): "Still watching?"
                 if (repeat && PlayKeys.isOk(event.key)) return@onPreviewKeyEvent true
                 PlayKeys.mediaPress(event.key)?.let { press ->
                     if (event.type != KeyEventType.KeyDown || repeat) return@onPreviewKeyEvent true
@@ -284,7 +290,12 @@ fun PlayerScreen(onBack: () -> Unit, viewModel: PlayerViewModel = hiltViewModel(
                     } else if (event.type == KeyEventType.KeyUp && backDown) {
                         backDown = false
                         // Nixie (TV 1.1.1): over the Skip pill, Back hides it (as its X); the next Back leaves.
-                        if (skip != null && promptsAllowed) viewModel.nixieHideSkip() else viewModel.stop()
+                        val skipShowing = skip != null && promptsAllowed
+                        when (backOverPrompt(skipShowing, countdownRunning)) {
+                            BackOverPrompt.HideSkip -> viewModel.nixieHideSkip()
+                            BackOverPrompt.StopCountdown -> viewModel.dismissUpNext()
+                            BackOverPrompt.Leave -> viewModel.stop()
+                        }
                     }
                     return@onPreviewKeyEvent true
                 }
@@ -469,6 +480,7 @@ fun PlayerScreen(onBack: () -> Unit, viewModel: PlayerViewModel = hiltViewModel(
         }
 
         state.trackPanel?.let { PlayerTrackPanel(state, it, viewModel) }
+        if (state.stillAsking) StillWatchingCard(onContinue = viewModel::stillContinue, onStop = viewModel::stop)
         if (state.infoOpen) {
             InfoPanel(
                 state,
