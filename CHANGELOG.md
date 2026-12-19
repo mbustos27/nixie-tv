@@ -24,6 +24,8 @@ versions, Glacier's release notes up to that version are kept as the base.
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-18
+
 ### Install
 - On the TV: type `is.gd/nixietv` into Downloader or a similar downloader app, or enter the code `6673217` in
   Downloader. Either way you get the newest release. Nixie 1.1.0 and newer also offer this update by themselves when
@@ -69,6 +71,10 @@ versions, Glacier's release notes up to that version are kept as the base.
   that has no decoder for it; DTS and DTS-HD play through Nixie's own decoder
 - The seek bar's picture can sit over the Skip button's prompt when both show near the end of a title
 - Silo seek previews are not tried on a real Silo server yet, only on the test server
+
+### Checked before release
+- 1,994 unit tests pass, and the basics gate passes on the emulator in Drive-in, Cinematic and Editorial: 42 of 42 checks (play once 3, Back 24, fewer clicks 15)
+- Not checked: Silo seek previews on a real Silo server, and the seek bar's picture over the Skip button's prompt
 
 ## [1.3.0] - 2026-12-10
 
