@@ -69,6 +69,8 @@ data class Trickplay(
     val count: Int,
     val intervalMs: Long,
     val tileUrls: List<String>,
+    /** Nixie (TV 1.4): the tiles' addresses are signed (Silo's): the image is fetched with none of the play's headers. */
+    val signed: Boolean = false,
 )
 
 /** A title in a person's filmography, with the part they played. */

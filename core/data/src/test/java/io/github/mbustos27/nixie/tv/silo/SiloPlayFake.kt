@@ -50,6 +50,9 @@ class SiloPlayFake(private val silo: FakeSilo) {
     /** The delivery of the next plans. */
     @Volatile var delivery = SiloDeliveries.ORIGINAL
 
+    /** TV 1.4: what `watch/{id}/trickplay` answers; `watch/{id}` says `trickplay_available` when it is a 200. */
+    @Volatile var trickplayAnswer: FakeSilo.Answer = FakeSilo.problem(404, "not_found")
+
     /** F: the file's markers as `watch/{id}` gives them (its `marker_segments` and named markers, JSON). */
     @Volatile var markers =
         """"marker_segments":[{"kind":"intro","start_seconds":10,"end_seconds":70},{"kind":"credits","start_seconds":560,"end_seconds":600}]"""
@@ -115,6 +118,8 @@ class SiloPlayFake(private val silo: FakeSilo) {
                 """{"allowed":true,"state":"available","installation_id":"$installation","protocol_versions":[3],"features":["playback_plan_v3"],"deliveries":["original_http","server_remux_progressive","server_remux_hls","server_transcode_hls"],"revision":"r1"}""",
             )
 
+            s.method == "GET" && path.endsWith("/trickplay") && path.startsWith("/api/v2/watch/") -> trickplayAnswer
+
             s.method == "GET" && path.startsWith(
                 "/api/v2/watch/",
             ) -> FakeSilo.Answer(200, watch(path.removePrefix("/api/v2/watch/")))
@@ -146,7 +151,7 @@ class SiloPlayFake(private val silo: FakeSilo) {
         "video_tracks":[{"codec":"h264","profile":"High","width":1920,"height":1080,"bit_depth":8,"frame_rate":"23.976","video_range_type":"SDR"}],
         "audio_tracks":[{"codec":"aac","language":"eng","title":"English","channels":2,"default":true},{"codec":"ac3","language":"ger","title":"Deutsch","channels":6,"default":false}],
         "subtitle_tracks":[{"index":3,"codec":"subrip","language":"eng","title":"English","default":false,"forced":false,"hearing_impaired":false,"external":false},{"index":4,"codec":"subrip","language":"ger","title":"Deutsch","default":false,"forced":false,"hearing_impaired":false,"external":false},{"index":5,"codec":"subrip","language":"spa","title":"Español","default":false,"forced":false,"hearing_impaired":false,"external":true}],
-        $markers,"trickplay_available":false}]}"""
+        $markers,"trickplay_available":${trickplayAnswer.status == 200}}]}"""
 
     private fun start(body: JsonObject): FakeSilo.Answer {
         startsArrivedAt += System.nanoTime()

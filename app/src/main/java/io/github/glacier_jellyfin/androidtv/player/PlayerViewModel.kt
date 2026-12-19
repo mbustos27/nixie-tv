@@ -850,10 +850,22 @@ class PlayerViewModel @Inject constructor(
         return TitleAudio(track?.codec, track?.profile, fileAudioDecoded, channels = track?.channels) // Nixie: channels
     }
 
+    /** Nixie (TV 1.4, Silo): Silo's own seek previews, read behind the first frame (Jellyfin's come with the details). */
+    private fun loadSiloPreviews(id: UUID) {
+        viewModelScope.launch {
+            val previews = playback.siloTrickplay(id, versionId) ?: return@launch
+            _state.update { s ->
+                val d = s.details?.takeIf { it.item.id == id } ?: return@update s
+                s.copy(details = d.copy(trickplay = previews))
+            }
+        }
+    }
+
     /** Segments and the neighbouring episodes; playback does without them when they fail. */
     private fun loadExtras(item: ItemDetails) {
         val id = item.item.id
         countForStill(item)
+        if (item.trickplay == null) loadSiloPreviews(id) // Nixie (TV 1.4, Silo)
         viewModelScope.launch {
             val segments = playback.segments(id)
                 // Nixie: the chapters' and a learned skip for what the server has none of; online ones arrive later.

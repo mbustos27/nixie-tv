@@ -13,6 +13,7 @@
 
 package io.github.mbustos27.nixie.tv.silo
 
+import io.github.glacier_jellyfin.androidtv.core.data.media.Trickplay
 import io.github.glacier_jellyfin.androidtv.core.data.playback.MediaSegment
 import io.github.glacier_jellyfin.androidtv.core.data.playback.PlaybackPosition
 import io.github.glacier_jellyfin.androidtv.core.data.playback.PlaybackSource
@@ -806,6 +807,50 @@ class SiloPlayback(
                     .takeIf { from >= 0 && it.endMs > it.startMs }
             },
         )
+    }
+
+    /**
+     * TV 1.4: the seek bar's previews for [itemId]'s file [versionId] (else its first file), read from Silo's own
+     * `watch/{id}/trickplay`, as desktop 1.11 does for a file that says `trickplay_available`. Null when Silo has none
+     * (no flag, a 404, or a layout that cannot be cut). The sheets' URLs are signed: nothing is sent with them, and
+     * nothing is logged of them.
+     */
+    suspend fun trickplay(
+        silo: SiloSession,
+        itemId: UUID,
+        versionId: String?,
+    ): Trickplay? {
+        val contentId = silo.ids.toNative(itemId, SiloIdKind.Item) ?: return null
+        return try {
+            val versions = watch(silo, contentId).versions
+            val version = versions.firstOrNull { v ->
+                versionId != null &&
+                    silo.ids.remember(SiloIdKind.MediaSource, v.fileId).toString().replace("-", "") == versionId
+            } ?: versions.firstOrNull()
+            if (version == null || !version.trickplayAvailable) return null
+            val read = silo.get(
+                "/api/v2/watch/${segment(contentId)}/trickplay?file_id=${segment(version.fileId)}",
+            ).siloAs(SiloTrickplay.serializer())
+            val urls = read.sheets.sortedBy { it.index }.mapNotNull { SiloImages.resolve(silo.siloUrl, it.url) }
+            val sound = read.thumbnailWidth > 0 && read.thumbnailHeight > 0 && read.tileColumns > 0 &&
+                read.tileRows > 0 && read.intervalMs > 0 && read.thumbnailCount > 0
+            val perSheet = (read.tileColumns * read.tileRows).coerceAtLeast(1)
+            val needed = (read.thumbnailCount + perSheet - 1) / perSheet
+            if (!sound || urls.size < needed) return null
+            Trickplay(
+                width = read.thumbnailWidth,
+                height = read.thumbnailHeight,
+                columns = read.tileColumns,
+                rows = read.tileRows,
+                count = read.thumbnailCount,
+                intervalMs = read.intervalMs,
+                tileUrls = urls,
+                signed = true,
+            )
+        } catch (e: SiloError) {
+            Log.i(TAG, "No seek previews from Silo (${e.status}, ${e.code ?: e.failure})")
+            null
+        }
     }
 
     /**

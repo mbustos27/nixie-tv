@@ -423,3 +423,26 @@ object SiloDeliveries {
     const val REMUX_HLS = "server_remux_hls"
     const val TRANSCODE_HLS = "server_transcode_hls"
 }
+
+/** TV 1.4: WatchTrickplay, a file's seek-bar previews (`GET watch/{id}/trickplay?file_id=`): sheets of signed URLs. */
+@Serializable
+data class SiloTrickplay(
+    @SerialName("file_id") val fileId: String = "",
+    @SerialName("interval_ms") val intervalMs: Long = 0,
+    @SerialName("thumbnail_count") val thumbnailCount: Int = 0,
+    @SerialName("thumbnail_width") val thumbnailWidth: Int = 0,
+    @SerialName("thumbnail_height") val thumbnailHeight: Int = 0,
+    @SerialName("tile_columns") val tileColumns: Int = 0,
+    @SerialName("tile_rows") val tileRows: Int = 0,
+    val sheets: List<SiloTrickplaySheet> = emptyList(),
+) {
+    /** Never a sheet's signed URL. */
+    override fun toString() = "SiloTrickplay { $thumbnailCount thumbnails, ${sheets.size} sheets }"
+}
+
+/** One sheet of previews; [url] is signed. */
+@Serializable
+data class SiloTrickplaySheet(val index: Int = 0, val url: String = "") {
+    /** Never the signed URL. */
+    override fun toString() = "SiloTrickplaySheet { $index }"
+}
