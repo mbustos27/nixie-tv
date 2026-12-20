@@ -30,6 +30,9 @@ import org.junit.runner.RunWith
 class StillWatchingGate {
     @get:Rule val gate = GateRule()
 
+    private var firstBefore = 0
+    private var fourthBefore = 0
+
     @After fun accountsChanged() = Nixie.forgetState()
 
     @Test fun ok_onContinue_playsTheNextEpisode() {
@@ -37,7 +40,7 @@ class StillWatchingGate {
         val askedAt = System.currentTimeMillis()
         Remote.ok()
         check(waitUntil(GONE_MS) { !Screen.shows(TITLE) }) { "OK on Continue left the prompt up: ${Screen.summary()}" }
-        check(waitUntil(PLAY_MS) { fake.playing(episodes[3]) }) {
+        check(waitUntil(PLAY_MS) { fake.playing(episodes[3]) && fake.playReports(episodes[3]) > fourthBefore }) {
             "OK on Continue never started the next episode: ${Screen.summary()}"
         }
         check(System.currentTimeMillis() - askedAt < PROMPT_MS) { "Continue took the whole prompt time" }
@@ -51,7 +54,7 @@ class StillWatchingGate {
         check(waitUntil(GONE_MS) { !Screen.shows(TITLE) }) { "Back left the prompt up: ${Screen.summary()}" }
         Thread.sleep(SETTLE_MS)
         Screen.shot("still-back")
-        check(!fake.playing(episodes[3])) { "Back on the prompt still played the next episode" }
+        check(fake.playReports(episodes[3]) == fourthBefore) { "Back on the prompt still played the next episode" }
         check(!Screen.shows(TITLE) && !Screen.shows(CONTINUE)) { "the prompt came back after Back: ${Screen.summary()}" }
     }
 
@@ -64,7 +67,7 @@ class StillWatchingGate {
         val took = System.currentTimeMillis() - askedAt
         check(took >= PROMPT_MS - EARLY_MS) { "the prompt went after ${took / 1000} s, not 30 s, with no answer" }
         Screen.shot("still-timeout")
-        check(!fake.playing(episodes[3])) { "with no answer the next episode played anyway" }
+        check(fake.playReports(episodes[3]) == fourthBefore) { "with no answer the next episode played anyway" }
         check(!Screen.shows(CONTINUE)) { "the player's prompt is gone but Continue still shows: ${Screen.summary()}" }
     }
 
@@ -81,6 +84,9 @@ class StillWatchingGate {
         val ids = fake.ids()
         val episodes = ids.getJSONArray("episode_ids").let { a -> (0 until a.length()).map { a.getString(it) } }
         check(episodes.size >= 4) { "the fake has no show with four episodes" }
+        // The fake serves the whole gate run: other themes' and checks' reports of these episodes must not count here.
+        firstBefore = fake.playReports(episodes[0])
+        fourthBefore = fake.playReports(episodes[3])
         // The first three each resume 20 s before their end (the video is 120 s); the fourth starts from its beginning.
         for (id in episodes.take(3)) position(server.address, id, TAIL_START_MS)
         Nixie.forceStop()
@@ -88,7 +94,9 @@ class StillWatchingGate {
             "am start -a $OPEN_TITLE -n ${Gate.pkg}/${Nixie.ACTIVITY} --es server ${ids.getString("server_id")} " +
                 "--es user ${ids.getString("user_id")} --es item ${episodes[0]} --ez play true",
         )
-        check(waitUntil(START_MS) { fake.playing(episodes[0]) }) { "episode 1 never started: ${Screen.summary()}" }
+        check(waitUntil(START_MS) { fake.playing(episodes[0]) && fake.playReports(episodes[0]) > firstBefore }) {
+            "episode 1 never started: ${Screen.summary()}"
+        }
         // No key from here to the prompt: any press would start the count again (the rule, "any press resets it").
         check(waitUntil(WALK_MS) { Screen.shows(TITLE) }) {
             "no '$TITLE' within ${WALK_MS / 1000} s of three episodes; ep2 playing=${fake.playing(episodes[1])}, " +

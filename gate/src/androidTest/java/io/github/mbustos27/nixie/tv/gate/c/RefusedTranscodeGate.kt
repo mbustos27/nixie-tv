@@ -80,6 +80,14 @@ class RefusedTranscodeGate {
 
         fun count(route: String): Int = get("/__harness/summary").optJSONObject("by_route")?.optInt(route, 0) ?: 0
 
+        /** How many "Playing" reports the server has taken for [itemId] since it started (a check counts from its own start). */
+        fun playReports(itemId: String): Int {
+            val reports = get("/__harness/summary").optJSONArray("reports") ?: return 0
+            val id = itemId.replace("-", "").lowercase()
+            return (0 until reports.length()).map { reports.getJSONObject(it) }
+                .count { it.optString("item").replace("-", "").lowercase() == id && it.optString("kind") == "Playing" }
+        }
+
         /** The server took a "Playing" report for [itemId] (the player started), with no failed stop after it. */
         fun playing(itemId: String): Boolean {
             val reports = get("/__harness/summary").optJSONArray("reports") ?: return false

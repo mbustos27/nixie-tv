@@ -43,12 +43,16 @@ class ScrubSkipGate {
         Themes.wear(Gate.theme)
         val ids = fake.ids()
         val movie = ids.getString("movie_id")
+        // The fake serves the whole gate run: earlier checks' reports of this film (PlayOnceGate's) must not count as this start.
+        val reportsBefore = fake.playReports(movie)
         Nixie.forceStop()
         Gate.shell(
             "am start -a $OPEN_TITLE -n ${Gate.pkg}/${Nixie.ACTIVITY} --es server ${ids.getString("server_id")} " +
                 "--es user ${ids.getString("user_id")} --es item $movie --ez play true",
         )
-        check(waitUntil(PLAY_MS) { fake.playing(movie) }) { "the video never started: ${Screen.summary()}" }
+        check(waitUntil(PLAY_MS) { fake.playing(movie) && fake.playReports(movie) > reportsBefore }) {
+            "the video never started: ${Screen.summary()}"
+        }
         // Into the credits (from 80 s) without waiting for them: Right scrubs 30 s a press, three presses land at 90 s.
         Thread.sleep(OPENING_MS)
         Remote.right(3)
