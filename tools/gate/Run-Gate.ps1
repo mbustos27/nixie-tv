@@ -187,6 +187,9 @@ try {
     # The device's part, again after an emulator restart (a read-only emulator starts with none of it).
     $prepareDevice = {
         Adb shell svc power stayon true | Out-Null
+        # Play updates Google's own TV apps in the background a minute or two after boot (installPackageLI): the launcher
+        # restarts and takes the foreground in the middle of a check ("Nixie is not in the foreground").
+        Adb shell pm disable-user --user 0 com.android.vending | Out-Null
 
         # --- 5. the fixture ------------------------------------------------------------------------------------------------
         $mainCred = Get-Content (Join-Path $MainServerRoot 'credentials.json') -Raw | ConvertFrom-Json
