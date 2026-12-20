@@ -210,8 +210,22 @@ def tv_server_class(desktop, profile, refuse_transcodes=False, bitrate_test_kbps
                     if low == "/__harness/tv" and method == "GET":
                         self.route = "harness"
                         movie = showcase_movie(outer.lib)
+                        # TV 1.4.1: the first show with 3+ episodes in its first season, its episodes in order (StillWatchingGate)
+                        episodes = []
+                        for series_id, series in outer.lib.items.items():
+                            if series.get("kind") == "series":
+                                found = outer.lib.episodes_of(series_id, (outer.lib.children.get(series_id) or [None])[0])
+                                if len(found) >= 4:
+                                    episodes = [e["Id"] for e in found]
+                                    break
                         return self._json(200, {"server_id": outer.server_id, "user_id": outer.user_id,
-                                                "movie_id": movie})
+                                                "movie_id": movie, "episode_ids": episodes})
+                    if low == "/__harness/tv-position" and method == "POST":
+                        # TV 1.4.1: {"item": id, "ms": n} sets the test user's resume point (a short episode tail to wait for)
+                        self.route = "harness"
+                        body = self._body()
+                        outer.lib.set_position(body["item"], int(body["ms"]) * 10000)
+                        return self._json(200, {"ok": True})
                     m = PLAYBACK_INFO_RE.fullmatch(low)
                     if m and method == "POST":
                         outer.record_profile(m.group(1), self._body())

@@ -360,6 +360,18 @@ class RefusingServerTests(unittest.TestCase):
         finally:
             s.close()
 
+    def test_harness_tv_lists_a_shows_episodes_and_sets_a_resume_point(self):
+        """TV 1.4.1 (StillWatchingGate): episodes in order, and a resume point near an episode's end."""
+        s = ProfileServer("jellyfin-12")
+        try:
+            ids = s.call("/__harness/tv")[1]
+            episodes = ids["episode_ids"]
+            self.assertGreaterEqual(len(episodes), 4)
+            self.assertEqual(200, s.call("/__harness/tv-position", "POST", {"item": episodes[1], "ms": 100000})[0])
+            self.assertEqual(100000 * 10000, s.srv.lib._ud(episodes[1])["position"])
+        finally:
+            s.close()
+
 
 class SiloProfileTests(unittest.TestCase):
     """Nixie TV 1.0.2: the silo profile (silofake.py), from the contract and not yet a live Silo, and the other profiles
