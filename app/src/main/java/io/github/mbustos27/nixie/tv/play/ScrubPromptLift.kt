@@ -28,9 +28,12 @@ object ScrubPromptLift {
     }
 
     /** True when the preview, at [fraction], reaches over a prompt [promptWidthDp] wide in the bottom right corner. */
-    fun covers(fraction: Float, screenWidthDp: Float, promptWidthDp: Float): Boolean =
-        screenWidthDp > 2 * SIDE_DP + PREVIEW_WIDTH_DP && promptWidthDp > 0f &&
-            previewRightDp(fraction, screenWidthDp) > screenWidthDp - SIDE_DP - promptWidthDp
+    fun covers(
+        fraction: Float,
+        screenWidthDp: Float,
+        promptWidthDp: Float,
+    ): Boolean = screenWidthDp > 2 * SIDE_DP + PREVIEW_WIDTH_DP && promptWidthDp > 0f &&
+        previewRightDp(fraction, screenWidthDp) > screenWidthDp - SIDE_DP - promptWidthDp
 
     /** The prompt's bottom edge, in dp above the screen's bottom. [previewCovers]: a frame preview is up and reaches it. */
     fun bottomDp(osdVisible: Boolean, previewCovers: Boolean): Float = when {
