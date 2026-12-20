@@ -24,6 +24,40 @@ versions, Glacier's release notes up to that version are kept as the base.
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-19
+
+### Install
+- On the TV: type `is.gd/nixietv` into Downloader or a similar downloader app, or enter the code `6673217` in
+  Downloader. Either way you get the newest release. Nixie 1.1.0 and newer also offer this update by themselves when
+  you come back to them, unless their update check is off in Settings › System
+- Or download `Nixie-TV-1.4.1.apk` below and install it over 1.4.0 or an older Nixie with a file manager on the box,
+  or from a computer with `adb install -r Nixie-TV-1.4.1.apk`. `Nixie-TV-1.4.1.apk.sha256` is its checksum
+  (SECURITY.md shows how to compare). Your sign-ins and settings stay
+
+### Fixed
+- "Still watching?" answers on the first press: OK on Continue plays the next episode, and Back stops. Before, the
+  first OK only moved the highlight onto Continue, and Back needed a second press
+- The seek bar's picture no longer covers the Skip button. When the picture would reach it near the end of a title,
+  the button stands above the picture
+
+### Known issues
+- On Silo, Settings' "Shows you're watching again" and Up next's one-year limit apply only when Silo keeps Next Up as a
+  row of its own; otherwise Continue watching is Silo's row as Silo has it
+- On Silo there is no theme music, no Seerr requests, no music, live TV or home videos, and no log upload: Silo has
+  none of them
+- A DTS-UHD track (DTS:X Profile 2, found in some streaming files, not on Blu-ray) may play without sound on a box
+  that has no decoder for it; DTS and DTS-HD play through Nixie's own decoder
+- Silo seek previews are not tried on a real Silo server yet, only on the test server
+
+### Checked before release
+- 1,999 unit tests pass (5 of them new, for the Skip button's position), and the code checks are clean
+- On the Android TV emulator, the basics checks in Drive-in, Cinematic and Editorial: 167 of 168 passed. The seek
+  bar's picture over the Skip button (1 per theme), "Still watching?" (3 per theme: OK, Back, no answer), play once,
+  Back (8 per theme) and fewer clicks (5 per theme) passed in all three themes
+- The one check that did not pass is Continue watching's Remove and Undo in Drive-in: after Undo the title is not
+  back in the row. It fails the same way on 1.4.0, so it is not from this release
+- Not checked: the fixes on a real TV box, and Silo seek previews on a real Silo server
+
 ## [1.4.0] - 2026-12-18
 
 ### Install
