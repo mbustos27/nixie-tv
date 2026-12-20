@@ -13,9 +13,6 @@ import io.github.mbustos27.nixie.tv.gate.kit.SignIn
 import io.github.mbustos27.nixie.tv.gate.kit.Themes
 import io.github.mbustos27.nixie.tv.gate.kit.check
 import io.github.mbustos27.nixie.tv.gate.kit.waitUntil
-import java.net.HttpURLConnection
-import java.net.URL
-import org.json.JSONObject
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
@@ -55,7 +52,7 @@ class StillWatchingGate {
         Thread.sleep(SETTLE_MS)
         Screen.shot("still-back")
         check(fake.playReports(episodes[3]) == fourthBefore) { "Back on the prompt still played the next episode" }
-        check(!Screen.shows(TITLE) && !Screen.shows(CONTINUE)) { "the prompt came back after Back: ${Screen.summary()}" }
+        check(!Screen.shows(TITLE) && !continueButton()) { "the prompt came back after Back: ${Screen.summary()}" }
     }
 
     @Test fun noAnswer_stopsAfterThirtySeconds() {
@@ -68,7 +65,7 @@ class StillWatchingGate {
         check(took >= PROMPT_MS - EARLY_MS) { "the prompt went after ${took / 1000} s, not 30 s, with no answer" }
         Screen.shot("still-timeout")
         check(fake.playReports(episodes[3]) == fourthBefore) { "with no answer the next episode played anyway" }
-        check(!Screen.shows(CONTINUE)) { "the player's prompt is gone but Continue still shows: ${Screen.summary()}" }
+        check(!continueButton()) { "the player's prompt is gone but Continue still shows: ${Screen.summary()}" }
     }
 
     /** Signs in, plays episode 1 of the fake's show with no press until the prompt shows; returns the fake and the ids. */
@@ -88,7 +85,7 @@ class StillWatchingGate {
         firstBefore = fake.playReports(episodes[0])
         fourthBefore = fake.playReports(episodes[3])
         // The first three each resume 20 s before their end (the video is 120 s); the fourth starts from its beginning.
-        for (id in episodes.take(3)) position(server.address, id, TAIL_START_MS)
+        for (id in episodes.take(3)) fake.resumeAt(id, TAIL_START_MS)
         Nixie.forceStop()
         Gate.shell(
             "am start -a $OPEN_TITLE -n ${Gate.pkg}/${Nixie.ACTIVITY} --es server ${ids.getString("server_id")} " +
@@ -102,24 +99,13 @@ class StillWatchingGate {
             "no '$TITLE' within ${WALK_MS / 1000} s of three episodes; ep2 playing=${fake.playing(episodes[1])}, " +
                 "ep3 playing=${fake.playing(episodes[2])}: ${Screen.summary()}"
         }
-        check(Screen.shows(CONTINUE) && Screen.shows(STOP)) { "the prompt lacks its buttons: ${Screen.summary()}" }
+        check(continueButton() && Screen.shows(STOP)) { "the prompt lacks its buttons: ${Screen.summary()}" }
         Screen.shot("still-prompt")
         return fake to episodes
     }
 
-    private fun position(address: String, item: String, ms: Long) {
-        val connection = (URL("$address/__harness/tv-position").openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"
-            doOutput = true
-            setRequestProperty("Content-Type", "application/json")
-        }
-        try {
-            connection.outputStream.use { it.write(JSONObject().put("item", item).put("ms", ms).toString().toByteArray()) }
-            check(connection.responseCode == 200) { "the fake refused the resume point of $item (${connection.responseCode})" }
-        } finally {
-            connection.disconnect()
-        }
-    }
+    /** The prompt's own button: Home's "Continue watching" row must not count as it. */
+    private fun continueButton() = Screen.seen().any { it.text == CONTINUE || it.description == CONTINUE }
 
     private companion object {
         const val OPEN_TITLE = "io.github.glacier_jellyfin.androidtv.OPEN_TITLE"

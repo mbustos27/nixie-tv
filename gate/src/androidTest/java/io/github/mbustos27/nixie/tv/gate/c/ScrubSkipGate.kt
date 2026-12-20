@@ -45,6 +45,8 @@ class ScrubSkipGate {
         val movie = ids.getString("movie_id")
         // The fake serves the whole gate run: earlier checks' reports of this film (PlayOnceGate's) must not count as this start.
         val reportsBefore = fake.playReports(movie)
+        // ... and an earlier theme's scrub left the film near its end: each run starts it from its beginning.
+        fake.resumeAt(movie, 0)
         Nixie.forceStop()
         Gate.shell(
             "am start -a $OPEN_TITLE -n ${Gate.pkg}/${Nixie.ACTIVITY} --es server ${ids.getString("server_id")} " +

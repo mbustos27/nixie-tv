@@ -97,6 +97,23 @@ class RefusedTranscodeGate {
             return mine.any { it.optString("kind") == "Playing" } && mine.none { it.optBoolean("failed", false) }
         }
 
+        /** Sets the test user's resume point of [itemId] (the fake keeps it for the whole gate run, whatever a check's app data). */
+        fun resumeAt(itemId: String, ms: Long) {
+            val connection = (URL("$address/__harness/tv-position").openConnection() as HttpURLConnection).apply {
+                connectTimeout = TIMEOUT_MS
+                readTimeout = TIMEOUT_MS
+                requestMethod = "POST"
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+            }
+            try {
+                connection.outputStream.use { it.write(JSONObject().put("item", itemId).put("ms", ms).toString().toByteArray()) }
+                check(connection.responseCode == 200) { "the fake refused the resume point of $itemId (${connection.responseCode})" }
+            } finally {
+                connection.disconnect()
+            }
+        }
+
         private fun get(path: String): JSONObject {
             val connection = (URL(address + path).openConnection() as HttpURLConnection).apply {
                 connectTimeout = TIMEOUT_MS
