@@ -31,8 +31,8 @@ versions, Glacier's release notes up to that version are kept as the base.
   Titles keep their places until Nixie is started again or the profile changes.
 
 ### Fixed
-- Undo after Remove from Continue watching always leaves the focus on the title that came back. It could move to the next
-  title and push the one you put back off the screen. Its place was not lost.
+- Undo pressed right after Remove from Continue watching keeps the title in the row, with the focus on it. It could
+  disappear for about 3 seconds and come back off the screen. Its place was not lost.
 
 ## [1.4.1] - 2026-12-19
 

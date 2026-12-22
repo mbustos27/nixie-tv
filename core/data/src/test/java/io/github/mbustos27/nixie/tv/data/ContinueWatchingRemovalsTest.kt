@@ -121,6 +121,64 @@ class ContinueWatchingRemovalsTest {
         assertEquals(listOf(a, c), removals.visible(listOf(a, c), removals.stamp()))
     }
 
+    private fun change(position: Long, played: Boolean = false) =
+        UserDataChange(a.id, played, position, null, false, null, lastPlayed)
+
+    private fun TestScope.removedAndUndone(): ContinueWatchingRemovals {
+        val (_, removals) = setup()
+        removals.remove(a, index = 0)
+        runCurrent()
+        assertFalse("before the Undo the message counts", removals.isLateEcho(change(0)))
+        removals.undo(a.id)
+        runCurrent()
+        return removals
+    }
+
+    @Test
+    fun `TV 1_5_1 - a removal's echo that comes after its Undo is left out`() = runTest {
+        val removals = removedAndUndone()
+        assertTrue(removals.isLateEcho(change(0)))
+    }
+
+    @Test
+    fun `TV 1_5_1 - another title's position of 0 counts`() = runTest {
+        val removals = removedAndUndone()
+        assertFalse(removals.isLateEcho(change(0).copy(itemId = b.id)))
+    }
+
+    @Test
+    fun `TV 1_5_1 - a new position counts, and a position of 0 after it`() = runTest {
+        val removals = removedAndUndone()
+        assertFalse(removals.isLateEcho(change(48_000_000_000)))
+        assertFalse(removals.isLateEcho(change(0)))
+    }
+
+    @Test
+    fun `TV 1_5_1 - marked watched elsewhere counts`() = runTest {
+        val removals = removedAndUndone()
+        assertFalse(removals.isLateEcho(change(0, played = true)))
+    }
+
+    @Test
+    fun `TV 1_5_1 - played elsewhere counts, at a position of 0 too`() = runTest {
+        val removals = removedAndUndone()
+        assertFalse(removals.isLateEcho(change(0).copy(lastPlayed = lastPlayed.plusMinutes(1))))
+    }
+
+    @Test
+    fun `TV 1_5_1 - a position of 0 counts again after a few seconds`() = runTest {
+        val removals = removedAndUndone()
+        advanceTimeBy(ContinueWatchingRemovals.ECHO_MS + 1)
+        assertFalse(removals.isLateEcho(change(0)))
+    }
+
+    @Test
+    fun `TV 1_5_1 - a position of 0 counts once the title is removed again`() = runTest {
+        val removals = removedAndUndone()
+        removals.remove(a, index = 0)
+        assertFalse(removals.isLateEcho(change(0)))
+    }
+
     @Test
     fun `a card put back stays in its place until an answer asked after the Undo`() = runTest {
         val (_, removals) = setup()

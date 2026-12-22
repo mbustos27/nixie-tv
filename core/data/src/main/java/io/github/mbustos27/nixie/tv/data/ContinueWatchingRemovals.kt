@@ -119,6 +119,9 @@ class ContinueWatchingRemovals(
 
     /** Items an Undo puts back, with the [stamp] at which the server had them back (MAX_VALUE until then). */
     private val restoring = HashMap<UUID, Pair<PendingRemoval, Long>>()
+
+    /** Items an Undo just put back, as they were before the removal, and what forgets them: see [isLateEcho]. */
+    private val echoes = HashMap<UUID, Pair<ResumeSnapshot, Job>>()
     private var counter = 0L
 
     /** A mark to take before asking the server for the rows; see [visible]. */
@@ -141,6 +144,7 @@ class ContinueWatchingRemovals(
         val who = profile() ?: return
         if (item.id in _pending.value) return
         restoring.remove(item.id)
+        forgetEcho(item.id)
         setPending { it + (item.id to PendingRemoval(item, index, who)) }
         // Removed again while the Undo of the last removal is on its way: this trip waits for it.
         val earlier = undoing[item.id]
@@ -183,6 +187,7 @@ class ContinueWatchingRemovals(
             val before = trip.await()
             val back = before != null && removal.profile == profile() && runSuspendCatching {
                 if (undoAllowed(before, server.snapshot(itemId))) {
+                    expectEcho(itemId, before)
                     server.setPosition(itemId, before.positionTicks)
                     true
                 } else {
@@ -195,7 +200,7 @@ class ContinueWatchingRemovals(
             }
             // Removed again meanwhile: the new removal decides, nothing is put back in the row.
             val again = itemId in _pending.value
-            if (back) done.remove(itemId)
+            if (back) done.remove(itemId) else forgetEcho(itemId)
             if (back && !again) restoring[itemId] = removal to ++counter else restoring.remove(itemId)
             if (undoing[itemId]?.first === coroutineContext[Job]) undoing.remove(itemId)
             _changes.update { it + 1 }
@@ -215,6 +220,34 @@ class ContinueWatchingRemovals(
         if (change.positionTicks != 0L || change.played != before.played) settle(change.itemId)
     }
 
+    /**
+     * TV 1.5.1: whether [change] is a removal's own echo (position 0, the watched mark and the last play as they were)
+     * come after the Undo that put the item back: Jellyfin sends its changes about 0.75 s late, so an Undo pressed within a second is ahead of it.
+     * Taken at its word it dropped the card that had just come back until the next answer (the gate, 2026-12-22). Only
+     * until the item's next change (the Undo's own echo, with the resume point), a new removal, or [ECHO_MS]. Silo needs
+     * none of it: its events carry no position, and the title is read from Silo when one comes (SiloEvents).
+     */
+    fun isLateEcho(change: UserDataChange): Boolean {
+        val (before, _) = echoes[change.itemId] ?: return false
+        val removal = change.positionTicks == 0L && change.played == before.played &&
+            change.lastPlayed == before.lastPlayed
+        if (removal) return true
+        forgetEcho(change.itemId)
+        return false
+    }
+
+    private fun expectEcho(itemId: UUID, before: ResumeSnapshot) {
+        forgetEcho(itemId)
+        echoes[itemId] = before to scope.launch {
+            delay(ECHO_MS)
+            echoes.remove(itemId)
+        }
+    }
+
+    private fun forgetEcho(itemId: UUID) {
+        echoes.remove(itemId)?.second?.cancel()
+    }
+
     /** Newer progress came in for [itemId] (played elsewhere, marked watched): its Undo goes. */
     fun settle(itemId: UUID) {
         if (_pending.value[itemId]?.before == null) return
@@ -231,6 +264,9 @@ class ContinueWatchingRemovals(
     companion object {
         /** How long the Undo card stays. */
         const val UNDO_MS = 10_000L
+
+        /** How long after an Undo a removal's echo may still come ([isLateEcho]). */
+        const val ECHO_MS = 3_000L
 
         /**
          * Undo may put the old resume point back only while the server has the item as the

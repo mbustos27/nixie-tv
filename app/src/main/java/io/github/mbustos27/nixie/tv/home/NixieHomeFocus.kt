@@ -45,8 +45,7 @@ data class NixieSwapFocus(
  * next [HOLD_FRAMES] frames. A card swapped in its place is a new node: the focus goes with the old one, and the rows'
  * restorer, finding the node it kept gone, hands it to another card, where OK would play another title (Up next's hide,
  * the emulator's Silo pass, 2026-12-08). TV 1.5.1: Remove's Undo too, which asked until one ask was taken: an ask that
- * came before the swap was taken by the Undo card itself, and the card that came back never had the focus (the gate:
- * the next card had it, the row scrolled along to it and the title was off the screen).
+ * came before the swap was taken by the Undo card itself, and the card that came back never had the focus.
  */
 suspend fun requestFocusHeld(
     requester: () -> FocusRequester?,
