@@ -62,6 +62,7 @@ class LibraryBackAtOnceTest {
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val titles = CompletableDeferred<Unit>()
+
     /** How often the library was left: Back past it, or a page asked for (the bar's Home). */
     private var left = 0
 
@@ -205,7 +206,8 @@ class LibraryBackAtOnceTest {
         press(KeyEvent.KEYCODE_DPAD_DOWN)
         assertTrue("Down reached ${focus()} behind the loader", focus().startsWith("[Movie"))
         press(KeyEvent.KEYCODE_DPAD_RIGHT)
-        assertTrue("Right on the bar left the focus on ${focus()}", !focus().startsWith("[Movie") && focus() != "nothing")
+        val next = focus()
+        assertTrue("Right on the bar left the focus on $next", !next.startsWith("[Movie") && next != "nothing")
     }
 
     @Test

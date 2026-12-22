@@ -108,10 +108,7 @@ class HomeForYouTest {
                 forYou.await()
             }
             every { nixieForYouOld() } answers { old }
-            coEvery { nixieForYouAgain(any()) } coAnswers {
-                ask("again")
-                again.await()
-            }
+            coEvery { nixieForYouAgain(any()) } coAnswers { again.also { ask("again") }.await() }
             coEvery { views() } coAnswers {
                 ask("top bar")
                 HomeViews(emptyList())

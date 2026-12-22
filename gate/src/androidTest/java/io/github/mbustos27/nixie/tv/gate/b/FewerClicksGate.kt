@@ -2,10 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.mbustos27.nixie.tv.gate.b
 
+import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.mbustos27.nixie.tv.gate.kit.Fixture
+import io.github.mbustos27.nixie.tv.gate.kit.Gate
 import io.github.mbustos27.nixie.tv.gate.kit.GateRule
 import io.github.mbustos27.nixie.tv.gate.kit.Home
+import io.github.mbustos27.nixie.tv.gate.kit.Nixie
 import io.github.mbustos27.nixie.tv.gate.kit.Remote
 import io.github.mbustos27.nixie.tv.gate.kit.Screen
 import io.github.mbustos27.nixie.tv.gate.kit.check
@@ -31,6 +34,30 @@ class FewerClicksGate {
         check(waitUntil(BACK_MS) { Bar.focused() }) { "Back from the Movies titles left the focus on ${focus()}, not the bar" }
         check(focus().text == Pages.MOVIES_ENTRY) { "Back from the Movies titles put the focus on ${focus()}, not the bar's '${Pages.MOVIES_ENTRY}'" }
         check(Pages.onPage(Pages.MOVIES)) { "Back from the titles left the Movies page: ${Screen.summary()}" }
+        Keys.back()
+        check(waitUntil(BACK_MS) { Home.shown() }) { "Back on the bar did not go home: ${Screen.summary()}" }
+    }
+
+    /**
+     * TV 1.5.1: Back as soon as the page shows, before a title has the focus (from fresh data its titles take longest),
+     * goes to the bar too, not to Home.
+     */
+    @Test fun f4_backAsSoonAsALibraryOpens_goesToTheBar_thenHome() {
+        Nixie.forgetState()
+        Pages.home()
+        Bar.enter()
+        Rows.focusOn(Pages.MOVIES_ENTRY, max = MAX_ACROSS, keyName = "Right") { Keys.right() }
+        Gate.device.pressDPadCenter()
+        check(waitUntil(PAGE_MS) { Pages.onPage(Pages.MOVIES) }) { "OK on Movies did not open it: ${Screen.summary()}" }
+        val at = focus()
+        Log.i("NixieGate", "Back at once, the focus on $at (${at.bounds})")
+        Keys.back()
+        check(waitUntil(BACK_MS) { Bar.focused() }) { "Back at once, from $at, left the focus on ${focus()}, not the bar" }
+        // not taken back by the titles as they come in, and still on Movies
+        Thread.sleep(SETTLE_MS)
+        check(focus().text == Pages.MOVIES_ENTRY && Pages.onPage(Pages.MOVIES)) {
+            "Back at once, from $at, ended on ${focus()}: ${Screen.summary()}"
+        }
         Keys.back()
         check(waitUntil(BACK_MS) { Home.shown() }) { "Back on the bar did not go home: ${Screen.summary()}" }
     }
