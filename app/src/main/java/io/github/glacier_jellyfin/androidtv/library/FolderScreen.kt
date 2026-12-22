@@ -135,6 +135,7 @@ import io.github.glacier_jellyfin.androidtv.ui.PageEdge
 import io.github.glacier_jellyfin.androidtv.ui.UiEvent
 import io.github.glacier_jellyfin.androidtv.ui.runtimeText
 import io.github.mbustos27.nixie.tv.designsystem.asAccentText
+import io.github.mbustos27.nixie.tv.library.NixieBarKeys
 import io.github.mbustos27.nixie.tv.library.nixieFocusFirst
 import java.time.LocalDateTime
 import java.time.YearMonth
@@ -208,9 +209,18 @@ fun FolderScreen(onNavigate: (UiEvent.Navigate) -> Unit, viewModel: FolderViewMo
             if (viewModel.inNavBar) nixieFocusFirst(navFocus, activeView) else nixieFocusFirst(activeView)
         }
     }
+    // Nixie (TV 1.5.1): as in a library, before a card has had the focus (the page loads, is empty or failed) Back at the
+    // top folder went to Home. It goes to the bar, which keeps the focus when the folder comes in.
+    var nixieBar by remember { mutableStateOf(false) }
+    var nixieArrived by remember { mutableStateOf(false) }
+    BackHandler(enabled = viewModel.inNavBar && (!nixieArrived || (!onPage && !nixieBar))) {
+        nixieArrived = true
+        nixieFocusFirst(navFocus)
+    }
     LaunchedEffect(content != null) {
         if (content == null || empty) return@LaunchedEffect
         withFrameNanos { }
+        if (nixieBar && nixieArrived) return@LaunchedEffect // Nixie (TV 1.5.1)
         fun focus(key: String?) = key?.let { requesters[it] }?.let {
             runCatching { it.requestFocus() }.getOrDefault(false)
         } == true
@@ -242,7 +252,13 @@ fun FolderScreen(onNavigate: (UiEvent.Navigate) -> Unit, viewModel: FolderViewMo
     val title = viewModel.title ?: stringResource(LibraryKind.HomeVideos.title)
 
     // A loader covers the page: the remote must not reach the navigation or anything else behind it.
-    Box(Modifier.fillMaxSize().blockKeysWhile(state.loading && content == null, takeFocus = true)) {
+    Box(
+        Modifier.fillMaxSize().blockKeysWhile(
+            state.loading && content == null,
+            takeFocus = true,
+            pass = if (nixieBar && nixieArrived) NixieBarKeys else emptySet(), // Nixie (TV 1.5.1)
+        ),
+    ) {
         when {
             state.loading && content == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 SpinningDiamond(110)
@@ -296,7 +312,10 @@ fun FolderScreen(onNavigate: (UiEvent.Navigate) -> Unit, viewModel: FolderViewMo
                 }
                 val page = Modifier
                     .fillMaxSize()
-                    .onFocusChanged { onPage = it.hasFocus }
+                    .onFocusChanged {
+                        onPage = it.hasFocus
+                        if (it.hasFocus) nixieArrived = true // Nixie (TV 1.5.1)
+                    }
                     .focusRequester(pageFocus)
                 CompositionLocalProvider(LocalFolderAspect provides settings.aspect) {
                     if (gallery) {
@@ -355,8 +374,8 @@ fun FolderScreen(onNavigate: (UiEvent.Navigate) -> Unit, viewModel: FolderViewMo
                 // take a focus request meant for another card, such as Left from the A–Z rail.
                 down = lastFocus?.let { key -> requesters.getOrPut(key) { FocusRequester() } } ?: pageFocus,
                 focusRequester = navFocus,
-                modifier = Modifier.padding(top = 34.dp),
-                backHome = viewModel.inNavBar,
+                modifier = Modifier.padding(top = 34.dp).onFocusChanged { nixieBar = it.hasFocus },
+                backHome = viewModel.inNavBar && nixieArrived, // Nixie (TV 1.5.1)
             )
         }
     }
