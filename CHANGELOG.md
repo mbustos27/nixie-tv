@@ -47,8 +47,8 @@ versions, Glacier's release notes up to that version are kept as the base.
 - The rows don't follow your own taste yet, as they do in Nixie for Windows
 - For you is on Silo only
 - The For you rows are not tried on a real Silo server yet, only on the test server
-- After Undo in Continue watching, the next title can be selected and yours scrolled off the left edge. It is still
-  there, and your place is kept: press Left to get to it. 1.4.1 does the same, in any theme
+- After Undo in Continue watching, your title can be missing from the row for a few seconds, and the next one is
+  selected. 1.4.1 does the same, in any theme
 - Back right after opening a library sometimes goes to Home instead of the top bar. 1.4.1 does the same
 
 ### Checked
