@@ -272,6 +272,11 @@ fun LibraryScreen(
     var nixieBar by remember { mutableStateOf(false) }
     var nixieArrived by remember { mutableStateOf(false) }
     BackHandler(enabled = ((!inToolbar && !nixieBar) || !nixieArrived) && !backToPage) {
+        // Pressed again on the bar before the page was composed anew, which turns this handler off: home, as from the bar.
+        if (nixieArrived && nixieBar) {
+            viewModel.onNav(NavTarget.Home)
+            return@BackHandler
+        }
         nixieArrived = true
         scope.launch {
             // After a jump the list starts at the letter: under the toolbar it starts at the top again.

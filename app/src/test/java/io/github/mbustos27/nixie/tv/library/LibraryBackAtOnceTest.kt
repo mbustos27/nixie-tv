@@ -146,10 +146,12 @@ class LibraryBackAtOnceTest {
 
     private fun frames(n: Int) = repeat(n) { compose.mainClock.advanceTimeByFrame() }
 
-    private fun press(code: Int) {
+    private fun press(code: Int, times: Int = 1) {
         compose.runOnUiThread {
-            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
-            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+            repeat(times) {
+                compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+                compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+            }
         }
         frames(OPEN_FRAMES)
     }
@@ -198,6 +200,16 @@ class LibraryBackAtOnceTest {
 
     @Test
     fun `Back once a title has the focus goes to the bar, then home`() = backGoesToTheBar(20)
+
+    @Test
+    fun `Back twice before the page is drawn again, the focus on the bar already, goes home`() {
+        open()
+        titles.complete(Unit)
+        frames(1)
+        assertTrue("the bar has the focus for a frame: ${focus()}", focus().startsWith("[Movie"))
+        press(KeyEvent.KEYCODE_BACK, times = 2)
+        assertEquals(1, left)
+    }
 
     @Test
     fun `along the bar while the titles load, its entries take the focus, and Down waits`() {

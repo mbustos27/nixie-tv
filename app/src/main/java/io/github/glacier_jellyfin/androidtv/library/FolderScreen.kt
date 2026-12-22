@@ -214,6 +214,11 @@ fun FolderScreen(onNavigate: (UiEvent.Navigate) -> Unit, viewModel: FolderViewMo
     var nixieBar by remember { mutableStateOf(false) }
     var nixieArrived by remember { mutableStateOf(false) }
     BackHandler(enabled = viewModel.inNavBar && (!nixieArrived || (!onPage && !nixieBar))) {
+        // Pressed again on the bar before the page was composed anew, which turns this handler off: home, as from the bar.
+        if (nixieArrived && nixieBar) {
+            viewModel.onNav(NavTarget.Home)
+            return@BackHandler
+        }
         nixieArrived = true
         nixieFocusFirst(navFocus)
     }
