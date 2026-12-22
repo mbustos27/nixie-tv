@@ -24,6 +24,7 @@ import io.github.mbustos27.nixie.tv.data.NixieForYouRow
 import io.github.mbustos27.nixie.tv.data.NixieWatchlistRow
 import io.github.mbustos27.nixie.tv.data.SavedHome
 import io.github.mbustos27.nixie.tv.data.SavedHomePage
+import io.github.mbustos27.nixie.tv.data.UserDataChange
 import io.github.mbustos27.nixie.tv.silo.SiloCard
 import io.github.mbustos27.nixie.tv.silo.SiloRowTitles
 import io.mockk.coEvery
@@ -79,6 +80,7 @@ class HomeForYouTest {
     private var again = CompletableDeferred<NixieForYouAgain?>()
     private var kept = 0
     private val pages: MutableList<SavedHomePage> = CopyOnWriteArrayList()
+    private val liveChanges = MutableSharedFlow<UserDataChange>(extraBufferCapacity = 1)
     private val stopped = MutableSharedFlow<UUID>(extraBufferCapacity = 1)
 
     @Before
@@ -126,7 +128,7 @@ class HomeForYouTest {
             every { stopped } returns this@HomeForYouTest.stopped
         }
         val details = mockk<DetailRepository>(relaxed = true) { every { playedChanged } returns MutableSharedFlow() }
-        val live = mockk<LiveUpdates>(relaxed = true) { every { live.changes } returns MutableSharedFlow() }
+        val live = mockk<LiveUpdates>(relaxed = true) { every { live.changes } returns liveChanges }
         val saved = mockk<SavedHome>(relaxed = true) {
             every { read(any()) } returns null
             every { write(any(), any()) } answers { pages += secondArg<SavedHomePage>() }
@@ -227,6 +229,47 @@ class HomeForYouTest {
         settle { pages.last().content.nixieExtras.forYou == listOf(morning) }
         assertEquals("saved for the next start", listOf(morning), pages.last().content.nixieExtras.forYou)
         assertEquals(before, asked("continue watching"))
+    }
+
+    /** A wake whose live updates have Home read again while Silo is still making the new rows. */
+    private fun wakeThenReload(model: HomeViewModel) {
+        model.nixieAwake { false }
+        settle { asked("again") == 1 }
+        val before = asked("continue watching")
+        liveChanges.tryEmit(UserDataChange.quietReload())
+        settle { asked("continue watching") > before }
+        assertEquals("the live updates had Home read again", before + 1, asked("continue watching"))
+    }
+
+    @Test
+    fun `a wake's own reload does not lose the new ranking when its rows come late`() {
+        val model = afterANight()
+        wakeThenReload(model)
+        settle { asked("again") == 2 }
+        again.complete(NixieForYouAgain(listOf(morning)) { kept++ })
+        settle { model.shown() == listOf(morning) }
+        assertEquals(listOf(morning), model.shown())
+        assertEquals(1, kept)
+
+        // once a wake: the next reload ranks nothing
+        val before = asked("continue watching")
+        liveChanges.tryEmit(UserDataChange.quietReload())
+        settle(5_000) { asked("continue watching") > before }
+        settle(300)
+        assertEquals(before + 1, asked("continue watching"))
+        assertEquals(2, asked("again"))
+    }
+
+    @Test
+    fun `Home left during a wake's reload, the ranking is not started again`() {
+        val model = afterANight()
+        forYou = CompletableDeferred() // the reload is still under way
+        wakeThenReload(model)
+        model.nixieLeft()
+        forYou.complete(listOf(row))
+        settle(500)
+        assertEquals(1, asked("again"))
+        assertEquals(listOf(row), model.shown())
     }
 
     @Test

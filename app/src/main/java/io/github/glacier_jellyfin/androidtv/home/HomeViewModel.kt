@@ -148,6 +148,7 @@ class HomeViewModel @Inject constructor(
     private var nixieLoaded = false
     private var nixieRun: Job? = null
     private var nixieAgain: Job? = null // Nixie (TV 1.5.1): the For you rows ranked again (nixieAwake)
+    private var nixieDue: (() -> Boolean)? = null // Nixie (TV 1.5.1): that ranking is still to come; its inRow
     private var nixieAllIn = false // Nixie (TV 1.5): a load ran to its end, every part of Home asked
     val nixieTimes = NixieHomeTimes(
         nixieStartLine,
@@ -204,14 +205,22 @@ class HomeViewModel @Inject constructor(
     /**
      * Nixie (TV 1.5.1): the app came back to the front with Home on it, after a night's standby say. An old For you
      * ranking is made anew, once: the rows change together when it is in, and stay as they are when it can't be read,
-     * when Home was left meanwhile ([nixieLeft]) or while [inRow] says that a row they would move has the focus.
+     * when Home was left meanwhile ([nixieLeft]) or while [inRow] says that a row they would move has the focus. A load
+     * that starts meanwhile (a wake's live updates ask for one about 2 s later) goes first, then the ranking.
      */
     fun nixieAwake(inRow: () -> Boolean) {
         if (_state.value.content == null || inRow() || !repository.nixieForYouOld()) return
+        nixieDue = inRow
+        nixieRankAgain(inRow)
+    }
+
+    private fun nixieRankAgain(inRow: () -> Boolean) {
         nixieAgain?.cancel()
         nixieAgain = viewModelScope.launch {
             nixieRun?.join()
-            val again = repository.nixieForYouAgain(localNow()) ?: return@launch
+            val answer = repository.nixieForYouAgain(localNow())
+            nixieDue = null // once a wake, whatever came of it
+            val again = answer ?: return@launch
             val content = _state.value.content ?: return@launch
             if (inRow()) return@launch
             again.shown()
@@ -224,6 +233,7 @@ class HomeViewModel @Inject constructor(
 
     /** Nixie (TV 1.5.1): Home gives way to a page or the background: Back finds its rows as they were. */
     fun nixieLeft() {
+        nixieDue = null
         nixieAgain?.cancel()
     }
 
@@ -327,6 +337,7 @@ class HomeViewModel @Inject constructor(
             nixieAllIn = true // Nixie (TV 1.5): a load of the two rows only follows one of every part
             nixieSave(savedKey, done.content)
         }
+        nixieDue?.let(::nixieRankAgain) // Nixie (TV 1.5.1): the ranking this load ended, after it
     }
 
     /** Nixie (TV 1.5): the load under way gives way to a new one, of every part of Home ([whole]) or its two rows. */
@@ -353,6 +364,7 @@ class HomeViewModel @Inject constructor(
      * is signed in". A load under way ends, none starts, and the screen gives way ([nixieLeave]).
      */
     private fun nixieSignedOut() {
+        nixieLeft() // Nixie (TV 1.5.1)
         nixieRun?.cancel()
         nixieRun = null
         _state.update { it.copy(loading = false, failed = false, nixieSignedOut = true) }
