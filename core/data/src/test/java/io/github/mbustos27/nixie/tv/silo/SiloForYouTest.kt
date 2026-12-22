@@ -38,11 +38,12 @@ class SiloForYouTest {
 
     private fun cards(ids: IntRange, type: String = "movie") = ids.map { card("$it", type) }
 
-    private fun rows(vararg rows: String): List<NixieForYouRow> {
+    private val mapper by lazy { SiloMapper("http://silo.test", SiloIdMap(folder.newFolder(), "srv-1")) }
+
+    private fun rows(vararg rows: String, places: SiloForYouPlaces = SiloForYouPlaces()): List<NixieForYouRow> {
         val doc = SiloJson.parseToJsonElement("""{"items":[${rows.joinToString(",")}]}""")
             .siloAs(SiloTasteRows.serializer())
-        val mapper = SiloMapper("http://silo.test", SiloIdMap(folder.newFolder(), "srv-1"))
-        return runBlocking { SiloForYou.rowsOf(doc, today, mapper::item) { it } }
+        return runBlocking { SiloForYou.rowsOf(doc, today, mapper::item, places) { it } }
     }
 
     private fun titles(row: NixieForYouRow) = row.items.map { it.title.removePrefix("T") }
@@ -171,5 +172,50 @@ class SiloForYouTest {
         val shown = rows(*(1..6).map { n -> row("r$n", "Row $n", "cluster", cards(n * 10..n * 10 + 7)) }.toTypedArray())
         assertEquals(SiloForYou.ROWS_MOST, shown.size)
         assertTrue(shown.all { it.items.size >= SiloForYou.FEWEST })
+    }
+
+    // ---- read again in the same session
+
+    private fun begun(id: String) = card(id, more = ""","position_seconds":60,"duration_seconds":3600""")
+
+    @Test
+    fun aTitleStartedKeepsItsPlace_goneOnesDropOut_newOnesGoToTheEnd() {
+        val places = SiloForYouPlaces()
+        rows(row("0", "One", "cluster", cards(1..10)), places = places)
+        val best = card("99", more = ""","rating_tmdb":9.9""")
+        val again = listOf(best, begun("1")) + cards(2..10).filterNot { "\"4\"" in it }
+        val shown = rows(row("0", "One", "cluster", again), places = places)
+        assertEquals(listOf("1", "2", "3", "5", "6", "7", "8", "9", "10", "99"), titles(shown[0]))
+        assertEquals("a new session ranks anew", "99", titles(rows(row("0", "One", "cluster", again))[0]).first())
+    }
+
+    @Test
+    fun aRowShownStaysWithFewerThanTheFewest_andGoesWithItsLastTitle() {
+        val places = SiloForYouPlaces()
+        rows(row("0", "One", "cluster", cards(1..8)), places = places)
+        val shown = rows(row("0", "One", "cluster", listOf(begun("1"), card("2"))), places = places)
+        assertEquals(listOf("1", "2"), titles(shown.single()))
+        assertEquals(0, rows(row("0", "One", "cluster", emptyList()), places = places).size)
+    }
+
+    @Test
+    fun rowsShownKeepTheirPlacesAndTitles_whenSiloListsThemInAnotherOrder() {
+        val places = SiloForYouPlaces()
+        val first = rows(
+            row("0", "One", "cluster", cards(1..20)),
+            row("1", "Two", "cluster", cards(11..30)),
+            places = places,
+        )
+        assertEquals((17..30).map { "$it" }, titles(first[1]))
+        // Silo's keys are places: they changed with the order. A title of the first row was played to the end.
+        val again = rows(
+            row("0", "New", "cluster", cards(41..50)),
+            row("1", "Two", "cluster", cards(11..30)),
+            row("2", "One", "cluster", cards(2..20)),
+            places = places,
+        )
+        assertEquals(listOf("One", "Two", "New"), again.map { it.label })
+        assertEquals("no title comes over from the second row", (2..16).map { "$it" }, titles(again[0]))
+        assertEquals((17..30).map { "$it" }, titles(again[1]))
     }
 }

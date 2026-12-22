@@ -576,7 +576,7 @@ class SiloRowsTest {
         }
         val extras = load(LocalDate.of(2026, 7, 1)).content.nixieExtras
         assertEquals(listOf(SiloRows.ROW_MOST, 9), extras.forYou.map { it.items.size })
-        assertEquals("See all on the long row only", setOf(NixieRowIds.forYou(0)), extras.more)
+        assertEquals("See all on the long row only", setOf(NixieRowIds.forYou("Because you enjoy Drama")), extras.more)
 
         // By now Silo lists another row first, under the first one's old key.
         silo.routes[route] = { r ->
@@ -586,9 +586,9 @@ class SiloRowsTest {
                 Triple("1", "Because you enjoy Drama", films(minOf(limit, 40), "d")),
             )
         }
-        val row = extras.forYou.first()
+        val (id, row) = extras.forYouRows().first()
         val seeAll = NixieSeeAll(manager, ages, settings)
-        val all = runBlocking { seeAll.titles(NixieRowIds.forYou(0), key = row.key, label = row.label) }
+        val all = runBlocking { seeAll.titles(id, key = row.key, label = row.label) }
         assertEquals(40, all.items.size)
         assertTrue("the Drama row's titles", all.items.all { it.title.startsWith("Film d") })
         assertEquals(
@@ -597,8 +597,33 @@ class SiloRowsTest {
         )
 
         // A row Silo dropped since is empty (the page says so), never another row's titles.
-        val gone = runBlocking { seeAll.titles(NixieRowIds.forYou(0), key = "0", label = "Because you enjoy War") }
+        val war = "Because you enjoy War"
+        val gone = runBlocking { seeAll.titles(NixieRowIds.forYou(war), key = "0", label = war) }
         assertTrue(gone.items.isEmpty())
+    }
+
+    @Test
+    fun `a title started from See all stays where it was, there and on Home`() {
+        fun row(vararg started: String): Pair<Int, String> {
+            val cards = films(30, "d").map { film ->
+                val id = film.getValue("content_id").toString().trim('"')
+                if (id in started) card(id, "Started", position = 60.0) else film
+            }
+            return taste(Triple("0", "Because you enjoy Drama", cards))
+        }
+        val route = "GET /api/v2/recommendations/for-you/rows"
+        silo.routes[route] = { row() }
+        val home = load(LocalDate.of(2026, 7, 1)).content.nixieExtras.forYouRows().single()
+        val seeAll = NixieSeeAll(manager, ages, settings)
+        fun all() = runBlocking { seeAll.titles(home.first, key = home.second.key, label = home.second.label) }.items
+        val before = all().map { it.id }
+        assertEquals("Home's titles come first", home.second.items.map { it.id }, before.take(SiloRows.ROW_MOST))
+
+        silo.routes[route] = { row("movie-tmdb-d1", "movie-tmdb-d20") }
+        assertEquals(before, all().map { it.id })
+        assertEquals("Started", all().first().title)
+        val again = load(LocalDate.of(2026, 7, 1)).content.nixieExtras.forYou.single()
+        assertEquals(home.second.items.map { it.id }, again.items.map { it.id })
     }
 
     @Test
@@ -610,7 +635,7 @@ class SiloRowsTest {
         }
         val extras = load(LocalDate.of(2026, 7, 1)).content.nixieExtras
         assertEquals(listOf(SiloRows.ROW_MOST), extras.forYou.map { it.items.size })
-        assertEquals(setOf(NixieRowIds.forYou(0)), extras.more)
+        assertEquals(setOf(NixieRowIds.forYou("Because you enjoy Drama")), extras.more)
     }
 
     @Test

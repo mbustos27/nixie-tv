@@ -18,7 +18,11 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -64,8 +68,8 @@ import io.github.mbustos27.nixie.tv.designsystem.asAccentText
 /** A card's focus key in the watchlist row. */
 private fun nixieWatchlistKey(item: MediaItem): String = "nixie-watchlist-${item.id}"
 
-/** A card's focus key in For you row number [slot]. */
-private fun nixieForYouKey(slot: Int, item: MediaItem): String = "nixie-foryou-$slot-${item.id}"
+/** A card's focus key in For you row [row] (its id). */
+private fun nixieForYouKey(row: String, item: MediaItem): String = "nixie-$row-${item.id}"
 
 /** A card's focus key in [holiday]'s row (a title may be in two holidays' rows). */
 private fun nixieSeasonalKey(holiday: NixieHoliday, item: MediaItem): String =
@@ -81,9 +85,10 @@ internal fun nixieSeeAllKeys(content: HomeContent?, row: String): List<String> =
 /**
  * TV 1.2 (rows): every row Home can show past Up next (the watchlist's, then each holiday's in Nixie's order), by
  * NixieRowIds, with its cards' focus keys in order and See all's last; none for a row not shown, null before the
- * content. Every holiday has its entry the whole year, so a row that goes is still there to hand its focus on.
+ * content. Every holiday has its entry the whole year, so a row that goes is still there to hand its focus on; TV 1.5:
+ * so do the For you rows Home showed before ([forYouBefore], their ids in order), each in its old place.
  */
-fun nixieExtraRows(content: HomeContent?): Map<String, List<String>?> {
+fun nixieExtraRows(content: HomeContent?, forYouBefore: List<String> = emptyList()): Map<String, List<String>?> {
     val extras = content?.nixieExtras
 
     // a row with no card is not shown, nor is its See all
@@ -92,15 +97,9 @@ fun nixieExtraRows(content: HomeContent?): Map<String, List<String>?> {
 
     val rows = LinkedHashMap<String, List<String>?>()
     rows[NixieRowIds.WATCHLIST] = extras?.let { keys(NixieRowIds.WATCHLIST, it.watchlist.map(::nixieWatchlistKey)) }
-    // TV 1.5 (For you): Silo's taste rows, in slots, each there the whole year like a holiday's
-    for (slot in 0 until NixieRowIds.FOR_YOU_MOST) {
-        val id = NixieRowIds.forYou(slot)
-        rows[id] = extras?.let { e ->
-            keys(
-                id,
-                e.forYou.getOrNull(slot)?.items.orEmpty().map { nixieForYouKey(slot, it) },
-            )
-        }
+    val forYou = extras?.forYouRows().orEmpty().toMap()
+    NixieRowIds.withGone(forYouBefore, forYou.keys.toList()).forEach { id ->
+        rows[id] = extras?.let { keys(id, forYou[id]?.items.orEmpty().map { nixieForYouKey(id, it) }) }
     }
     NixieHoliday.entries.forEach { holiday ->
         val id = NixieRowIds.seasonal(holiday)
@@ -189,9 +188,8 @@ fun NixieExtraRows(
         }
     }
     // TV 1.5 (For you): Silo's taste rows, each with Silo's own words as its title
-    extras.forYou.filter { it.items.isNotEmpty() }.take(NixieRowIds.FOR_YOU_MOST).forEachIndexed { slot, row ->
+    extras.forYouRows().forEachIndexed { slot, (id, row) ->
         val at = index++
-        val id = NixieRowIds.forYou(slot)
         key(id) {
             NixieExtraRow(
                 title = row.label,
@@ -206,7 +204,7 @@ fun NixieExtraRows(
                 view = view,
                 onOpen = onOpen,
                 onSeeAll = onSeeAll,
-                cardModifier = { cardModifier(it, nixieForYouKey(slot, it)) },
+                cardModifier = { cardModifier(it, nixieForYouKey(id, it)) },
                 seeAllModifier = seeAllModifier,
             )
         }
@@ -255,12 +253,23 @@ private fun NixieExtraRow(
         view.register(row, state)
         onDispose { view.register(row, null) }
     }
-    MediaRow(title = title, index = index, state = state, modifier = modifier) {
+    // TV 1.5: a focused card that a change in the row left partly off the screen comes back in, as in the first two rows
+    var focused by remember { mutableStateOf<String?>(null) }
+    var hasFocus by remember { mutableStateOf(false) }
+    NixieFocusedCardInView(state, items.map { it.id }, { focused }, { hasFocus })
+    val focusable = { card: Modifier, id: String -> card.onFocusChanged { if (it.isFocused) focused = id } }
+    MediaRow(
+        title = title,
+        index = index,
+        state = state,
+        modifier = modifier.onFocusChanged { hasFocus = it.hasFocus },
+    ) {
         items(items, key = { it.id }) { item ->
-            NixieTitleCard(item, onClick = { onOpen(item) }, modifier = cardModifier(item))
+            val card = focusable(cardModifier(item), item.id.toString())
+            NixieTitleCard(item, onClick = { onOpen(item) }, modifier = card)
         }
         seeAll(row, extras.more) {
-            NixieSeeAllCard(onClick = { onSeeAll(it) }, modifier = seeAllModifier(it))
+            NixieSeeAllCard(onClick = { onSeeAll(it) }, modifier = focusable(seeAllModifier(it), it))
         }
     }
 }

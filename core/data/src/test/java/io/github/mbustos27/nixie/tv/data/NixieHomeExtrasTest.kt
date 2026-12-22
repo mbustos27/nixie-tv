@@ -165,7 +165,7 @@ class NixieHomeExtrasTest {
         val shown = content(NixieHomeExtras(more = setOf(NixieRowIds.WATCHLIST)))
             .withExtras(NixieExtrasAnswer(null, null, listOf(row("a", true), row("b", false), row("c", true))))
         assertEquals(
-            setOf(NixieRowIds.WATCHLIST, NixieRowIds.forYou(0), NixieRowIds.forYou(2)),
+            setOf(NixieRowIds.WATCHLIST, NixieRowIds.forYou("a"), NixieRowIds.forYou("c")),
             shown.nixieExtras.more,
         )
         assertEquals("a failed read keeps them", shown, shown.withExtras(NixieExtrasAnswer(null, null, null)))
@@ -208,7 +208,7 @@ class NixieHomeExtrasTest {
             more = setOf(
                 NixieRowIds.CONTINUE,
                 NixieRowIds.WATCHLIST,
-                NixieRowIds.forYou(0),
+                NixieRowIds.forYou("Because you enjoy Drama"),
                 NixieRowIds.seasonal(NixieHoliday.Christmas),
             ),
         )
@@ -225,7 +225,7 @@ class NixieHomeExtrasTest {
         assertEquals(emptyList<NixieSeasonalRow>(), later.content.nixieExtras.seasonal)
         assertEquals(extras.forYou, later.content.nixieExtras.forYou)
         assertEquals(
-            setOf(NixieRowIds.CONTINUE, NixieRowIds.WATCHLIST, NixieRowIds.forYou(0)),
+            setOf(NixieRowIds.CONTINUE, NixieRowIds.WATCHLIST, NixieRowIds.forYou("Because you enjoy Drama")),
             later.content.nixieExtras.more,
         )
     }

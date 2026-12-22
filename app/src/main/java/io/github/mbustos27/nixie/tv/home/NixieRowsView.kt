@@ -186,7 +186,8 @@ fun NixieRowsViewport(
         view.laidOut(tops, bottoms, viewport)
         val width = (placeables.maxOfOrNull { it.width } ?: 0).coerceIn(constraints.minWidth, constraints.maxWidth)
         val height = viewport.coerceIn(constraints.minHeight, constraints.maxHeight)
-        val shift = moved.coerceIn(0, max(0, y - viewport))
+        // a move that follows the rows is taken as they are laid out: [moved] has it a frame later
+        val shift = (if (view.follows) view.offset else moved).coerceIn(0, max(0, y - viewport))
         layout(width, height) {
             placeables.forEachIndexed { i, p -> p.place(0, tops[i] - shift) }
         }

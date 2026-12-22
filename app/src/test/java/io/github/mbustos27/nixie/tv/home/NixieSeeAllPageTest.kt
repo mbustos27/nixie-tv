@@ -180,7 +180,8 @@ class NixieSeeAllPageTest(private val theme: NixieThemeId) {
 
     @Test
     fun `a For you row's page has Silo's words as its title`() {
-        page(NixieRowIds.forYou(1), NixieSeeAllState(titles, loading = false), label = "Because you enjoy Drama")
+        val label = "Because you enjoy Drama"
+        page(NixieRowIds.forYou(label), NixieSeeAllState(titles, loading = false), label = label)
 
         assertTrue(shown("Because you enjoy Drama"))
         compose.onNodeWithText("Salt Flats").assertIsFocused()

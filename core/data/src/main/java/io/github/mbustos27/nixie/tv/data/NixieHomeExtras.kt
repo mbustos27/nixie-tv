@@ -69,6 +69,7 @@ data class NixieSeasonalRow(
  * and its titles in Silo's order.
  */
 data class NixieForYouRow(
+    /** Silo's key for the row: only its place among Silo's rows, so [label] is what says which row it is. */
     val key: String,
     val label: String,
     val items: List<MediaItem>,
@@ -91,7 +92,11 @@ data class NixieHomeExtras(
     val forYou: List<NixieForYouRow> = emptyList(),
     val more: Set<String> = emptySet(),
     val nextInContinue: Boolean = false,
-)
+) {
+    /** The For you rows Home shows (none without a title), each with its id ([NixieRowIds.forYou]). */
+    fun forYouRows(): List<Pair<String, NixieForYouRow>> = NixieRowIds.forYou(forYou.map { it.label }).zip(forYou)
+        .filter { it.second.items.isNotEmpty() }.take(NixieRowIds.FOR_YOU_MOST)
+}
 
 /**
  * TV 1.2 (rows): one read of the extras ([HomeParts.nixieExtras]); a part that failed is null, so Home keeps what it
@@ -113,11 +118,29 @@ object NixieRowIds {
     /** TV 1.5 (For you): Silo's taste rows Home shows at most. */
     const val FOR_YOU_MOST = 3
 
-    /** The id of For you row number [slot]. */
-    fun forYou(slot: Int): String = FOR_YOU + slot
+    /**
+     * The ids of For you rows with these [labels]: Silo's words, which stay with a row when its place changes (Silo's
+     * own key is that place); a second row of the same words is told apart by its number.
+     */
+    fun forYou(labels: List<String>): List<String> = labels.mapIndexed { at, label ->
+        val twins = labels.take(at).count { it == label }
+        FOR_YOU + label + if (twins == 0) "" else "#$twins"
+    }
+
+    /** The id of the For you row with this [label]. */
+    fun forYou(label: String): String = forYou(listOf(label)).single()
 
     /** Whether [id] is a For you row's. */
     fun isForYou(id: String): Boolean = id.startsWith(FOR_YOU)
+
+    /** The rows [now], with the ones of [before] that are gone each still after the row it came after. */
+    fun withGone(before: List<String>, now: List<String>): List<String> {
+        val all = now.toMutableList()
+        before.forEachIndexed { at, row ->
+            if (row !in all) all.add(if (at == 0) 0 else all.indexOf(before[at - 1]) + 1, row)
+        }
+        return all
+    }
 
     private const val FOR_YOU = "for-you-"
     private const val SEASONAL = "seasonal-"
@@ -157,7 +180,7 @@ fun HomeContent.withExtras(answer: NixieExtrasAnswer): HomeContent {
     }
     answer.forYou?.let { rows ->
         val others = extras.more.filterNotTo(HashSet(), NixieRowIds::isForYou)
-        val more = rows.withIndex().filter { it.value.more }.map { NixieRowIds.forYou(it.index) }
+        val more = NixieRowIds.forYou(rows.map { it.label }).zip(rows).filter { it.second.more }.map { it.first }
         extras = extras.copy(forYou = rows, more = others + more)
     }
     return copy(nixieExtras = extras)

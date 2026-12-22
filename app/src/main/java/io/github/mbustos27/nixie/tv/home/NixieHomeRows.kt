@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
@@ -428,7 +429,11 @@ fun NixieKeepRowsFocus(
     inExtraRow: (String) -> Boolean = { false },
 ) {
     val rows = nixieRows(content)
-    val extras = nixieExtraRows(content)
+    // TV 1.5: the For you rows shown so far, also while another page is on top: one that goes hands its focus on
+    var forYou by rememberSaveable { mutableStateOf("") }
+    val before = forYou.split(KEY_SEPARATOR).filter { it.isNotEmpty() }
+    val extras = nixieExtraRows(content, before)
+    SideEffect { forYou = extras.keys.filter(NixieRowIds::isForYou).joinToString(KEY_SEPARATOR) }
     // every row's keys in the page's order: where the focus goes when its own row has no card left
     val order = rows.values.toList() + extras.values.toList()
     rows.entries.forEachIndexed { index, (row, keys) ->

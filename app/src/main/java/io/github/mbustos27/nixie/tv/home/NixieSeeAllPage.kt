@@ -102,7 +102,7 @@ data class NixieSeeAllRoute(
     companion object {
         /** See all of [row] as [extras] show it. */
         fun of(row: String, extras: NixieHomeExtras): NixieSeeAllRoute {
-            val forYou = extras.forYou.withIndex().firstOrNull { NixieRowIds.forYou(it.index) == row }?.value
+            val forYou = extras.forYouRows().firstOrNull { it.first == row }?.second
             return NixieSeeAllRoute(row, forYou?.key.orEmpty(), forYou?.label.orEmpty())
         }
     }

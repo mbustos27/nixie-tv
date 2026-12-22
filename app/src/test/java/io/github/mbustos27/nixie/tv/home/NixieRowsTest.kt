@@ -88,9 +88,6 @@ class NixieRowsTest {
                     "nixie-watchlist-${UUID(4, 6)}",
                     "nixie-see-all-watchlist",
                 ),
-                "for-you-0" to emptyList(),
-                "for-you-1" to emptyList(),
-                "for-you-2" to emptyList(),
                 "seasonal-thanksgiving" to emptyList(),
                 "seasonal-christmas" to listOf("nixie-seasonal-christmas-${UUID(4, 7)}"),
                 "seasonal-halloween" to emptyList(),
@@ -101,7 +98,7 @@ class NixieRowsTest {
     }
 
     @Test
-    fun `Silo's For you rows are kept by slot, each with its cards' keys and no See all`() {
+    fun `Silo's For you rows are kept by their words, each with its cards' keys, a gone one in its place`() {
         val content = HomeContent(
             libraries = emptyList(),
             continueWatching = listOf(item(1)),
@@ -116,11 +113,23 @@ class NixieRowsTest {
         )
         val rows = nixieExtraRows(content)
         assertEquals(
-            listOf("nixie-foryou-0-${UUID(4, 8)}", "nixie-foryou-0-${UUID(4, 9)}"),
-            rows[NixieRowIds.forYou(0)],
+            listOf("nixie-for-you-Slow dramas-${UUID(4, 10)}"),
+            rows[NixieRowIds.forYou("Slow dramas")],
         )
-        assertEquals(listOf("nixie-foryou-1-${UUID(4, 10)}"), rows[NixieRowIds.forYou(1)])
-        assertEquals("a slot with no row has no card", emptyList<String>(), rows[NixieRowIds.forYou(2)])
+        assertEquals(2, rows[NixieRowIds.forYou("Because you watched X")]?.size)
+        val shown = rows.keys.filter(NixieRowIds::isForYou)
+        val before = listOf(NixieRowIds.forYou("Gone"), shown[1], NixieRowIds.forYou("Gone too"), shown[0])
+        val kept = nixieExtraRows(content, before)
+        assertEquals(
+            listOf(before[0], shown[0], shown[1], before[2]),
+            kept.keys.filter(NixieRowIds::isForYou),
+        )
+        assertEquals("a gone row has no card", emptyList<String>(), kept[before[0]])
+        assertEquals(
+            "two rows of the same words",
+            listOf("for-you-Crime", "for-you-Crime#1"),
+            NixieRowIds.forYou(listOf("Crime", "Crime")),
+        )
         assertTrue("Home has cards to focus", nixieHasCards(content))
     }
 

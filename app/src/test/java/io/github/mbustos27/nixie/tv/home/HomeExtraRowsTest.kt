@@ -487,6 +487,62 @@ class HomeExtraRowsTest(private val theme: NixieThemeId) {
     }
 
     @Test
+    fun `For you rows that come late never draw the focused card out of its place, not for one frame`() {
+        home(listOf(harbour), listOf(signal))
+        compose.onNodeWithText("The Last Sleigh").requestFocus()
+        settle()
+        val at = span("The Last Sleigh").start
+
+        val late = extras.copy(forYou = listOf("Drama", "Crime", "War").map { forYou(it, 8) })
+        state.value = state.value.copy(content = state.value.content?.copy(nixieExtras = late))
+        repeat(FRAMES) { frame ->
+            compose.mainClock.advanceTimeByFrame()
+            assertEquals("frame $frame", at, span("The Last Sleigh").start, 1f)
+        }
+        assertTrue("the rows are in", exists(NixieExtrasTags.forYou(2)))
+    }
+
+    @Test
+    fun `the focus stays on its card when a For you row above goes or the rows change places`() {
+        val (drama, crime, war) = listOf("Drama", "Crime", "War").map { forYou(it, 4) }
+        home(listOf(harbour), listOf(signal), extras.copy(forYou = listOf(drama, crime, war)))
+        compose.onNodeWithText("Crime 3").requestFocus()
+        settle()
+
+        reload(extras.copy(forYou = listOf(crime, war)))
+        compose.onNodeWithText("Crime 3").assertIsFocused()
+        assertTrue(inPlace("Crime 3"))
+
+        reload(extras.copy(forYou = listOf(war, crime)))
+        compose.onNodeWithText("Crime 3").assertIsFocused()
+        assertTrue(inPlace("Crime 3"))
+
+        // Its own row goes: the row after it takes the focus, not the holiday's.
+        reload(extras.copy(forYou = listOf(drama, crime, war)))
+        reload(extras.copy(forYou = listOf(drama, war)))
+        compose.onNodeWithText("War 1").assertIsFocused()
+    }
+
+    @Test
+    fun `a For you card that keeps the focus comes back in view when the cards before it change`() {
+        val row = forYou("Drama", 12)
+        home(listOf(harbour), listOf(signal), extras.copy(forYou = listOf(row)))
+        compose.onNodeWithText("Drama 1").requestFocus()
+        settle()
+        repeat(5) { press(KEYCODE_DPAD_RIGHT) }
+        compose.onNodeWithText("Drama 6").assertIsFocused()
+
+        // The first cards on screen went to the row's end, and the focused one is the row's first now.
+        val moved = row.copy(items = row.items.drop(5) + row.items.take(5))
+        reload(extras.copy(forYou = listOf(moved)))
+
+        compose.onNodeWithText("Drama 6").assertIsFocused()
+        val node = compose.onNodeWithText("Drama 6").fetchSemanticsNode()
+        val width = compose.activity.resources.displayMetrics.widthPixels
+        assertTrue("wholly on screen", node.positionInRoot.x >= 0 && node.positionInRoot.x + node.size.width <= width)
+    }
+
+    @Test
     fun `For you rows gone on a reload hand the focus on`() {
         val three = listOf("Drama", "Crime", "War").map { forYou(it, 3) }
         home(listOf(harbour), listOf(signal), extras.copy(forYou = three))
@@ -501,7 +557,8 @@ class HomeExtraRowsTest(private val theme: NixieThemeId) {
     @Test
     fun `See all of a For you row opens the page with Silo's key and words`() {
         val rows = listOf(forYou("Drama", 3), forYou("Crime", 3, more = true))
-        home(listOf(harbour), listOf(signal), extras.copy(forYou = rows, more = setOf(NixieRowIds.forYou(1))))
+        val more = setOf(NixieRowIds.forYou("Because you enjoy Crime"))
+        home(listOf(harbour), listOf(signal), extras.copy(forYou = rows, more = more))
         compose.onNodeWithText("Crime 3").requestFocus()
         settle()
         press(KEYCODE_DPAD_RIGHT)
@@ -509,7 +566,7 @@ class HomeExtraRowsTest(private val theme: NixieThemeId) {
         press(KEYCODE_DPAD_CENTER)
 
         assertEquals(
-            listOf(NixieSeeAllRoute(NixieRowIds.forYou(1), "Crime", "Because you enjoy Crime")),
+            listOf(NixieSeeAllRoute(NixieRowIds.forYou("Because you enjoy Crime"), "Crime", "Because you enjoy Crime")),
             navigated.map { it.route },
         )
     }
@@ -574,6 +631,9 @@ class HomeExtraRowsTest(private val theme: NixieThemeId) {
     companion object {
         /** The screen's height in px (1080p). */
         private const val SCREEN = 1080f
+
+        /** Frames looked at after a change. */
+        const val FRAMES = 6
 
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")

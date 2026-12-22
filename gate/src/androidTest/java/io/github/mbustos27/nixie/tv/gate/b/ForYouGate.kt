@@ -16,6 +16,7 @@ import io.github.mbustos27.nixie.tv.gate.kit.fail
 import io.github.mbustos27.nixie.tv.gate.kit.waitUntil
 import java.net.HttpURLConnection
 import java.net.URL
+import kotlin.math.abs
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Rule
@@ -25,6 +26,7 @@ import org.junit.runner.RunWith
 /**
  * TV 1.5: Home's For you rows on a Silo profile (the TV's Silo-native fake, with three taste clusters). The remote walks
  * down through all three and back up, each row keeps its own card, and Back from a title's page returns to its card.
+ * Part of a title played, on Home or in See all, and Back: its card has the focus where it was.
  * A row that holds more than Home shows ends with See all, whose page has Silo's words as its title and more titles than
  * Home; a profile with one taste cluster has one row and no gap below it. (A Jellyfin profile: RowsGate's
  * home_endsAtUpNext_withNoForYouRows.)
@@ -105,6 +107,37 @@ class ForYouGate {
         }
     }
 
+    @Test fun partOfATitlePlayed_backReturnsToItsCard_onHomeAndInSeeAll() {
+        tasteRows(ROWS)
+        signIn()
+        Themes.wear(Gate.theme)
+        val row = toForYou()
+        val first = card()
+        val place = left()
+        playPart(first)
+        check(waitUntil(PAGE_MS) { card() == first && forYouRow() == row }) {
+            "Back from playing '$first' did not return to it in '$row': ${Screen.summary()}"
+        }
+        stays(first, place)
+
+        // See all, whose first title is another one not started: the focus goes to it and comes back to it.
+        repeat(HOME_CARDS) { Remote.right() }
+        check(card() == SEE_ALL) { "'$row' did not end with See all: '${card()}'" }
+        Remote.ok()
+        check(waitUntil(PAGE_MS) { counted() != null && card() == first }) {
+            "See all of '$row' does not start with '$first', as Home does: '${card()}'"
+        }
+        Remote.right()
+        val second = card()
+        check(second != first && onScreen()) { "Right did not move along See all: ${Screen.summary()}" }
+        val placeInAll = left()
+        playPart(second)
+        check(waitUntil(PAGE_MS) { counted() != null && card() == second }) {
+            "Back from playing '$second' did not return to it in See all: ${Screen.summary()}"
+        }
+        stays(second, placeInAll)
+    }
+
     @Test fun oneTasteCluster_hasOneRow_andNoGapBelowIt() {
         tasteRows(1)
         signIn()
@@ -120,6 +153,35 @@ class ForYouGate {
         }
         check(forYouRow() == row) { "Up did not come back to '$row': ${Screen.summary()}" }
     }
+
+    /** Opens the focused card's page, plays its title from its first button for a while, and comes back with Back. */
+    private fun playPart(card: String) {
+        Remote.ok()
+        check(waitUntil(PAGE_MS) { Screen.focusedText().startsWith(PLAY) }) { "'$card' opened no page with Play: ${Screen.summary()}" }
+        Remote.ok()
+        check(waitUntil(PAGE_MS) { !Screen.focusedText().startsWith(PLAY) }) { "Play on '$card' did nothing: ${Screen.summary()}" }
+        Thread.sleep(PLAYED_MS)
+        // Back out of the player (once more when its controls were up): the page now offers Resume
+        repeat(2) {
+            if (!Screen.showsIgnoringCase(RESUME)) Remote.back()
+            waitUntil(LEFT_MS) { Screen.showsIgnoringCase(RESUME) }
+        }
+        check(Screen.showsIgnoringCase(RESUME)) { "'$card' was not started, or its page is not back: ${Screen.summary()}" }
+        Remote.back()
+    }
+
+    /** The focus is still on [card] at [place], wholly on screen, once the page's rows were read again. */
+    private fun stays(card: String, place: Int?) {
+        Thread.sleep(READ_AGAIN_MS)
+        check(card() == card && onScreen()) { "'$card' lost the focus or its place: ${Screen.summary()}" }
+        check(place != null && abs((left() ?: Int.MAX_VALUE) - place) <= SLACK_PX) { "'$card' moved from $place to ${left()}" }
+    }
+
+    private fun left(): Int? = Screen.focusedBounds()?.left
+
+    private fun onScreen(): Boolean = Screen.focusedBounds()?.let {
+        it.left >= 0 && it.top >= 0 && it.right <= Gate.device.displayWidth && it.bottom <= Gate.device.displayHeight
+    } == true
 
     /** Down from the top bar to the first For you row; its title. */
     private fun toForYou(): String {
@@ -188,6 +250,12 @@ class ForYouGate {
         const val ROWS = 3
         const val HOME_CARDS = 16
         const val SEE_ALL = "See all"
+        const val PLAY = "Play"
+        const val RESUME = "Resume"
+        const val PLAYED_MS = 15_000L
+        const val LEFT_MS = 6_000L
+        const val READ_AGAIN_MS = 4_000L
+        const val SLACK_PX = 8
         const val TIMEOUT_MS = 20_000
         val COUNT = Regex("^(\\d+)\\+? titles?$", RegexOption.IGNORE_CASE)
         const val MAX_PRESSES = 8
