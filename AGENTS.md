@@ -72,7 +72,7 @@ You need the Android SDK (platform 37) and JDK 21 (Android Studio's own JBR work
   `-Pnixie.version=1.2.0-beta.1`; don't edit the file.
 - **The FFmpeg decoder** (DTS, TrueHD) needs its native part in `core/ffmpeg/src/main/jni/ffmpeg/`, which git ignores
   ([core/ffmpeg/README.md](core/ffmpeg/README.md)). Without it the app still builds, just without the decoder. A
-  release needs it. Don't download it without the maintainer's OK.
+  release needs it, and the gate stops at an APK without it. Don't download it without the maintainer's OK.
 
 ### Unit tests and checks
 

@@ -117,6 +117,16 @@ $appPackage = [regex]::Match($badging, "name='([^']+)'").Groups[1].Value
 $appVersion = [regex]::Match($badging, "versionCode='([^']+)'").Groups[1].Value
 if (-not $appPackage) { Say "could not read the package of $Apk"; exit 2 }
 Say "under test: $(Split-Path $Apk -Leaf) ($appPackage, versionCode $appVersion)"
+# TV 1.5: git ignores FFmpeg's native part and the app builds without it, silently: a gate on such an APK says nothing of a
+# release. nixie-release check looks too, but only once the APK is signed.
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$zip = [IO.Compression.ZipFile]::OpenRead($Apk)
+try { $libs = @($zip.Entries.FullName) } finally { $zip.Dispose() }
+$noFfmpeg = @('armeabi-v7a', 'arm64-v8a' | Where-Object { "lib/$_/libffmpegJNI.so" -notin $libs })
+if ($noFfmpeg) {
+    Say "the APK has no FFmpeg decoder (DTS, TrueHD) for $($noFfmpeg -join ', '): put FFmpeg in core\ffmpeg\src\main\jni\ffmpeg (core\ffmpeg\README.md) and build again"
+    exit 2
+}
 
 $startedServers = @()
 $emulator = $null
