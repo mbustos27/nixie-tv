@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Nixie contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.mbustos27.nixie.tv.silo
 
 import kotlinx.coroutines.runBlocking
@@ -74,6 +76,19 @@ class SiloForYouTest {
             row("c", "Good", "cluster", "7", "8", "9"),
         )
         assertEquals(listOf("c"), shown.map { it.key })
+    }
+
+    @Test
+    fun aLongRowShowsSixteenAndSaysItHoldsMore_andItsRestMayShowInALaterRow() {
+        val ids = (1..20).map { "$it" }.toTypedArray()
+        val shown = rows(
+            row("a", "Long", "cluster", *ids),
+            row("b", "Exactly Home's", "cluster", *(16..32).map { "$it" }.toTypedArray()),
+        )
+        assertEquals(SiloRows.ROW_MOST, shown[0].items.size)
+        assertTrue("it holds more", shown[0].more)
+        assertEquals("17 to 32, which the first row didn't show", SiloRows.ROW_MOST, shown[1].items.size)
+        assertEquals("all of it shows", false, shown[1].more)
     }
 
     @Test

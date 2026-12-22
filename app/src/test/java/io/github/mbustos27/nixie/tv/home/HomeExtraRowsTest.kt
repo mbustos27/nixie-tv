@@ -51,6 +51,7 @@ import io.github.mbustos27.nixie.tv.data.HomeParts
 import io.github.mbustos27.nixie.tv.data.HomeStart
 import io.github.mbustos27.nixie.tv.data.HomeViews
 import io.github.mbustos27.nixie.tv.data.NixieExtrasAnswer
+import io.github.mbustos27.nixie.tv.data.NixieForYouRow
 import io.github.mbustos27.nixie.tv.data.NixieHoliday
 import io.github.mbustos27.nixie.tv.data.NixieHomeExtras
 import io.github.mbustos27.nixie.tv.data.NixieHomeSettings
@@ -411,7 +412,11 @@ class HomeExtraRowsTest(private val theme: NixieThemeId) {
             override suspend fun nixieExtras(now: LocalDateTime): NixieExtrasAnswer {
                 asked++
                 val holiday = NixieSeasonalRow(NixieHoliday.Christmas, listOf(sleigh, desert, saltFlats), more = true)
-                return NixieExtrasAnswer(NixieWatchlistRow(listOf(saltFlats, desert), more = true), listOf(holiday))
+                return NixieExtrasAnswer(
+                    NixieWatchlistRow(listOf(saltFlats, desert), more = true),
+                    listOf(holiday),
+                    listOf(forYou("Drama", 3)),
+                )
             }
         }
         val saved = HomeContent(
@@ -427,12 +432,69 @@ class HomeExtraRowsTest(private val theme: NixieThemeId) {
         home(made.content.continueWatching, made.content.upNext, made.content.nixieExtras)
 
         assertTrue(!exists(NixieExtrasTags.WATCHLIST))
+        assertTrue((0 until NixieRowIds.FOR_YOU_MOST).none { exists(NixieExtrasTags.forYou(it)) })
         assertTrue(!exists(NixieExtrasTags.seasonal(NixieHoliday.Christmas)))
         assertTrue(compose.onAllNodesWithText(text(R.string.nixie_home_see_all)).fetchSemanticsNodes().isEmpty())
         compose.onNodeWithText("A Signal in Winter").requestFocus()
         settle()
         press(KEYCODE_DPAD_DOWN)
         compose.onNodeWithText("A Signal in Winter").assertIsFocused()
+    }
+
+    /** One of Silo's For you rows: [genre]'s first [count] films. */
+    private fun forYou(
+        genre: String,
+        count: Int,
+        more: Boolean = false,
+    ) = NixieForYouRow(genre, "Because you enjoy $genre", (1..count).map { item("$genre $it") }, more)
+
+    @Test
+    fun `one For you row sits between the watchlist and the holiday row, with no gap for the others`() {
+        home(listOf(harbour), listOf(signal), extras.copy(forYou = listOf(forYou("Drama", 3))))
+        val steps = listOf(
+            text(R.string.nixie_home_watchlist),
+            "Because you enjoy Drama",
+            text(R.string.nixie_home_christmas),
+        )
+            .map { span(it).start }.zipWithNext { a, b -> b - a }
+        assertEquals("each row is one row below the last", steps[0], steps[1], 1f)
+
+        compose.onNodeWithText("Salt Flats").requestFocus()
+        settle()
+        listOf("Drama 1", "The Last Sleigh").forEach {
+            press(KEYCODE_DPAD_DOWN)
+            compose.onNodeWithText(it).assertIsFocused()
+        }
+        press(KEYCODE_DPAD_UP)
+        compose.onNodeWithText("Drama 1").assertIsFocused()
+    }
+
+    @Test
+    fun `For you rows gone on a reload hand the focus on`() {
+        val three = listOf("Drama", "Crime", "War").map { forYou(it, 3) }
+        home(listOf(harbour), listOf(signal), extras.copy(forYou = three))
+        compose.onNodeWithText("War 2").requestFocus()
+        settle()
+
+        reload(extras.copy(forYou = three.take(1)))
+        compose.onNodeWithText("The Last Sleigh").assertIsFocused()
+        assertTrue(inPlace("The Last Sleigh"))
+    }
+
+    @Test
+    fun `See all of a For you row opens the page with Silo's key and words`() {
+        val rows = listOf(forYou("Drama", 3), forYou("Crime", 3, more = true))
+        home(listOf(harbour), listOf(signal), extras.copy(forYou = rows, more = setOf(NixieRowIds.forYou(1))))
+        compose.onNodeWithText("Crime 3").requestFocus()
+        settle()
+        press(KEYCODE_DPAD_RIGHT)
+        compose.onNodeWithText(text(R.string.nixie_home_see_all)).assertIsFocused()
+        press(KEYCODE_DPAD_CENTER)
+
+        assertEquals(
+            listOf(NixieSeeAllRoute(NixieRowIds.forYou(1), "Crime", "Because you enjoy Crime")),
+            navigated.map { it.route },
+        )
     }
 
     @Test

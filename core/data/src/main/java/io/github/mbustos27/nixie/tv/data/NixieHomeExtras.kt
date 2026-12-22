@@ -72,6 +72,8 @@ data class NixieForYouRow(
     val key: String,
     val label: String,
     val items: List<MediaItem>,
+    /** Whether Silo's row holds more than Home shows (See all). */
+    val more: Boolean = false,
 )
 
 /** TV 1.2 (B6): the watchlist row: the newest titles on the profile's watchlist, newest first. */
@@ -112,7 +114,12 @@ object NixieRowIds {
     const val FOR_YOU_MOST = 3
 
     /** The id of For you row number [slot]. */
-    fun forYou(slot: Int): String = "for-you-$slot"
+    fun forYou(slot: Int): String = FOR_YOU + slot
+
+    /** Whether [id] is a For you row's. */
+    fun isForYou(id: String): Boolean = id.startsWith(FOR_YOU)
+
+    private const val FOR_YOU = "for-you-"
     private const val SEASONAL = "seasonal-"
 
     fun seasonal(holiday: NixieHoliday): String = SEASONAL + holiday.key
@@ -130,8 +137,8 @@ fun HomeContent.nixieMore(id: String, more: Boolean): HomeContent {
 }
 
 /**
- * [this] with [answer]'s parts that came (a failed part keeps what was shown); the watchlist's and the seasonal rows'
- * See all follow them, Continue watching's and Up next's stay.
+ * [this] with [answer]'s parts that came (a failed part keeps what was shown); the watchlist's, the seasonal rows'
+ * and the For you rows' See all follow them, Continue watching's and Up next's stay.
  */
 fun HomeContent.withExtras(answer: NixieExtrasAnswer): HomeContent {
     var extras = nixieExtras
@@ -148,6 +155,10 @@ fun HomeContent.withExtras(answer: NixieExtrasAnswer): HomeContent {
             more = others + rows.filter { it.more }.map { NixieRowIds.seasonal(it.holiday) },
         )
     }
-    answer.forYou?.let { rows -> extras = extras.copy(forYou = rows) }
+    answer.forYou?.let { rows ->
+        val others = extras.more.filterNotTo(HashSet(), NixieRowIds::isForYou)
+        val more = rows.withIndex().filter { it.value.more }.map { NixieRowIds.forYou(it.index) }
+        extras = extras.copy(forYou = rows, more = others + more)
+    }
     return copy(nixieExtras = extras)
 }

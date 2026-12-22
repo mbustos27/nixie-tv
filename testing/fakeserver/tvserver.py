@@ -128,7 +128,7 @@ def tv_server_class(desktop, profile, refuse_transcodes=False, bitrate_test_kbps
             self.tv_token_device = {}
             self.version = profile["version"]
             if desktop_profile and os.environ.get("NIXIE_TV_FOR_YOU") == "1":
-                watch_three_genres(self.lib)
+                watch_genres(self.lib, 3)
             self.profile_log = open(os.path.join(self.out, "device-profiles.jsonl"), "a", encoding="utf-8")
             self.profile_lock = threading.Lock()
             # the TV's silo profiles (silofake.py): their options, the refused routes and the quick-connect exchanges they
@@ -230,6 +230,11 @@ def tv_server_class(desktop, profile, refuse_transcodes=False, bitrate_test_kbps
                         body = self._body()
                         outer.lib.set_position(body["item"], int(body["ms"]) * 10000)
                         return self._json(200, {"ok": True})
+                    if low == "/__harness/tv-for-you" and method == "POST":
+                        # TV 1.5 (ForYouGate): {"rows": n} leaves the user with n taste clusters (n genres played)
+                        self.route = "harness"
+                        watch_genres(outer.lib, int(self._body()["rows"]), only=True)
+                        return self._json(200, {"ok": True})
                     m = PLAYBACK_INFO_RE.fullmatch(low)
                     if m and method == "POST":
                         outer.record_profile(m.group(1), self._body())
@@ -320,13 +325,18 @@ def tv_server_class(desktop, profile, refuse_transcodes=False, bitrate_test_kbps
     return TvServer
 
 
-def watch_three_genres(lib):
-    """TV 1.5 (For you): two films of each of the three most common first genres, played: three taste clusters."""
+def watch_genres(lib, count, only=False):
+    """TV 1.5 (For you): two films of each of the `count` most common first genres, played: that many taste clusters
+    (`only`: every other title unplayed first, resume points kept, so there are no more)."""
+    if only:
+        with lib.lock:
+            for ud in lib.user.values():
+                ud["played"] = False
     by_genre = {}
     for iid, item in sorted(lib.items.items()):
         if item["kind"] == "movie" and item.get("genres"):
             by_genre.setdefault(item["genres"][0], []).append(iid)
-    for _, films in sorted(by_genre.items(), key=lambda g: (-len(g[1]), g[0]))[:3]:
+    for _, films in sorted(by_genre.items(), key=lambda g: (-len(g[1]), g[0]))[:count]:
         for iid in films[:2]:
             lib.set_played(iid, True)
 

@@ -63,6 +63,7 @@ import io.github.glacier_jellyfin.androidtv.ui.ContinueCard
 import io.github.glacier_jellyfin.androidtv.ui.LocalCardSizes
 import io.github.glacier_jellyfin.androidtv.ui.PageEdge
 import io.github.glacier_jellyfin.androidtv.ui.UiEvent
+import io.github.mbustos27.nixie.tv.data.NixieHomeExtras
 import io.github.mbustos27.nixie.tv.data.NixieRowIds
 import io.github.mbustos27.nixie.tv.data.NixieSeeAll
 import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
@@ -87,9 +88,24 @@ import kotlinx.serialization.Serializable
  * watchlist's and a holiday's open the title's page. Back goes back to Home, to the See all card.
  */
 
-/** See all of Home's row [rowId] (a NixieRowIds id). */
+/**
+ * See all of Home's row [rowId] (a NixieRowIds id). TV 1.5: a For you row's [key] and [label] are Silo's own, its label
+ * the page's title.
+ */
 @Serializable
-data class NixieSeeAllRoute(val rowId: String)
+data class NixieSeeAllRoute(
+    val rowId: String,
+    val key: String = "",
+    val label: String = "",
+) {
+    companion object {
+        /** See all of [row] as [extras] show it. */
+        fun of(row: String, extras: NixieHomeExtras): NixieSeeAllRoute {
+            val forYou = extras.forYou.withIndex().firstOrNull { NixieRowIds.forYou(it.index) == row }?.value
+            return NixieSeeAllRoute(row, forYou?.key.orEmpty(), forYou?.label.orEmpty())
+        }
+    }
+}
 
 /**
  * What the page shows: the row's titles once read; [failed] when Silo couldn't be asked; [cut] when the row holds more
@@ -111,7 +127,11 @@ class NixieSeeAllViewModel @Inject constructor(
     private val ageFilter: AgeFilter,
     playback: PlaybackRepository,
 ) : ViewModel() {
-    val row: String = savedStateHandle.toRoute<NixieSeeAllRoute>().rowId
+    private val route = savedStateHandle.toRoute<NixieSeeAllRoute>()
+    val row: String = route.rowId
+
+    /** A For you row's title, in Silo's words; empty for the rows Nixie names. */
+    val label: String = route.label
 
     private val _state = MutableStateFlow(NixieSeeAllState())
     val state: StateFlow<NixieSeeAllState> = _state.asStateFlow()
@@ -133,7 +153,7 @@ class NixieSeeAllViewModel @Inject constructor(
         reading?.cancel()
         if (!quietly) _state.value = _state.value.copy(loading = true, failed = false)
         reading = viewModelScope.launch {
-            val read = runSuspendCatching { seeAll.titles(row) }
+            val read = runSuspendCatching { seeAll.titles(row, key = route.key, label = label) }
             read.exceptionOrNull()?.let { Log.w(TAG, "See all of a Home row failed", it) }
             _state.value = read.fold(
                 onSuccess = { NixieSeeAllState(it.items, loading = false, cut = it.cut) },
@@ -183,6 +203,7 @@ fun NixieSeeAllScreen(onNavigate: (UiEvent.Navigate) -> Unit, viewModel: NixieSe
             onOpen = viewModel::open,
             onDetails = viewModel::details,
             onRetry = { viewModel.load() },
+            label = viewModel.label,
         )
         pinPrompt?.let { PinDialog(it, onKey = viewModel.pin::key, onDismiss = viewModel.pin::dismiss) }
     }
@@ -209,6 +230,7 @@ fun NixieSeeAllPage(
     onDetails: (MediaItem) -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    label: String = "",
 ) {
     val cardReturn = rememberCardReturn()
     val first = remember { FocusRequester() }
@@ -229,7 +251,7 @@ fun NixieSeeAllPage(
             .fillMaxSize()
             .padding(start = PageEdge.dp, end = PageEdge.dp, top = PAGE_TOP.dp),
     ) {
-        val title = nixieRowTitle(row)?.let { stringResource(it) }.orEmpty()
+        val title = nixieRowTitle(row)?.let { stringResource(it) } ?: label
         val counted = !(state.loading && titles.isEmpty())
         val line = when {
             !counted -> ""

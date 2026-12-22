@@ -124,7 +124,11 @@ class NixieSeeAllPageTest(private val theme: NixieThemeId) {
     private var retried = 0
     private var shownState by mutableStateOf(NixieSeeAllState())
 
-    private fun page(row: String, state: NixieSeeAllState) {
+    private fun page(
+        row: String,
+        state: NixieSeeAllState,
+        label: String = "",
+    ) {
         shownState = state
         compose.setContent {
             CompositionLocalProvider(LocalInputModeManager provides DpadMode) {
@@ -135,6 +139,7 @@ class NixieSeeAllPageTest(private val theme: NixieThemeId) {
                         onOpen = { opened += it },
                         onDetails = { detailed += it },
                         onRetry = { retried++ },
+                        label = label,
                     )
                 }
             }
@@ -167,6 +172,14 @@ class NixieSeeAllPageTest(private val theme: NixieThemeId) {
         val count = compose.activity.resources.getQuantityString(R.plurals.count_titles, 3, 3)
         assertTrue(shown(count))
         assertTrue(exists(NixieSeeAllTags.GRID))
+        compose.onNodeWithText("Salt Flats").assertIsFocused()
+    }
+
+    @Test
+    fun `a For you row's page has Silo's words as its title`() {
+        page(NixieRowIds.forYou(1), NixieSeeAllState(titles, loading = false), label = "Because you enjoy Drama")
+
+        assertTrue(shown("Because you enjoy Drama"))
         compose.onNodeWithText("Salt Flats").assertIsFocused()
     }
 

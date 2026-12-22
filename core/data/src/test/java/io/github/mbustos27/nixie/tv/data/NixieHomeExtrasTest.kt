@@ -160,6 +160,23 @@ class NixieHomeExtrasTest {
     }
 
     @Test
+    fun `a For you answer replaces the rows and their See all, and no other row's`() {
+        fun row(name: String, more: Boolean) = NixieForYouRow(name, name, listOf(item(name)), more)
+        val shown = content(NixieHomeExtras(more = setOf(NixieRowIds.WATCHLIST)))
+            .withExtras(NixieExtrasAnswer(null, null, listOf(row("a", true), row("b", false), row("c", true))))
+        assertEquals(
+            setOf(NixieRowIds.WATCHLIST, NixieRowIds.forYou(0), NixieRowIds.forYou(2)),
+            shown.nixieExtras.more,
+        )
+        assertEquals("a failed read keeps them", shown, shown.withExtras(NixieExtrasAnswer(null, null, null)))
+
+        // Fewer rows now: the ones gone take their See all with them.
+        val fewer = shown.withExtras(NixieExtrasAnswer(null, null, listOf(row("b", false))))
+        assertEquals(listOf("b"), fewer.nixieExtras.forYou.map { it.key })
+        assertEquals(setOf(NixieRowIds.WATCHLIST), fewer.nixieExtras.more)
+    }
+
+    @Test
     fun `See all comes and goes with its row's answer only`() {
         val shown = content()
         val more = shown.nixieMore(NixieRowIds.UP_NEXT, true)

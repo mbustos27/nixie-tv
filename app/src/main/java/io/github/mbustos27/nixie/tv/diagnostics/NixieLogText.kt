@@ -8,6 +8,7 @@ import io.github.glacier_jellyfin.androidtv.navigation.PersonRoute
 import io.github.glacier_jellyfin.androidtv.navigation.SearchRoute
 import io.github.glacier_jellyfin.androidtv.navigation.SignInRoute
 import io.github.glacier_jellyfin.androidtv.navigation.SiloSignInRoute
+import io.github.mbustos27.nixie.tv.home.NixieSeeAllRoute
 
 /**
  * Nixie (tv-1.0-fixes, the prep stream): the log, shared through Download log or Report a problem, may go into a
@@ -35,6 +36,9 @@ object NixieLogText {
         is SiloSignInRoute -> route.copy(address = length(route.address))
 
         is SearchRoute -> route.copy(query = route.query?.let(::length))
+
+        // TV 1.5 (For you): Silo's words for a row may name a title ("Because you watched ...").
+        is NixieSeeAllRoute -> route.copy(key = length(route.key), label = length(route.label))
 
         else -> route
     }.toString()

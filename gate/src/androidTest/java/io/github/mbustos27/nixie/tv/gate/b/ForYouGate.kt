@@ -12,7 +12,11 @@ import io.github.mbustos27.nixie.tv.gate.kit.Screen
 import io.github.mbustos27.nixie.tv.gate.kit.SignIn
 import io.github.mbustos27.nixie.tv.gate.kit.Themes
 import io.github.mbustos27.nixie.tv.gate.kit.check
+import io.github.mbustos27.nixie.tv.gate.kit.fail
 import io.github.mbustos27.nixie.tv.gate.kit.waitUntil
+import java.net.HttpURLConnection
+import java.net.URL
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
@@ -21,6 +25,9 @@ import org.junit.runner.RunWith
 /**
  * TV 1.5: Home's For you rows on a Silo profile (the TV's Silo-native fake, with three taste clusters). The remote walks
  * down through all three and back up, each row keeps its own card, and Back from a title's page returns to its card.
+ * A row that holds more than Home shows ends with See all, whose page has Silo's words as its title and more titles than
+ * Home; a profile with one taste cluster has one row and no gap below it. (A Jellyfin profile: RowsGate's
+ * home_endsAtUpNext_withNoForYouRows.)
  */
 @RunWith(AndroidJUnit4::class)
 class ForYouGate {
@@ -29,6 +36,7 @@ class ForYouGate {
     @After fun accountsChanged() = Nixie.forgetState()
 
     @Test fun forYouRows_focusGoesThroughThem_andComesBack() {
+        tasteRows(ROWS)
         signIn()
         Themes.wear(Gate.theme)
 
@@ -69,6 +77,80 @@ class ForYouGate {
         }
     }
 
+    @Test fun seeAll_opensTheRow_andBackReturnsToIt() {
+        tasteRows(ROWS)
+        signIn()
+        Themes.wear(Gate.theme)
+        val row = toForYou()
+        val onHome = linkedSetOf(card())
+        repeat(HOME_CARDS) {
+            Remote.right()
+            if (card() != SEE_ALL) onHome += card()
+        }
+        check(onHome.size == HOME_CARDS && card() == SEE_ALL) {
+            "'$row' showed ${onHome.size} titles, then '${card()}', not $HOME_CARDS and See all"
+        }
+
+        Remote.ok()
+        // The page: Silo's words as its title and a count, which Home's rows don't have.
+        check(waitUntil(PAGE_MS) { counted() != null }) { "See all of '$row' opened nothing: ${Screen.summary()}" }
+        val count = counted() ?: 0
+        check(count > HOME_CARDS) { "See all of '$row' has $count titles, no more than Home" }
+        check(Screen.showsIgnoringCase(row)) { "See all of '$row' does not say so: ${Screen.summary()}" }
+        check(waitUntil(PAGE_MS) { card() in onHome }) { "See all's first title has not the focus: '${card()}'" }
+
+        Remote.back()
+        check(waitUntil(PAGE_MS) { card() == SEE_ALL && forYouRow() == row }) {
+            "Back did not return to See all of '$row': ${Screen.summary()}"
+        }
+    }
+
+    @Test fun oneTasteCluster_hasOneRow_andNoGapBelowIt() {
+        tasteRows(1)
+        signIn()
+        Themes.wear(Gate.theme)
+        val row = toForYou()
+        Remote.down()
+        val below = forYouRow()
+        check(below == null || below == row) { "a second For you row '$below' showed for one taste cluster" }
+        if (below == null) {
+            // Another row (a holiday's) took its place: a card has the focus, and one Up is back on For you.
+            check(card().isNotEmpty()) { "Down from '$row' left the focus on nothing: ${Screen.summary()}" }
+            Remote.up()
+        }
+        check(forYouRow() == row) { "Up did not come back to '$row': ${Screen.summary()}" }
+    }
+
+    /** Down from the top bar to the first For you row; its title. */
+    private fun toForYou(): String {
+        repeat(MAX_PRESSES) {
+            Remote.down()
+            forYouRow()?.let { return it }
+        }
+        fail("Down x$MAX_PRESSES reached no For you row: ${Screen.summary()}")
+    }
+
+    /** The titles See all's page says it has ("24 titles"); null off that page. */
+    private fun counted(): Int? =
+        Screen.texts().firstNotNullOfOrNull { COUNT.find(it)?.groupValues?.get(1)?.toInt() }
+
+    /** Leaves the test user of the fake with [count] taste clusters. */
+    private fun tasteRows(count: Int) {
+        val connection = (URL("${Fixture.silo.address}/__harness/tv-for-you").openConnection() as HttpURLConnection).apply {
+            connectTimeout = TIMEOUT_MS
+            readTimeout = TIMEOUT_MS
+            requestMethod = "POST"
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json")
+        }
+        try {
+            connection.outputStream.use { it.write(JSONObject().put("rows", count).toString().toByteArray()) }
+            check(connection.responseCode == 200) { "the fake refused $count taste clusters (${connection.responseCode})" }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     /** The focused card's words, without the hint that comes and goes. */
     private fun card(): String = Screen.focusedText().split(" | ").filterNot { it == HINT }.joinToString(" | ")
 
@@ -104,6 +186,10 @@ class ForYouGate {
 
     private companion object {
         const val ROWS = 3
+        const val HOME_CARDS = 16
+        const val SEE_ALL = "See all"
+        const val TIMEOUT_MS = 20_000
+        val COUNT = Regex("^(\\d+)\\+? titles?$", RegexOption.IGNORE_CASE)
         const val MAX_PRESSES = 8
         const val FOR_YOU = "Because you"
         const val HINT = "Hold OK for options"

@@ -334,7 +334,7 @@ fun HomeScreen(
                 // Nixie (TV 1.2, rows): a Silo profile's watchlist and seasonal rows, and See all (NixieExtraRows).
                 extras = content.nixieExtras,
                 onOpenExtra = viewModel::openDetails,
-                onSeeAll = { row -> onNavigate(UiEvent.Navigate(NixieSeeAllRoute(row))) },
+                onSeeAll = { row -> onNavigate(UiEvent.Navigate(NixieSeeAllRoute.of(row, content.nixieExtras))) },
                 onOpen = viewModel::openContinueWatching,
                 onAskRemove = viewModel::nixieAskRemove,
                 onUndo = { item ->

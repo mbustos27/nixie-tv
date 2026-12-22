@@ -684,6 +684,19 @@ class SiloNativeProfileTests(unittest.TestCase):
         with open(os.path.join(s.srv.out, "summary.json"), encoding="utf-8") as f:
             self.assertIn("silo_compat", json.load(f))
 
+    def test_harness_for_you_leaves_that_many_taste_rows(self):
+        """TV 1.5 (ForYouGate): three clusters, each past Home's 16 cards; then one; then none."""
+        s = self.server()
+        token = self.login(s)["access_token"]
+        for count in (3, 1, 0):
+            self.assertEqual(200, s.call("/__harness/tv-for-you", "POST", {"rows": count})[0])
+            status, _, rows = self.native(s, "/api/v2/recommendations/for-you/rows?limit=24", token=token,
+                                          headers={"X-Profile-Id": "prof-main"})
+            self.assertEqual(200, status)
+            clusters = [r for r in rows["items"] if r["type"] == "cluster"]
+            self.assertEqual(count, len(clusters))
+            self.assertTrue(all(len(r["items"]) > 16 for r in clusters), [len(r["items"]) for r in clusters])
+
     def test_the_desktop_options_pass_through(self):
         s = self.server(native_profiles="pin", native_token_ttl=60)
         pair = self.login(s)

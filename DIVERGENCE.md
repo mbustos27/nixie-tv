@@ -752,7 +752,7 @@ Tests `SiloRowsTest`, `NixieHomeExtrasTest`, `HomeExtraRowsTest` and `NixieSeeAl
 |---|---|---|
 | `core/data/.../media/MediaModels.kt` | `HomeContent.nixieExtras` (defaulted) | Home's rows past Up next ride with its content |
 | `core/data/.../media/HomeRepository.kt` | `nixieExtras(now)` (`HomeParts`): a Silo session's extras through `SiloRows`, none on Jellyfin (one-line hook) | B6, B7 |
-| `app/.../home/HomeScreen.kt` | `hasCards` through `nixieHasCards` (the extras count); `extras`, `onOpenExtra` (`openDetails`) and `onSeeAll` (`NixieSeeAllRoute`) to the page; `nixieRowsView` (made here, to the page) and `rowsToStart()` beside the two rows' `scrollToItem(0)` (Back, the top bar's Home); `inExtraRow` to `NixieKeepRowsFocus` | The watchlist alone keeps Home from its empty page; OK opens a title; See all; every row back to its first card; the focus kept in every row |
+| `app/.../home/HomeScreen.kt` | `hasCards` through `nixieHasCards` (the extras count); `extras`, `onOpenExtra` (`openDetails`) and `onSeeAll` (`NixieSeeAllRoute.of`; TV 1.5: a For you row's key and words with it) to the page; `nixieRowsView` (made here, to the page) and `rowsToStart()` beside the two rows' `scrollToItem(0)` (Back, the top bar's Home); `inExtraRow` to `NixieKeepRowsFocus` | The watchlist alone keeps Home from its empty page; OK opens a title; See all; every row back to its first card; the focus kept in every row |
 | `app/.../navigation/GlacierNavHost.kt` | `composable<NixieSeeAllRoute>` (one line, two imports) | F5's page |
 
 ## TV 1.2, B8: Hide show on Silo (tv12-hide, 2026-12-08)

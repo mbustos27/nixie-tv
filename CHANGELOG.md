@@ -25,7 +25,8 @@ versions, Glacier's release notes up to that version are kept as the base.
 ## [Unreleased]
 
 ### New
-- Home on a Silo profile has up to three "For you" rows, each titled with Silo's own words for why.
+- Home on a Silo profile has up to three "For you" rows, each titled with Silo's own words for why. A row that holds more than
+  16 titles ends with See all.
 
 ## [1.4.1] - 2026-12-19
 

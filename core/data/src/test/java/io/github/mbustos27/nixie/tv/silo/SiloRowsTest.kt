@@ -546,4 +546,56 @@ class SiloRowsTest {
             silo.requests("GET", "/api/v2/watchlist").map { it.param("limit") },
         )
     }
+
+    // ---- TV 1.5: the For you rows
+
+    private fun taste(vararg rows: Triple<String, String, List<JsonObject>>) = 200 to buildJsonObject {
+        putJsonArray("items") {
+            rows.forEach { (key, title, cards) ->
+                addJsonObject {
+                    put("type", "cluster")
+                    put("key", key)
+                    put("title", title)
+                    put("items", JsonArray(cards))
+                }
+            }
+        }
+    }.toString()
+
+    @Test
+    fun `a For you row that holds more has See all, which finds Silo's row again by its words`() {
+        val route = "GET /api/v2/recommendations/for-you/rows"
+        silo.routes[route] = { r ->
+            val limit = r.param("limit")!!.toInt()
+            taste(
+                Triple("0", "Because you enjoy Drama", films(minOf(limit, 40), "d")),
+                Triple("1", "Because you enjoy Crime", films(5, "c")),
+            )
+        }
+        val extras = load(LocalDate.of(2026, 7, 1)).content.nixieExtras
+        assertEquals(listOf(SiloRows.ROW_MOST, 5), extras.forYou.map { it.items.size })
+        assertEquals("See all on the long row only", setOf(NixieRowIds.forYou(0)), extras.more)
+
+        // By now Silo lists another row first, under the first one's old key.
+        silo.routes[route] = { r ->
+            val limit = r.param("limit")!!.toInt()
+            taste(
+                Triple("0", "Because you enjoy Crime", films(5, "c")),
+                Triple("1", "Because you enjoy Drama", films(minOf(limit, 40), "d")),
+            )
+        }
+        val row = extras.forYou.first()
+        val seeAll = NixieSeeAll(manager, ages, settings)
+        val all = runBlocking { seeAll.titles(NixieRowIds.forYou(0), key = row.key, label = row.label) }
+        assertEquals(40, all.items.size)
+        assertTrue("the Drama row's titles", all.items.all { it.title.startsWith("Film d") })
+        assertEquals(
+            listOf("24", "50"),
+            silo.requests("GET", "/api/v2/recommendations/for-you/rows").map { it.param("limit") },
+        )
+
+        // A row Silo dropped since is empty (the page says so), never another row's titles.
+        val gone = runBlocking { seeAll.titles(NixieRowIds.forYou(0), key = "0", label = "Because you enjoy War") }
+        assertTrue(gone.items.isEmpty())
+    }
 }
