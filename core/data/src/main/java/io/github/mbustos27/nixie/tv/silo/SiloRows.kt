@@ -10,6 +10,7 @@ import io.github.glacier_jellyfin.androidtv.core.data.media.MediaItem
 import io.github.glacier_jellyfin.androidtv.core.jellyfin.runSuspendCatching
 import io.github.glacier_jellyfin.androidtv.core.log.Log
 import io.github.mbustos27.nixie.tv.data.NixieExtrasAnswer
+import io.github.mbustos27.nixie.tv.data.NixieForYouAgain
 import io.github.mbustos27.nixie.tv.data.NixieForYouRow
 import io.github.mbustos27.nixie.tv.data.NixieHoliday
 import io.github.mbustos27.nixie.tv.data.NixieSeasonalRow
@@ -134,6 +135,16 @@ object SiloRows {
     ): List<NixieForYouRow>? = withContext(Dispatchers.IO) {
         runSuspendCatching { SiloForYou.rows(silo, today, screen) }
             .onFailure { Log.w(TAG, "The For you rows couldn't be read (${why(it)})") }.getOrNull()
+    }
+
+    /** TV 1.5.1: Home's For you rows ranked anew ([SiloForYou.again]); null when they couldn't be read. */
+    suspend fun forYouAgain(
+        silo: SiloSession,
+        today: LocalDate,
+        screen: suspend (List<MediaItem>) -> List<MediaItem>,
+    ): NixieForYouAgain? = withContext(Dispatchers.IO) {
+        runSuspendCatching { SiloForYou.again(silo, today, screen) }
+            .onFailure { Log.w(TAG, "The For you rows couldn't be ranked again (${why(it)})") }.getOrNull()
     }
 
     /** What the log says of a failed read: its kind and status, never its message, which can quote a title. */

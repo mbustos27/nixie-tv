@@ -19,6 +19,7 @@ import io.github.glacier_jellyfin.androidtv.home.HomeViewModel
 import io.github.mbustos27.nixie.tv.data.HomeViews
 import io.github.mbustos27.nixie.tv.data.LiveUpdates
 import io.github.mbustos27.nixie.tv.data.NixieExtrasAnswer
+import io.github.mbustos27.nixie.tv.data.NixieForYouAgain
 import io.github.mbustos27.nixie.tv.data.NixieForYouRow
 import io.github.mbustos27.nixie.tv.data.NixieWatchlistRow
 import io.github.mbustos27.nixie.tv.data.SavedHome
@@ -72,6 +73,11 @@ class HomeForYouTest {
 
     /** Silo's For you rows come when the test says so. */
     private var forYou = CompletableDeferred<List<NixieForYouRow>?>()
+
+    /** TV 1.5.1: the ranking is a night old, and the new one comes when the test says so. */
+    private var old = false
+    private var again = CompletableDeferred<NixieForYouAgain?>()
+    private var kept = 0
     private val pages: MutableList<SavedHomePage> = CopyOnWriteArrayList()
     private val stopped = MutableSharedFlow<UUID>(extraBufferCapacity = 1)
 
@@ -100,6 +106,11 @@ class HomeForYouTest {
             coEvery { nixieForYou(any()) } coAnswers {
                 ask("for you")
                 forYou.await()
+            }
+            every { nixieForYouOld() } answers { old }
+            coEvery { nixieForYouAgain(any()) } coAnswers {
+                ask("again")
+                again.await()
             }
             coEvery { views() } coAnswers {
                 ask("top bar")
@@ -185,5 +196,74 @@ class HomeForYouTest {
         settle(300)
         assertEquals(3, asked("continue watching"))
         assertEquals("nothing else is asked", listOf(2, 2, 2), listOf("for you", "extras", "top bar").map(::asked))
+    }
+
+    // ---- TV 1.5.1: ranked again on a wake
+
+    private val morning = NixieForYouRow("k", "Because you enjoy Crime", emptyList())
+
+    private fun HomeViewModel.shown() = state.value.content?.nixieExtras?.forYou
+
+    /** Home with For you in, its ranking a night old. */
+    private fun afterANight(): HomeViewModel {
+        val model = model()
+        forYou.complete(listOf(row))
+        settle { model.shown() == listOf(row) && pages.lastOrNull()?.content?.nixieExtras?.forYou == listOf(row) }
+        settle(300)
+        old = true
+        return model
+    }
+
+    @Test
+    fun `a wake with an old ranking ranks For you again in one step, and nothing else is asked`() {
+        val model = afterANight()
+        val before = asked("continue watching")
+        model.nixieAwake { false }
+        settle { asked("again") == 1 }
+        assertEquals("the rows stay until the new ones are in", listOf(row), model.shown())
+
+        again.complete(NixieForYouAgain(listOf(morning)) { kept++ })
+        settle { model.shown() == listOf(morning) }
+        assertEquals(listOf(morning), model.shown())
+        assertEquals(1, kept)
+        assertEquals(1, model.state.value.nixieRankedAgain)
+        settle { pages.last().content.nixieExtras.forYou == listOf(morning) }
+        assertEquals("saved for the next start", listOf(morning), pages.last().content.nixieExtras.forYou)
+        assertEquals(before, asked("continue watching"))
+    }
+
+    @Test
+    fun `a wake leaves For you alone when its ranking is not old, or its row has the focus`() {
+        val model = afterANight()
+        model.nixieAwake { true }
+        old = false
+        model.nixieAwake { false }
+        settle(300)
+        assertEquals(0, asked("again"))
+    }
+
+    @Test
+    fun `the new ranking is let go when the focus went into the rows, Home was left, or it could not be read`() {
+        val model = afterANight()
+        var inRow = false
+        model.nixieAwake { inRow }
+        settle { asked("again") == 1 }
+        inRow = true
+        again.complete(NixieForYouAgain(listOf(morning)) { kept++ })
+        settle(300)
+
+        again = CompletableDeferred()
+        model.nixieAwake { false }
+        settle { asked("again") == 2 }
+        model.nixieLeft()
+        again.complete(NixieForYouAgain(listOf(morning)) { kept++ })
+        settle(300)
+
+        again = CompletableDeferred(null as NixieForYouAgain?)
+        model.nixieAwake { false }
+        settle(300)
+        assertEquals("asked once a wake", 3, asked("again"))
+        assertEquals(listOf(row), model.shown())
+        assertEquals(0, kept)
     }
 }

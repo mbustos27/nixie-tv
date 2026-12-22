@@ -5,6 +5,7 @@ package io.github.mbustos27.nixie.tv.silo
 import io.github.glacier_jellyfin.androidtv.core.data.media.ItemKind
 import io.github.glacier_jellyfin.androidtv.core.data.media.MediaItem
 import io.github.glacier_jellyfin.androidtv.core.log.Log
+import io.github.mbustos27.nixie.tv.data.NixieForYouAgain
 import io.github.mbustos27.nixie.tv.data.NixieForYouRow
 import io.github.mbustos27.nixie.tv.data.NixieRecency
 import io.github.mbustos27.nixie.tv.data.NixieRowIds
@@ -51,13 +52,19 @@ internal object SiloReadableCards : KSerializer<List<SiloCard>> {
 /**
  * TV 1.5 (For you): the For you rows a profile's session has shown, on Home and in See all. A row is ranked as it first
  * shows; read again (each time playback stops), the titles it had keep their places, so the card the user left from is
- * where it was. The next sign-in, profile switch or start of the app ranks anew.
+ * where it was. The next sign-in, profile switch or start of the app ranks anew, and (TV 1.5.1) a wake to Home once the
+ * ranking is [OLD_MS] old ([SiloForYou.again]).
  */
-internal class SiloForYouPlaces {
+internal class SiloForYouPlaces(private val clock: () -> Long = System::currentTimeMillis) {
     /** A shown row: [order], all of its titles as placed, and [home], the ones its row on Home showed. */
     data class Row(val order: List<UUID>, val home: Set<UUID> = emptySet())
 
     private val rows = LinkedHashMap<String, Row>()
+    private var rankedAt = 0L
+
+    /** TV 1.5.1: rows were ranked, [OLD_MS] ago or longer. */
+    @Synchronized
+    fun old(): Boolean = rows.isNotEmpty() && clock() - rankedAt >= OLD_MS
 
     /** The rows shown so far by id, the first shown first. */
     @Synchronized
@@ -70,7 +77,13 @@ internal class SiloForYouPlaces {
         order: List<UUID>,
         home: Set<UUID>? = null,
     ) {
+        if (rows.isEmpty()) rankedAt = clock()
         rows[id] = Row(order, home ?: rows[id]?.home.orEmpty())
+    }
+
+    internal companion object {
+        /** A night's standby: Silo's rows and the titles' ages have moved on. */
+        const val OLD_MS = 12 * 60 * 60 * 1000L
     }
 }
 
@@ -112,6 +125,22 @@ object SiloForYou {
         return rowsOf(doc, today, toItem, silo.forYouPlaces, screen).also {
             Log.i(TAG, "For you rows: ${it.size} (${it.joinToString { row -> row.items.size.toString() }})")
         }
+    }
+
+    /**
+     * TV 1.5.1: Home's rows ranked anew, as a new session would; null when Silo has none now. The titles keep the places
+     * they had until the caller shows these rows and says so ([NixieForYouAgain.shown]).
+     */
+    suspend fun again(
+        silo: SiloSession,
+        today: LocalDate,
+        screen: suspend (List<MediaItem>) -> List<MediaItem>,
+    ): NixieForYouAgain? {
+        val doc = read(silo) ?: return null
+        val places = SiloForYouPlaces()
+        val rows = rowsOf(doc, today, SiloMapper(silo.siloUrl, silo.ids)::item, places, screen)
+        Log.i(TAG, "For you rows ranked again: ${rows.size}")
+        return rows.takeIf { it.isNotEmpty() }?.let { NixieForYouAgain(it) { silo.forYouPlaces = places } }
     }
 
     /**

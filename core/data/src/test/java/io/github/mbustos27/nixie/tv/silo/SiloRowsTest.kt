@@ -53,6 +53,7 @@ import org.jellyfin.sdk.model.DeviceInfo
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -662,5 +663,37 @@ class SiloRowsTest {
         assertEquals("the watchlist is in first", 3, rest.content.nixieExtras.watchlist.size)
         assertTrue(rest.content.nixieExtras.forYou.isEmpty())
         assertEquals(1, steps.last().content.nixieExtras.forYou.size)
+    }
+
+    @Test
+    fun `after a night the For you rows can be ranked again, and keep their places until those are shown`() {
+        var now = 0L
+        session.forYouPlaces = SiloForYouPlaces { now }
+        val day = LocalDate.of(2026, 7, 1)
+        val route = "GET /api/v2/recommendations/for-you/rows"
+        fun ids() = load(day).content.nixieExtras.forYou.single().items.map { it.id }
+        assertFalse("nothing ranked yet", home.nixieForYouOld())
+        silo.routes[route] = { taste(Triple("0", "Because you enjoy Drama", films(9, "d"))) }
+        val evening = ids()
+        silo.routes[route] = { taste(Triple("0", "Because you enjoy Drama", films(9, "d").reversed())) }
+
+        now = SiloForYouPlaces.OLD_MS - 1
+        assertFalse(home.nixieForYouOld())
+        now = SiloForYouPlaces.OLD_MS
+        assertTrue(home.nixieForYouOld())
+        assertEquals("read again, the titles keep their places", evening, ids())
+
+        val again = runBlocking { home.nixieForYouAgain(day.atTime(8, 0)) }!!
+        assertEquals(evening.reversed(), again.rows.single().items.map { it.id })
+        assertEquals("not shown yet", evening, ids())
+        again.shown()
+        assertEquals(evening.reversed(), ids())
+        assertFalse("ranked just now", home.nixieForYouOld())
+
+        // Silo answers with no row, or not at all: nothing to show in place of the rows there are
+        silo.routes[route] = { taste() }
+        assertNull(runBlocking { home.nixieForYouAgain(day.atTime(8, 0)) })
+        silo.routes.remove(route)
+        assertNull(runBlocking { home.nixieForYouAgain(day.atTime(8, 0)) })
     }
 }

@@ -411,6 +411,9 @@ class NixieRowsFocus {
 
     /** TV 1.2 (rows): whether the watchlist's row or a holiday's ([NixieRowIds]) has the focus. */
     fun hasRow(row: String): Boolean = extras[row] == true
+
+    /** TV 1.5.1: whether any row past Up next has the focus. */
+    fun inExtraRow(): Boolean = extras.values.any { it }
 }
 
 /**

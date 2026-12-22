@@ -27,6 +27,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyPress
 import androidx.compose.ui.test.requestFocus
+import androidx.lifecycle.Lifecycle
 import io.github.glacier_jellyfin.androidtv.R
 import io.github.glacier_jellyfin.androidtv.core.data.ParentalControl
 import io.github.glacier_jellyfin.androidtv.core.data.media.HomeContent
@@ -67,7 +68,10 @@ import io.github.mbustos27.nixie.tv.theme.cinematic.CinematicTheme
 import io.github.mbustos27.nixie.tv.theme.drivein.DriveInTheme
 import io.github.mbustos27.nixie.tv.theme.editorial.EditorialTheme
 import io.mockk.every
+import io.mockk.just
 import io.mockk.mockk
+import io.mockk.runs
+import io.mockk.slot
 import io.mockk.verify
 import java.time.LocalDateTime
 import java.util.UUID
@@ -619,6 +623,49 @@ class HomeExtraRowsTest(private val theme: NixieThemeId) {
 
         compose.onNodeWithText(text(R.string.nav_home)).assertIsFocused()
         assertEquals("the watchlist starts at its first card again", start, left("Film 1"))
+    }
+
+    private fun standby() {
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        settle()
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        settle()
+    }
+
+    @Test
+    fun `TV 1_5_1 - a wake asks for a new ranking, and says when a row past Up next has the focus`() {
+        val inRow = slot<() -> Boolean>()
+        every { viewModel.nixieAwake(capture(inRow)) } just runs
+        home(listOf(harbour), listOf(signal), extras.copy(forYou = listOf(forYou("Drama", 3))))
+        verify(exactly = 0) { viewModel.nixieAwake(any()) }
+
+        standby()
+        verify(exactly = 1) { viewModel.nixieAwake(any()) }
+        verify(exactly = 1) { viewModel.nixieLeft() }
+        compose.onNodeWithText("A Quiet Harbor").assertIsFocused()
+        assertTrue("Continue watching doesn't move", !inRow.captured())
+        listOf("Salt Flats", "Drama 1", "The Last Sleigh").forEach {
+            compose.onNodeWithText(it).requestFocus()
+            settle()
+            assertTrue("$it's row would move", inRow.captured())
+        }
+        compose.onNodeWithText("A Signal in Winter").requestFocus()
+        settle()
+        assertTrue("Up next doesn't move", !inRow.captured())
+    }
+
+    @Test
+    fun `TV 1_5_1 - ranked again, For you starts at its new first card and the focus stays`() {
+        val long = forYou("Drama", 10)
+        home(listOf(harbour), listOf(signal), NixieHomeExtras(forYou = listOf(long)))
+        val start = left("Drama 1")!!
+        val again = NixieHomeExtras(forYou = listOf(long.copy(items = long.items.reversed())))
+        state.value = state.value.let {
+            it.copy(content = it.content?.copy(nixieExtras = again), nixieRankedAgain = it.nixieRankedAgain + 1)
+        }
+        settle()
+        compose.onNodeWithText("A Quiet Harbor").assertIsFocused()
+        assertEquals(start, left("Drama 10")!!, 1f)
     }
 
     private fun press(code: Int) {

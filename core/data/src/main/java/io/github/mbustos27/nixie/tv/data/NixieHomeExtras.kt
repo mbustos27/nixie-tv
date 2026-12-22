@@ -98,6 +98,9 @@ data class NixieHomeExtras(
         .filter { it.second.items.isNotEmpty() }.take(NixieRowIds.FOR_YOU_MOST)
 }
 
+/** TV 1.5.1: Home's For you [rows] ranked anew; once Home shows them, [shown] keeps their titles' places from then on. */
+class NixieForYouAgain(val rows: List<NixieForYouRow>, val shown: () -> Unit)
+
 /**
  * TV 1.2 (rows): one read of the extras ([HomeParts.nixieExtras]); a part that failed is null, so Home keeps what it
  * showed of it.

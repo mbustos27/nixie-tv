@@ -39,6 +39,7 @@ import io.github.mbustos27.nixie.tv.data.HomeProgress
 import io.github.mbustos27.nixie.tv.data.HomeStart
 import io.github.mbustos27.nixie.tv.data.HomeViews
 import io.github.mbustos27.nixie.tv.data.LiveUpdates
+import io.github.mbustos27.nixie.tv.data.NixieExtrasAnswer
 import io.github.mbustos27.nixie.tv.data.RemovalNotice
 import io.github.mbustos27.nixie.tv.data.SavedHome
 import io.github.mbustos27.nixie.tv.data.SavedHomePage
@@ -46,6 +47,7 @@ import io.github.mbustos27.nixie.tv.data.ShowHides
 import io.github.mbustos27.nixie.tv.data.StartLine
 import io.github.mbustos27.nixie.tv.data.UserDataChange
 import io.github.mbustos27.nixie.tv.data.localNow
+import io.github.mbustos27.nixie.tv.data.withExtras
 import io.github.mbustos27.nixie.tv.data.withUserData
 import io.github.mbustos27.nixie.tv.home.NixieHomeTimes
 import io.github.mbustos27.nixie.tv.home.NixieRow
@@ -79,6 +81,8 @@ data class HomeState(
     val nixieUpNextIn: Boolean = false,
     // Nixie (tv-1.0-fixes): no profile is signed in (its server was removed, say): Home asks nothing and gives way.
     val nixieSignedOut: Boolean = false,
+    // Nixie (TV 1.5.1): how often the For you rows were ranked again on a wake; they start at their first card then.
+    val nixieRankedAgain: Int = 0,
 )
 
 @HiltViewModel
@@ -143,6 +147,7 @@ class HomeViewModel @Inject constructor(
     // Nixie (tv-home-start): declared before init, which starts the first load.
     private var nixieLoaded = false
     private var nixieRun: Job? = null
+    private var nixieAgain: Job? = null // Nixie (TV 1.5.1): the For you rows ranked again (nixieAwake)
     private var nixieAllIn = false // Nixie (TV 1.5): a load ran to its end, every part of Home asked
     val nixieTimes = NixieHomeTimes(
         nixieStartLine,
@@ -194,6 +199,32 @@ class HomeViewModel @Inject constructor(
     fun nixieBackHere() {
         if (_state.value.content == null) return
         nixieRows(retry = false, topBar = !nixieAllIn)
+    }
+
+    /**
+     * Nixie (TV 1.5.1): the app came back to the front with Home on it, after a night's standby say. An old For you
+     * ranking is made anew, once: the rows change together when it is in, and stay as they are when it can't be read,
+     * when Home was left meanwhile ([nixieLeft]) or while [inRow] says that a row they would move has the focus.
+     */
+    fun nixieAwake(inRow: () -> Boolean) {
+        if (_state.value.content == null || inRow() || !repository.nixieForYouOld()) return
+        nixieAgain?.cancel()
+        nixieAgain = viewModelScope.launch {
+            nixieRun?.join()
+            val again = repository.nixieForYouAgain(localNow()) ?: return@launch
+            val content = _state.value.content ?: return@launch
+            if (inRow()) return@launch
+            again.shown()
+            val now = content.withExtras(NixieExtrasAnswer(null, null, again.rows))
+            _state.update { it.copy(content = now, nixieRankedAgain = it.nixieRankedAgain + 1) }
+            val session = sessions.session.value ?: return@launch
+            nixieSave(nixieSavedKey(session.server.id, session.user.userId), now)
+        }
+    }
+
+    /** Nixie (TV 1.5.1): Home gives way to a page or the background: Back finds its rows as they were. */
+    fun nixieLeft() {
+        nixieAgain?.cancel()
     }
 
     fun load() {
@@ -301,6 +332,7 @@ class HomeViewModel @Inject constructor(
     /** Nixie (TV 1.5): the load under way gives way to a new one, of every part of Home ([whole]) or its two rows. */
     private fun nixieEndRun(whole: Boolean) {
         nixieRun?.cancel()
+        nixieAgain?.cancel() // Nixie (TV 1.5.1): the new load starts from the rows shown now
         if (whole) nixieAllIn = false
     }
 

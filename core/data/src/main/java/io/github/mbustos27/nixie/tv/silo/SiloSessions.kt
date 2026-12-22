@@ -409,7 +409,8 @@ class SiloSession internal constructor(
     private val owner: SiloSessions,
 ) {
     /** TV 1.5 (For you): where this session's For you rows showed their titles. */
-    internal val forYouPlaces = SiloForYouPlaces()
+    @Volatile
+    internal var forYouPlaces = SiloForYouPlaces()
 
     /** The account's session key ([StoredSiloSession.key]). */
     val key: String get() = StoredSiloSession.keyOf(serverId, accountId)

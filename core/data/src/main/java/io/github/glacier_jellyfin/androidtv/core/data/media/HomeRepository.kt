@@ -143,6 +143,12 @@ class HomeRepository @Inject constructor(
     override suspend fun nixieForYou(now: java.time.LocalDateTime) =
         sessions.session.value?.silo?.let { SiloRows.forYou(it, now.toLocalDate(), ageFilter::screen) }
 
+    // Nixie (TV 1.5.1): the For you rows ranked anew on a wake, once their ranking is old (SiloForYou.again)
+    fun nixieForYouOld() = sessions.session.value?.silo?.forYouPlaces?.old() == true
+
+    suspend fun nixieForYouAgain(now: java.time.LocalDateTime) =
+        sessions.session.value?.silo?.let { SiloRows.forYouAgain(it, now.toLocalDate(), ageFilter::screen) }
+
     // Nixie (tv-home-two-rows): latest, recentAlbums, favoriteSongs, favorites, liveChannels and counts are no longer
     // parts of Home, which shows Continue watching and Up next only.
     suspend fun latest(library: Library): List<MediaItem> = withContext(Dispatchers.IO) {

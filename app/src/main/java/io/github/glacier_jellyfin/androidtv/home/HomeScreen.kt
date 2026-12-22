@@ -59,7 +59,9 @@ import io.github.glacier_jellyfin.androidtv.update.WhatsNewDialog
 import io.github.mbustos27.nixie.tv.data.ContinueWatchingRules
 import io.github.mbustos27.nixie.tv.data.HideRow
 import io.github.mbustos27.nixie.tv.home.NixieHomePage
+import io.github.mbustos27.nixie.tv.home.NixieHomeWake
 import io.github.mbustos27.nixie.tv.home.NixieKeepRowsFocus
+import io.github.mbustos27.nixie.tv.home.NixieRankedAgain
 import io.github.mbustos27.nixie.tv.home.NixieRemoveSheetHost
 import io.github.mbustos27.nixie.tv.home.NixieRow
 import io.github.mbustos27.nixie.tv.home.NixieRowsFocus
@@ -157,6 +159,9 @@ fun HomeScreen(
         requester = { requesters[it] },
         inExtraRow = nixieRowsFocus::hasRow, // Nixie (TV 1.2, rows): the watchlist's and holidays' rows too
     )
+    // Nixie (TV 1.5.1): a wake to Home ranks an old For you again, never while a row past Up next has the focus.
+    NixieHomeWake(onWake = { viewModel.nixieAwake(nixieRowsFocus::inExtraRow) }, onLeft = viewModel::nixieLeft)
+    NixieRankedAgain(state.nixieRankedAgain, nixieRowsView)
     val hasContent = state.content != null
     // Nixie (tv-home-two-rows): whether the page has a card to focus; with none (both rows empty, or not in yet) the
     // focus stays on the top bar, and Down from it goes nowhere.
