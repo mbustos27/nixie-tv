@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import io.github.glacier_jellyfin.androidtv.core.designsystem.GlacierColors
 import io.github.glacier_jellyfin.androidtv.core.designsystem.LocalReduceMotion
 import io.github.glacier_jellyfin.androidtv.core.designsystem.startGradient
+import io.github.mbustos27.nixie.tv.designsystem.NixieAmbient
 import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
 import io.github.mbustos27.nixie.tv.designsystem.NixieVisuals
 import kotlin.math.abs
@@ -45,6 +46,9 @@ fun KenBurns(animate: Boolean = true, content: @Composable () -> Unit) {
     var forward by remember { mutableStateOf(true) }
     LaunchedEffect(animate) {
         if (!animate) return@LaunchedEffect
+        // Nixie (tv14-speed): without live glass the zoom moves in steps too small to see, not every frame.
+        NixieVisuals.current.ambientStepMs.takeIf { it > 0 }
+            ?.let { NixieAmbient.steps(t, forward, it, KEN_BURNS_MS.toLong()) { turned -> forward = turned } }
         // Pausing cancels this effect, which stops the animation at its current value.
         while (isActive) {
             val target = if (forward) 1f else 0f

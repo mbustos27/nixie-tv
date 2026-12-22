@@ -86,8 +86,8 @@ class PlayShotsTest {
     @Test
     fun `the skip button says where the skip came from`() {
         val sources = mapOf(
-            SegmentSource.Chapters to "Skip intro. From the file's chapters",
-            SegmentSource.Learned to "Skip intro. Learned from your own skips this season",
+            SegmentSource.Chapters to "Skip intro (1:30). From the file's chapters",
+            SegmentSource.Learned to "Skip intro (1:30). Learned from your own skips this season",
         )
         draw {
             Box(Modifier.fillMaxSize()) {

@@ -372,6 +372,8 @@ data class PlaybackSettings(
     val hdAudio: HdAudioOutput = HdAudioOutput.Glacier,
     val dolbyVisionProfile7: DolbyVisionProfile7Choice = DolbyVisionProfile7Choice.DolbyVision,
     val subtitleBurnIn: SubtitleBurnIn = SubtitleBurnIn.Auto,
+    /** "Still watching?": the next episode waits for an answer after 3 in a row or 2.5 hours without a press. */
+    val askStillWatching: Boolean = true,
 ) {
     val segmentPolicy: SegmentPolicy get() = SegmentPolicy(SegmentPolicy.DefaultActions + segments, upNext.mode)
 }

@@ -44,6 +44,9 @@ import org.jellyfin.sdk.model.api.ItemSortBy
 import org.jellyfin.sdk.model.api.MediaType
 import org.jellyfin.sdk.model.api.SortOrder
 
+/** The kinds the top bar shows before the server has said which it has. Music joins when the server has it. */
+internal val DefaultLibraryKinds = listOf(LibraryKind.Movies, LibraryKind.Shows)
+
 @Singleton
 class HomeRepository @Inject constructor(
     private val sessions: SessionManager,
@@ -53,11 +56,11 @@ class HomeRepository @Inject constructor(
     private val settingsRepository: SettingsRepository,
 ) : HomeParts { // Nixie: Home's parts, each on its own (tv-home-start)
 
-    private val _kinds = MutableStateFlow(DefaultKinds)
+    private val _kinds = MutableStateFlow(DefaultLibraryKinds)
 
     /**
      * The library kinds the server has, in navigation order; known once the home
-     * screen loaded. Until then the usual three, without music videos.
+     * screen loaded. Until then movies and shows only, so a Music tab never flashes in.
      */
     val kinds: StateFlow<List<LibraryKind>> = _kinds.asStateFlow()
 
@@ -425,7 +428,6 @@ class HomeRepository @Inject constructor(
         }
 
     private companion object {
-        val DefaultKinds = listOf(LibraryKind.Movies, LibraryKind.Shows, LibraryKind.Music)
         const val ROW_LIMIT = 16
         const val RECENT_SONGS = 200
         const val FAVORITE_SONGS = 100

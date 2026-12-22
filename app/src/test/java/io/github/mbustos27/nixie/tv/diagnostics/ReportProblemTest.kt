@@ -31,6 +31,7 @@ import io.github.glacier_jellyfin.androidtv.core.updater.UpdateManager
 import io.github.glacier_jellyfin.androidtv.core.updater.UpdateState
 import io.github.glacier_jellyfin.androidtv.core.updater.WhatsNew
 import io.github.glacier_jellyfin.androidtv.settings.SettingsViewModel
+import io.github.mbustos27.nixie.tv.designsystem.NixieThemeId
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.unmockkAll
@@ -76,6 +77,16 @@ class ReportProblemTest {
         val url = NixieReportProblem.url("1.0.1-beta.2+7", "10.11.0")
         assertEquals("1.0.1-beta.2+7", fields(url)["version"])
         assertEquals("10.11.0", fields(url)["jellyfin"])
+    }
+
+    @Test
+    fun `the theme in use fills the form's Theme dropdown with its own option`() {
+        assertEquals("Drive-in", fields(NixieReportProblem.url("1.0.0", null, NixieThemeId.DriveIn))["theme"])
+        assertEquals("Cinematic", fields(NixieReportProblem.url("1.0.0", null, NixieThemeId.Cinematic))["theme"])
+        assertEquals("Editorial", fields(NixieReportProblem.url("1.0.0", null, NixieThemeId.Editorial))["theme"])
+        // The debug-only look has no option in the form: the field stays for the reporter to pick.
+        assertNull(fields(NixieReportProblem.url("1.0.0", null, NixieThemeId.Glacier))["theme"])
+        assertNull(fields(NixieReportProblem.url("1.0.0", null))["theme"])
     }
 
     @Test

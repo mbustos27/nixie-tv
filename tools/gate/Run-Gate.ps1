@@ -155,8 +155,8 @@ try {
     }
 
     # --- 3b. the transcode-refusing fake (1.0.1), only for the checks that use it ---------------------------------------
-    # TV 1.2.0: PlayOnceGate plays the fake's video too (the main test server's titles point nowhere).
-    if ($targets | Where-Object { $_ -match 'RefusedTranscodeGate|PlayOnceGate' }) {
+    # TV 1.2.0: PlayOnceGate and ScrubSkipGate (1.4.1) play the fake's video too (the main test server's titles point nowhere).
+    if ($targets | Where-Object { $_ -match 'RefusedTranscodeGate|PlayOnceGate|ScrubSkipGate|StillWatchingGate' }) {
         $fakeUrl = "http://127.0.0.1:$FakePort"
         $taken = try { Invoke-RestMethod "$fakeUrl/System/Info/Public" -TimeoutSec 2 | Out-Null; $true } catch { $false }
         if ($taken) { throw "port $FakePort answers already: the refusing test server must be this run's own (pass -FakePort)" }

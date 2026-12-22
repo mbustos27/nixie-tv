@@ -989,3 +989,16 @@ accent's hue). One hue map for both (`NixieHue.inHue`). `NixieThemes.fromIntent`
 debug builds beside `nixie.accent`. `ThemeAccentHueTest` covers every theme's code, Drive-in's scene included
 (`DriveInScene.kt` is no longer left); `DriveInSceneColorsTest` keeps the scene's own checks.
 
+
+## TV 1.4: the speed pass (tv14-speed, 2026-12-12)
+
+| File | Change | Why |
+|---|---|---|
+| `app/.../navigation/GlacierNavHost.kt` | `NixieStallWatch(navController)` before the `NavHost` (Nixie's `timing/NixieStallLog.kt`): the window's frames per screen, from FrameMetrics on a thread of its own; a line at Info for a frame of 100 ms or more and a summary per screen (frames over 33, 50 and 200 ms, the worst), named by the route's kind only | The box's own stats showed slow frames, but release builds logged nothing that said where |
+| `app/.../GlacierApplication.kt` | The image loader's memory cache is sized by the device's RAM (`NixieImageMemory.cache`: a tenth of the heap class, at most 32 MB, on a box with 2.5 GB or less); `onTrimMemory` lets pictures go (`NixieImageMemory.trim`: a quarter kept when hidden, none in the background list) | Coil's fifth of the large heap was about 77 MB on the onn 4K Plus (1.9 GB, 428 MB free) |
+| `app/.../ui/Backdrop.kt` (`KenBurns`) | Without live glass (`VisualCapabilities.ambientStepMs` above 0: the Fake and Flat tiers) the zoom moves every 125 ms (`NixieAmbient.steps`, a snap each step) instead of every frame | The 22-second zoom moves about 3 px a second, yet redrew the whole screen 60 times a second on Home and the item pages: on the gate's 2 GB emulator, Home left alone drew 967 frames in 15 s with 1.3.0 and 128 with this |
+| `core/designsystem/.../GlacierBackground.kt` | A theme's page ground is drawn by Nixie's `NixieStillGround` (a child in an offscreen layer, `NixieStill.kt`) instead of in the Box's `drawBehind`; Glacier's own ground is unchanged | The layer is drawn once and reused until the ground changes, so a card taking the focus no longer repaints the full-screen gradients (Drive-in's hero scene and lot use the same `nixieStill`) |
+| `core/data/.../media/DetailModels.kt` (`Trickplay`) | `signed`, default false | TV 1.4: Silo's seek-preview tiles are signed addresses; the player fetches them with none of the play's headers |
+| `core/data/.../playback/PlaybackRepository.kt` | `siloTrickplay(itemId, versionId)`: Silo's own seek previews through `nixieSilo.trickplay`; null on Jellyfin | TV 1.4: Silo's mapper has no previews (`trickplay = null`), so the bar showed only the time; desktop reads `watch/{id}/trickplay` |
+| `app/.../player/PlayerViewModel.kt` | `loadExtras` reads Silo's seek previews behind the first frame and puts them in the details' `trickplay` | TV 1.4: as above |
+| `app/.../player/PlayerOsd.kt` | The preview picture is fetched with no headers when its tiles are signed | TV 1.4: as above |

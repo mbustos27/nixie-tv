@@ -360,6 +360,18 @@ class RefusingServerTests(unittest.TestCase):
         finally:
             s.close()
 
+    def test_harness_tv_lists_a_shows_episodes_and_sets_a_resume_point(self):
+        """TV 1.4.1 (StillWatchingGate): episodes in order, and a resume point near an episode's end."""
+        s = ProfileServer("jellyfin-12")
+        try:
+            ids = s.call("/__harness/tv")[1]
+            episodes = ids["episode_ids"]
+            self.assertGreaterEqual(len(episodes), 4)
+            self.assertEqual(200, s.call("/__harness/tv-position", "POST", {"item": episodes[1], "ms": 100000})[0])
+            self.assertEqual(100000 * 10000, s.srv.lib._ud(episodes[1])["position"])
+        finally:
+            s.close()
+
 
 class SiloProfileTests(unittest.TestCase):
     """Nixie TV 1.0.2: the silo profile (silofake.py), from the contract and not yet a live Silo, and the other profiles
@@ -848,6 +860,14 @@ class SiloNativeProfileTests(unittest.TestCase):
             self.assertEqual("home.section.seasonal.christmas.cozy", section["title_key"])
             self.assertGreaterEqual(len(section["items"]), 3)
             self.assertEqual({"movie"}, {c["type"] for c in section["items"]})
+            # TV 1.4 (speed): as Silo, at most item_limit (and the section's own 100); has_more when it was cut
+            small = self.profile_call(s, token, row + "?item_limit=2")[2]
+            self.assertEqual((2, 2, True), (len(small["items"]), small["item_limit"], small.get("has_more")))
+            self.assertEqual([c["content_id"] for c in section["items"][:2]], [c["content_id"] for c in small["items"]])
+            self.assertEqual(422, self.profile_call(s, token, row + "?item_limit=101")[0])
+        with mock.patch.dict(os.environ, {"NIXIE_TV_HOME_EXTRAS": "1", "NIXIE_TV_HOLIDAY_WHOLE": "1"}):
+            whole = self.profile_call(s, token, row + "?item_limit=2")[2]
+            self.assertEqual(whole["total_count"], len(whole["items"]))
             self.assertEqual(400, self.profile_call(s, token, "/api/v2/watchlist?cursor=x")[0])
 
 

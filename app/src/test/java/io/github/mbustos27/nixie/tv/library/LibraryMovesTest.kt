@@ -183,9 +183,11 @@ class LibraryMovesTest {
         compose.onNodeWithText("Film %05d".format(MOVES)).assertIsFocused()
 
         assertEquals("the screen composed again: $ran", 0, ran["LibraryScreen"] ?: 0)
-        // Each move runs the cells of the card left and the card reached (which one Back returns to), nothing more.
-        val cells = ran["captionFor"] ?: 0
-        assertTrue("the cells ran $cells times for $MOVES moves: $ran", cells in 1..2 * MOVES)
+        // Each move runs the cards left and reached (their focus), nothing more. TV 1.4 (grid): not even their cells
+        // (GridEntry), as nothing a cell is given changes; it was the cells of both cards before.
+        val cards = ran["GlacierCard"] ?: 0
+        assertTrue("the cards ran $cards times for $MOVES moves: $ran", cards in 1..2 * MOVES)
+        assertEquals("the cells composed again: $ran", 0, ran["GridEntry"] ?: 0)
     }
 
     @Test

@@ -1339,6 +1339,12 @@ private fun playbackRows(state: SettingsUiState, viewModel: SettingsViewModel): 
                     },
                 ),
                 SettingRow.Toggle(
+                    stringResource(R.string.settings_still_watching),
+                    stringResource(R.string.settings_still_watching_sub),
+                    playback.askStillWatching,
+                    onToggle = { viewModel.updatePlayback { it.copy(askStillWatching = !it.askStillWatching) } },
+                ),
+                SettingRow.Toggle(
                     stringResource(R.string.settings_trailer_auto),
                     stringResource(R.string.settings_trailer_auto_sub),
                     playback.trailerAutoNext,

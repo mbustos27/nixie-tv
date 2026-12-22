@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Nixie contributors -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="settings_still_watching">Ask if I\'m still watching</string>
+    <string name="settings_still_watching_sub">After 3 episodes in a row or 2½ hours without a press, the next episode waits for an answer</string>
+    <string name="nixie_still_title">Still watching?</string>
+    <string name="nixie_still_body">Playback stops in 30 seconds if nobody answers.</string>
+    <string name="nixie_still_continue">Continue</string>
+    <string name="nixie_still_stop">Stop</string>
+</resources>

@@ -2,6 +2,7 @@ package io.github.glacier_jellyfin.androidtv.library
 
 import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
+import androidx.annotation.VisibleForTesting
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -33,6 +34,8 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -121,6 +124,7 @@ import io.github.glacier_jellyfin.androidtv.ui.yearText
 import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
 import io.github.mbustos27.nixie.tv.designsystem.underline
 import io.github.mbustos27.nixie.tv.home.nixieLibraryTarget
+import io.github.mbustos27.nixie.tv.library.GridArtSizes
 import io.github.mbustos27.nixie.tv.library.NixieGridArt
 import io.github.mbustos27.nixie.tv.library.NixieGridCells
 import io.github.mbustos27.nixie.tv.library.NixieHeldDown
@@ -128,6 +132,7 @@ import io.github.mbustos27.nixie.tv.library.NixieKeepRowsInPlace
 import io.github.mbustos27.nixie.tv.library.NixieOrderButton
 import io.github.mbustos27.nixie.tv.library.NixieOwnScope
 import io.github.mbustos27.nixie.tv.library.NixiePrefetchArt
+import io.github.mbustos27.nixie.tv.library.NixieRestoreMark
 import io.github.mbustos27.nixie.tv.library.nixieBackToBar
 import io.github.mbustos27.nixie.tv.library.nixieBackToPage
 import io.github.mbustos27.nixie.tv.library.nixieFocusFirst
@@ -173,6 +178,9 @@ fun LibraryScreen(
     // Back from a detail page the screen is composed anew; focus goes back to the card the
     // user left from (the grid keeps its scroll), not to the nav on top.
     var lastFocusId by rememberSaveable { mutableStateOf<String?>(null) }
+    // Nixie (TV 1.4, grid): the card that holds restoreFocus, moved only when the focus leaves the grid or is put back,
+    // not at every move (NixieRestoreMark).
+    val restoreMark = remember { NixieRestoreMark(lastFocusId) }
     // Where the first row of cards sits with the grid at its top; the A–Z rail stays level with it.
     var railTop by rememberSaveable { mutableIntStateOf(-1) }
     LaunchedEffect(gridState) {
@@ -183,7 +191,8 @@ fun LibraryScreen(
     LaunchedEffect(Unit) { snapshotFlow { lastFocusId }.collect { it?.let(viewModel::focused) } }
     // By id: titles loaded in before them (on the way back up after a jump) move them down.
     var focusedId by remember { mutableStateOf<String?>(null) }
-    var jumpTarget by remember { mutableStateOf<String?>(null) }
+    val jumpTargetState = remember { mutableStateOf<String?>(null) }
+    var jumpTarget by jumpTargetState
     var sortAnchor by remember { mutableStateOf<Rect?>(null) }
     // The menu takes the focus with it when it closes; it goes back to the sort button.
     val sortButtonFocus = remember { FocusRequester() }
@@ -296,7 +305,7 @@ fun LibraryScreen(
     var keyPressed by remember { mutableStateOf(false) }
     fun entryFocus(id: String, first: Boolean): Modifier =
         (if (first) Modifier.focusRequester(firstCardFocus) else Modifier)
-            .then(if (id == lastFocusId) Modifier.focusRequester(restoreFocus) else Modifier)
+            .then(if (id == restoreMark.id) Modifier.focusRequester(restoreFocus) else Modifier)
             .onFocusChanged {
                 if (it.isFocused) {
                     inContent = true
@@ -317,6 +326,7 @@ fun LibraryScreen(
             }
         if (restored != null) {
             lastFocusId = restored
+            restoreMark.mark(restored)
             // Further down than what is composed: scroll there first (after the title, toolbar and headings).
             val videos = folder.media.filterIsInstance<FolderMedia.Video>()
             val folderIndex = folder.folders.indexOfFirst { it.id.toString() == restored }
@@ -373,10 +383,12 @@ fun LibraryScreen(
         val returned = takeReturnFocus()?.takeIf { viewModel.reveal(it, columns) }
         if (returned != null) {
             lastFocusId = returned
+            restoreMark.mark(returned)
         } else if (!initialFocusDone && !keyPressed) {
             // Back through the navigation bar: the title focused when the library was left, if still there.
             viewModel.restoredFocus?.takeIf { viewModel.reveal(it, columns) }?.let {
                 lastFocusId = it
+                restoreMark.mark(it)
                 initialFocusDone = true
             }
         }
@@ -424,6 +436,32 @@ fun LibraryScreen(
     val heldCard = { focusedId.takeUnless { inToolbar } }
     NixieHeldDown(heldDown, gridState, heldCard, state.items.size, state.loading, state.failed, viewModel::loadMore)
 
+    // Nixie (TV 1.4, grid): what the cards share, made once, and their callbacks, kept across compositions
+    // (GridEntry is skipped when nothing of its own changed).
+    val targets = remember {
+        GridEntryTargets(jumpFocus, firstCardFocus, restoreFocus, railFocus, jumpTargetState, restoreMark)
+    }
+    val lookahead = if (songList) SONG_LOOKAHEAD else 3 * columns
+    val onCardFocused: (String, Int) -> Unit = remember(lookahead, columns, viewModel) {
+        { id, index ->
+            inContent = true
+            focusedId = id
+            lastFocusId = id
+            // After a jump far down the list starts there: the titles before it load on the way back up.
+            // Nixie (TV-S2): read when focused, so a new page leaves the card's modifiers as they were.
+            if (offsetNow.value > 0 && index < lookahead) viewModel.loadBefore(columns)
+        }
+    }
+    // Music videos play in the music player, like songs.
+    val onOpen: (MediaItem) -> Unit = remember(videosTitle, viewModel) {
+        { item ->
+            if (item.kind == ItemKind.MusicVideo) viewModel.playVideo(item, videosTitle) else viewModel.open(item)
+        }
+    }
+    val onPlaySong: (MediaItem) -> Unit = remember(songsTitle, viewModel) {
+        { item -> viewModel.play(item, songsTitle) }
+    }
+
     // The first load covers the page: the remote must not reach the toolbar or the navigation behind it.
     Box(
         Modifier.fillMaxSize().blockKeysWhile(
@@ -462,6 +500,8 @@ fun LibraryScreen(
                         .weight(1f)
                         .fillMaxSize()
                         .focusRequester(gridFocus)
+                        // Nixie (TV 1.4, grid): the focus leaves the grid: the card left holds restoreFocus for the way back.
+                        .onFocusChanged { if (!it.hasFocus) restoreMark.mark(lastFocusId) }
                         .nixieHoldDown(
                             heldDown,
                             gridState,
@@ -572,9 +612,13 @@ fun LibraryScreen(
                             }
                         }
                     }
-                    state.items.forEachIndexed { index, item ->
+                    // Nixie (TV 1.4, grid): what each card needs from the list, read here and handed to GridEntry, so a
+                    // page that comes in (or the loading flag) composes only the cards whose own values changed.
+                    val items = state.items
+                    val sort = state.query.sort.takeUnless { state.query.listedByName }
+                    items.forEachIndexed { index, item ->
                         val group = item.group
-                        if (group != null && startsGroup(state.items, index)) {
+                        if (group != null && startsGroup(items, index)) {
                             item(
                                 span = { GridItemSpan(maxLineSpan) },
                                 // Nixie (TV-S1): with its first title, as a group can come back further down
@@ -588,105 +632,30 @@ fun LibraryScreen(
                         // Nixie (TV-S2): typed cells, so a card scrolled in reuses a card's composition.
                         // Nixie (TV-S13): after a jump rows start at its letter: the list's first row may end early.
                         val span = NixieGridCells.span(state.offset, state.rowPhase, index)
+                        val last = index == items.lastIndex
+                        // A group's last row is often short: Right goes to the rail, not up to the row above.
+                        val groupEnd = showRail && group != null && (last || startsGroup(items, index + 1))
                         item(
                             key = item.id,
                             span = span,
                             contentType = NixieGridCells.typeOf(item),
                         ) {
-                            val id = item.id.toString()
-                            // Nixie (TV-S2): each card follows only whether it is the one to focus, not every move.
-                            val isJumpTarget by remember(id) { derivedStateOf { id == jumpTarget } }
-                            val isRestored by remember(id) { derivedStateOf { id == lastFocusId } }
-                            val focus = when {
-                                isJumpTarget -> Modifier.focusRequester(jumpFocus)
-                                index == 0 -> Modifier.focusRequester(firstCardFocus)
-                                else -> Modifier
-                            }.then(if (isRestored) Modifier.focusRequester(restoreFocus) else Modifier)
-                                // A group's last row is often short: Right goes to the rail, not up to the row above.
-                                .then(
-                                    if (showRail && group != null && (
-                                            index == state.items.lastIndex || startsGroup(state.items, index + 1)
-                                            )
-                                    ) {
-                                        Modifier.focusProperties { end = railFocus }
-                                    } else {
-                                        Modifier
-                                    },
-                                )
-                                // Nixie (tv-1.0-r1): the list's last card too, grouped or not: to the rail, else it stays.
-                                .nixieListEnd(index == state.items.lastIndex, railFocus.takeIf { showRail })
-                            val onFocus = Modifier.onFocusChanged {
-                                if (it.isFocused) {
-                                    inContent = true
-                                    focusedId = id
-                                    lastFocusId = id
-                                    // After a jump far down the list starts there: the titles before it load on the way back up.
-                                    // Nixie (TV-S2): read when focused, so a new page leaves the card's modifiers as they were.
-                                    if (offsetNow.value > 0 &&
-                                        index < (if (songList) SONG_LOOKAHEAD else 3 * columns)
-                                    ) {
-                                        viewModel.loadBefore(columns)
-                                    }
-                                }
-                            }
-                            if (item.kind == ItemKind.Song) {
-                                SongRow(
-                                    title = item.title,
-                                    durationMs = item.runtimeMs,
-                                    coverUrl = item.posterUrl,
-                                    showCover = true,
-                                    artist = item.parentTitle,
-                                    album = item.album,
-                                    showArtist = true,
-                                    showAlbum = true,
-                                    onClick = { viewModel.play(item, songsTitle) },
-                                    onOptions = { viewModel.songOptions(item) },
-                                    modifier = focus.then(onFocus),
-                                )
-                            } else {
-                                GridCard(
-                                    // Nixie (TV-S2, TV-S1): the artwork asked at the card's size, posters as the web.
-                                    imageUrl = NixieGridArt.cardUrl(item, art),
-                                    title = item.title,
-                                    caption = captionFor(
-                                        item,
-                                        sort = state.query.sort.takeUnless { state.query.listedByName },
-                                    ),
-                                    // Music videos play in the music player, like songs.
-                                    onClick = {
-                                        if (item.kind == ItemKind.MusicVideo) {
-                                            viewModel.playVideo(item, videosTitle)
-                                        } else {
-                                            viewModel.open(item)
-                                        }
-                                    },
-                                    onLongClick = if (item.kind == ItemKind.MusicVideo) {
-                                        (
-                                            {
-                                                viewModel.videoOptions(item)
-                                            }
-                                            )
-                                    } else {
-                                        null
-                                    },
-                                    shape = when (item.kind) {
-                                        ItemKind.Album, ItemKind.Playlist -> CardShape.Square
-                                        ItemKind.Artist -> CardShape.Round
-                                        ItemKind.MusicVideo -> CardShape.Wide
-                                        else -> CardShape.Poster
-                                    },
-                                    // Played means nothing for music: music videos carry no check.
-                                    watched = item.played && item.kind in WatchedKinds, // Nixie (TV-S2): made once
-                                    // Collections and shows count what is left to watch; a collection's size is in the caption.
-                                    count = item.unwatchedCount.takeIf {
-                                        item.kind == ItemKind.Collection ||
-                                            item.kind == ItemKind.Series
-                                    },
-                                    locked = item.showsLock(),
-                                    // Nixie (TV-S13): a short first row's last card keeps its width.
-                                    modifier = focus.then(onFocus).nixieRowEnd(span != null),
-                                )
-                            }
+                            GridEntry(
+                                item = item,
+                                index = index,
+                                last = last,
+                                groupEnd = groupEnd,
+                                rail = showRail,
+                                rowEnd = span != null,
+                                sort = sort,
+                                art = art,
+                                targets = targets,
+                                onFocused = onCardFocused,
+                                onOpen = onOpen,
+                                onPlaySong = onPlaySong,
+                                onSongOptions = viewModel::songOptions,
+                                onVideoOptions = viewModel::videoOptions,
+                            )
                         }
                     }
                     when {
@@ -878,6 +847,107 @@ fun LibraryScreen(
                 .padding(top = 34.dp)
                 .onFocusChanged { if (it.hasFocus) inContent = false },
             backHome = viewModel.inNavBar,
+        )
+    }
+}
+
+/**
+ * Nixie (TV 1.4, grid): what every card of the grid shares (made once per screen): the focus requesters a card may hold,
+ * the A–Z jump's target and the card that holds the restore focus ([NixieRestoreMark]).
+ */
+@Stable
+internal class GridEntryTargets(
+    val jumpFocus: FocusRequester,
+    val firstCardFocus: FocusRequester,
+    val restoreFocus: FocusRequester,
+    val railFocus: FocusRequester,
+    val jumpTarget: State<String?>,
+    val restoreMark: NixieRestoreMark,
+)
+
+/** For the tests (TV 1.4, grid): how many times a [GridEntry]'s own composition ran; a page that comes in runs none. */
+@VisibleForTesting
+internal object GridEntryRuns {
+    var count = 0
+}
+
+/**
+ * Nixie (TV 1.4, grid): one title of the library grid, a card or a song's row. Its own composable, with what it shows
+ * and does as parameters, so it is skipped when a page comes in and nothing of its own changed: the cards on and around
+ * the screen (about 60 on a 1080p TV) were all composed again at each page, a stall on a 2 GB box. [last] is the list's
+ * last title, [groupEnd] its group's last (Right goes to the A–Z [rail] from both), [rowEnd] a short first row's last.
+ */
+@Suppress("LongParameterList") // Nixie: the values of one card, each compared for skipping
+@Composable
+internal fun GridEntry(
+    item: MediaItem,
+    index: Int,
+    last: Boolean,
+    groupEnd: Boolean,
+    rail: Boolean,
+    rowEnd: Boolean,
+    sort: LibrarySort?,
+    art: GridArtSizes,
+    targets: GridEntryTargets,
+    onFocused: (String, Int) -> Unit,
+    onOpen: (MediaItem) -> Unit,
+    onPlaySong: (MediaItem) -> Unit,
+    onSongOptions: (MediaItem) -> Unit,
+    onVideoOptions: (MediaItem) -> Unit,
+) {
+    GridEntryRuns.count++
+    val id = item.id.toString()
+    // Nixie (TV-S2): each card follows only whether it is the one to focus, not every move.
+    val isJumpTarget by remember(id) { derivedStateOf { id == targets.jumpTarget.value } }
+    val isRestored by remember(id) { derivedStateOf { id == targets.restoreMark.id } }
+    val focus = when {
+        isJumpTarget -> Modifier.focusRequester(targets.jumpFocus)
+        index == 0 -> Modifier.focusRequester(targets.firstCardFocus)
+        else -> Modifier
+    }.then(if (isRestored) Modifier.focusRequester(targets.restoreFocus) else Modifier)
+        // A group's last row is often short: Right goes to the rail, not up to the row above.
+        .then(if (groupEnd) Modifier.focusProperties { end = targets.railFocus } else Modifier)
+        // Nixie (tv-1.0-r1): the list's last card too, grouped or not: to the rail, else it stays.
+        .nixieListEnd(last, targets.railFocus.takeIf { rail })
+    val onFocus = Modifier.onFocusChanged { if (it.isFocused) onFocused(id, index) }
+    if (item.kind == ItemKind.Song) {
+        SongRow(
+            title = item.title,
+            durationMs = item.runtimeMs,
+            coverUrl = item.posterUrl,
+            showCover = true,
+            artist = item.parentTitle,
+            album = item.album,
+            showArtist = true,
+            showAlbum = true,
+            onClick = { onPlaySong(item) },
+            onOptions = { onSongOptions(item) },
+            modifier = focus.then(onFocus),
+        )
+    } else {
+        GridCard(
+            // Nixie (TV-S2, TV-S1): the artwork asked at the card's size, posters as the web.
+            imageUrl = NixieGridArt.cardUrl(item, art),
+            title = item.title,
+            caption = captionFor(item, sort = sort),
+            onClick = { onOpen(item) },
+            onLongClick = if (item.kind == ItemKind.MusicVideo) ({ onVideoOptions(item) }) else null,
+            shape = when (item.kind) {
+                ItemKind.Album, ItemKind.Playlist -> CardShape.Square
+                ItemKind.Artist -> CardShape.Round
+                ItemKind.MusicVideo -> CardShape.Wide
+                else -> CardShape.Poster
+            },
+            // Played means nothing for music: music videos carry no check.
+            watched = item.played && item.kind in WatchedKinds, // Nixie (TV-S2): made once
+            // Collections and shows count what is left to watch; a collection's size is in the caption.
+            count = item.unwatchedCount.takeIf {
+                item.kind == ItemKind.Collection ||
+                    item.kind == ItemKind.Series
+            },
+            locked = item.showsLock(),
+            // Nixie (TV-S13): a short first row's last card keeps its width.
+            modifier = focus.then(onFocus).nixieRowEnd(rowEnd),
         )
     }
 }

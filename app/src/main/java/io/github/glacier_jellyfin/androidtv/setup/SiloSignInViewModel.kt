@@ -338,7 +338,9 @@ class SiloSignInViewModel @Inject constructor(
         // kept, but it didn't open: never Home without a session (the review's Minor 6: its own words)
         if (!opened) return fail(R.string.nixie_silo_not_opened)
         if (left) return
-        _events.send(UiEvent.Toast(R.string.quick_connect_signed_in))
+        // TV 1.4: the note names the code only after the code (the box showed it after a password); a password sign-in
+        // goes to Home with no note, as Jellyfin's password sign-in does
+        if (!viaPassword) _events.send(UiEvent.Toast(R.string.quick_connect_signed_in))
         _events.send(UiEvent.Navigate(HomeRoute, clearBackStack = true))
     }
 

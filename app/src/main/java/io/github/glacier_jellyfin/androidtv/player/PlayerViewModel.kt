@@ -80,6 +80,8 @@ import io.github.mbustos27.nixie.tv.data.play.subtitleIn
 import io.github.mbustos27.nixie.tv.data.skips.SkipChain
 import io.github.mbustos27.nixie.tv.data.skips.SkipSources
 import io.github.mbustos27.nixie.tv.jellyfin.ServerBusyException
+import io.github.mbustos27.nixie.tv.play.EarlyEnd
+import io.github.mbustos27.nixie.tv.play.NEIGHBOUR_RETRY_MS
 import io.github.mbustos27.nixie.tv.play.PlayKeys
 import io.github.mbustos27.nixie.tv.play.PlayerReturn
 import io.github.mbustos27.nixie.tv.play.SiloPlayNotes
@@ -87,6 +89,8 @@ import io.github.mbustos27.nixie.tv.play.SkipClosed
 import io.github.mbustos27.nixie.tv.play.Standby
 import io.github.mbustos27.nixie.tv.play.StandbyOpen
 import io.github.mbustos27.nixie.tv.play.StartTiming
+import io.github.mbustos27.nixie.tv.play.StillWatchingRule
+import io.github.mbustos27.nixie.tv.play.loadWithRetries
 import io.github.mbustos27.nixie.tv.silo.SiloPlay
 import io.github.mbustos27.nixie.tv.silo.SiloPlayAsk
 import io.github.mbustos27.nixie.tv.silo.SiloPlayRefused
@@ -174,6 +178,10 @@ data class PlayerUiState(
     val skipHideMs: Long = 10_000,
     /** The "Up next" card shrinks to its countdown after this long with the OSD hidden, 0 for never (Settings › Playback). */
     val upNextCollapseMs: Long = 0,
+    /** "Still watching?" is on for this profile (Settings › Playback). */
+    val askStill: Boolean = true,
+    /** The prompt is up: the episode ended and nothing plays until Continue (or Stop, or 30 s). */
+    val stillAsking: Boolean = false,
     /** The hand over to another stream that is under way, for the info sheet; null without one. */
     val switch: StreamSwitch? = null,
     /** The last completed changes of stream of this title (hand overs and moves between tiers), newest last. */
@@ -255,6 +263,9 @@ class PlayerViewModel @Inject constructor(
     private var fileAudioDecoded: Boolean? = null
     private var started = false
     private var closing = false
+    private val still = StillWatchingRule()
+    private var stillByItself = false
+    private var stillJob: Job? = null
     private var ticker: Job? = null
     private var opening: Job? = null
 
@@ -298,6 +309,7 @@ class PlayerViewModel @Inject constructor(
 
     /** Output failures already recovered from for this title. */
     private var outputRecoveries = 0
+    private var earlyReopens = 0
     private val stalls = StallTracker()
 
     /** Times this title already moved to a smaller stream because playback ran dry. */
@@ -591,6 +603,7 @@ class PlayerViewModel @Inject constructor(
                         matchFrameRate = profile.playback.matchFrameRate,
                         skipHideMs = profile.playback.skipButtonHide.ms,
                         upNextCollapseMs = profile.playback.upNextCollapse.ms,
+                        askStill = profile.playback.askStillWatching,
                     )
                 }
             }
@@ -837,9 +850,22 @@ class PlayerViewModel @Inject constructor(
         return TitleAudio(track?.codec, track?.profile, fileAudioDecoded, channels = track?.channels) // Nixie: channels
     }
 
+    /** Nixie (TV 1.4, Silo): Silo's own seek previews, read behind the first frame (Jellyfin's come with the details). */
+    private fun loadSiloPreviews(id: UUID) {
+        viewModelScope.launch {
+            val previews = playback.siloTrickplay(id, versionId) ?: return@launch
+            _state.update { s ->
+                val d = s.details?.takeIf { it.item.id == id } ?: return@update s
+                s.copy(details = d.copy(trickplay = previews))
+            }
+        }
+    }
+
     /** Segments and the neighbouring episodes; playback does without them when they fail. */
     private fun loadExtras(item: ItemDetails) {
         val id = item.item.id
+        countForStill(item)
+        if (item.trickplay == null) loadSiloPreviews(id) // Nixie (TV 1.4, Silo)
         viewModelScope.launch {
             val segments = playback.segments(id)
                 // Nixie: the chapters' and a learned skip for what the server has none of; online ones arrive later.
@@ -885,14 +911,12 @@ class PlayerViewModel @Inject constructor(
         val seriesId = item.seriesId ?: return
         if (item.item.kind != ItemKind.Episode) return
         viewModelScope.launch {
-            try {
-                val neighbours = details.neighbours(seriesId, id)
-                if (id == itemId) _state.update { it.copy(previous = neighbours.previous, next = neighbours.next) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "Loading neighbouring episodes failed", e)
-            }
+            // Nixie (TV 1.4, desktop 1.14.0): a list that comes late still gives the episode its Next.
+            val neighbours = loadWithRetries(
+                NEIGHBOUR_RETRY_MS,
+                onFailure = { Log.w(TAG, "Loading neighbouring episodes failed", it) },
+            ) { details.neighbours(seriesId, id) } ?: return@launch
+            if (id == itemId) _state.update { it.copy(previous = neighbours.previous, next = neighbours.next) }
         }
     }
 
@@ -931,16 +955,69 @@ class PlayerViewModel @Inject constructor(
 
     private fun onEnded() {
         val state = _state.value
+        if (reopenAfterEarlyEnd(state)) return
         val next = state.next?.takeIf { autoPlaysNext() } // Nixie: the server's autoplay setting
         if (next != null && !state.upNextDismissed && policy.upNextAtMs(
                 state.segments,
                 _progress.value.durationMs,
             ) != null
         ) {
-            switchTo(next)
+            if (still.due(state.askStill, state.isEpisode, SystemClock.elapsedRealtime())) {
+                askStillWatching(next)
+            } else {
+                stillByItself = true
+                switchTo(next)
+            }
         } else {
             finish()
         }
+    }
+
+    /** Nixie (TV 1.4): "Still watching?" counts the episode that plays now. */
+    private fun countForStill(item: ItemDetails) {
+        if (item.item.kind == ItemKind.Episode) {
+            still.episodeStarted(stillByItself, SystemClock.elapsedRealtime())
+        } else {
+            still.reset()
+        }
+        stillByItself = false
+    }
+
+    /** Nixie (TV 1.4): a stream that ended far from the title's end stopped; it opens again at the same spot (EarlyEnd). */
+    private fun reopenAfterEarlyEnd(state: PlayerUiState): Boolean {
+        val at = currentPositionMs()
+        if (!EarlyEnd.shouldReopen(at, state.details?.item?.runtimeMs, earlyReopens)) return false
+        earlyReopens++
+        Log.w(TAG, "The stream stopped early, opening it again ($earlyReopens)")
+        _state.update { it.copy(loading = true) }
+        reopen(audio = state.audioIndex, subtitle = state.subtitleIndex, at = at)
+        return true
+    }
+
+    /** Nixie (TV 1.4): the episode ended and the rule says ask: nothing plays until Continue; nobody answers, it stops. */
+    private fun askStillWatching(next: MediaItem) {
+        _state.update { it.copy(stillAsking = true) }
+        stillJob?.cancel()
+        stillJob = viewModelScope.launch {
+            delay(still.limits.promptMs)
+            finish()
+        }
+        stillNext = next
+    }
+
+    private var stillNext: MediaItem? = null
+
+    /** Any press in the player: the rule hears of it. */
+    fun nixieStillInput() = still.input(SystemClock.elapsedRealtime())
+
+    /** "Continue": the next episode plays now and the count starts again. */
+    fun stillContinue() {
+        val next = stillNext ?: return
+        stillJob?.cancel()
+        stillNext = null
+        still.continued(SystemClock.elapsedRealtime())
+        stillByItself = true
+        switchTo(next)
     }
 
     /** Stops this title and plays [item] from its resume point, with the tracks chosen for it (or the server's). */
@@ -951,6 +1028,7 @@ class PlayerViewModel @Inject constructor(
         fromStart = false
         segments = null
         outputRecoveries = 0
+        earlyReopens = 0
         autoSkipped.clear()
         nixieSkipClosed.clear() // Nixie (TV 1.2): the closed Skip pills were the last title's
         _state.update {
@@ -961,6 +1039,7 @@ class PlayerViewModel @Inject constructor(
                 next = null,
                 seriesCast = emptyList(),
                 upNextDismissed = false,
+                stillAsking = false,
                 chaptersOpen = false,
                 trackPanel = null,
                 infoOpen = false,

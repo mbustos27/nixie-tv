@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Nixie contributors -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="settings_still_watching">Preguntar si sigo viendo</string>
+    <string name="settings_still_watching_sub">Tras 3 episodios seguidos o 2½ horas sin pulsar nada, el siguiente episodio espera una respuesta</string>
+    <string name="nixie_still_title">¿Sigues viendo?</string>
+    <string name="nixie_still_body">La reproducción se detiene en 30 segundos si nadie responde.</string>
+    <string name="nixie_still_continue">Continuar</string>
+    <string name="nixie_still_stop">Detener</string>
+</resources>

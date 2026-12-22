@@ -21,6 +21,7 @@ import io.github.glacier_jellyfin.androidtv.core.player.Media3Logs
 import io.github.glacier_jellyfin.androidtv.diagnostics.PlaybackCheckActivity
 import io.github.mbustos27.nixie.tv.NixieThemes
 import io.github.mbustos27.nixie.tv.data.StartLine
+import io.github.mbustos27.nixie.tv.library.NixieImageMemory
 import io.github.mbustos27.nixie.tv.library.NixieImageRequests
 import io.github.mbustos27.nixie.tv.library.NixieImageWatch
 import io.github.mbustos27.nixie.tv.play.NixieClock
@@ -57,7 +58,14 @@ class GlacierApplication :
         }
         // Nixie (TV-S1): the library's first picture, for the detailed log (NixieImageWatch).
         .eventListener(NixieImageWatch)
+        .memoryCache { NixieImageMemory.cache(context) } // Nixie (tv14-speed): sized for a 2 GB box
         .build()
+
+    // Nixie (tv14-speed): the pictures' memory is let go when the app is hidden or the system runs low.
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        NixieImageMemory.trim(this, level)
+    }
 
     override fun onCreate() {
         // First, so crashes while the app starts are recorded too.

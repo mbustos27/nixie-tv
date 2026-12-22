@@ -5,11 +5,20 @@ package io.github.mbustos27.nixie.tv.designsystem
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.DrawScope
 
 /** Draws an image (Glacier's `Artwork`, with its loading and retries) wherever a slot places it. */
 typealias Artwork = @Composable (imageUrl: String?, modifier: Modifier) -> Unit
+
+/**
+ * TV 1.4 (grid): the ground a slot puts under [Artwork]'s picture (Drive-in's tile, Editorial's panel). Artwork paints
+ * it, under its own fill, only while no opaque picture covers it: a poster that came in covers all of it, so a 2 GB box
+ * no longer fills it again under every card in every frame of a scroll. Null: no ground.
+ */
+val LocalArtworkGround = staticCompositionLocalOf<Brush?> { null }
 
 /**
  * Phase 2: the library pages (`LibraryScreen`, `FilterChip`, `GridCard`, `PosterCard`). Every slot is null by

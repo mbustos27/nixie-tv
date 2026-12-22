@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,6 +47,8 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -67,9 +70,13 @@ import io.github.glacier_jellyfin.androidtv.detail.TrackKind
 import io.github.glacier_jellyfin.androidtv.ui.Artwork
 import io.github.glacier_jellyfin.androidtv.ui.CollectEvents
 import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
+import io.github.mbustos27.nixie.tv.play.BackOverPrompt
 import io.github.mbustos27.nixie.tv.play.NixieSkipRow
 import io.github.mbustos27.nixie.tv.play.PlayKeys
+import io.github.mbustos27.nixie.tv.play.ScrubPromptLift
 import io.github.mbustos27.nixie.tv.play.SkipHideFocus
+import io.github.mbustos27.nixie.tv.play.StillWatchingCard
+import io.github.mbustos27.nixie.tv.play.backOverPrompt
 import kotlinx.coroutines.delay
 
 /** OSD hides after this long without input while playing (agreed: 3 s). */
@@ -115,7 +122,7 @@ fun PlayerScreen(onBack: () -> Unit, viewModel: PlayerViewModel = hiltViewModel(
     val buttonFocus = remember { OsdButton.entries.associateWith { FocusRequester() } }
     val skipFocus = remember { FocusRequester() }
     val upNextFocus = remember { FocusRequester() }
-    val overlayOpen = state.trackPanel != null || state.chaptersOpen || state.infoOpen
+    val overlayOpen = state.trackPanel != null || state.chaptersOpen || state.infoOpen || state.stillAsking
     // Back's release only counts when its press came here too, not to an overlay that closed on it.
     var backDown by remember { mutableStateOf(false) }
     val upNext = progress.upNext?.let { countdown -> state.next?.let { it to countdown } }
@@ -131,7 +138,9 @@ fun PlayerScreen(onBack: () -> Unit, viewModel: PlayerViewModel = hiltViewModel(
     var upNextCollapsed by remember { mutableStateOf(false) }
     var upNextWake by remember { mutableIntStateOf(0) }
     val promptsAllowed = !overlayOpen && !state.loading && !state.failed
+    val countdownRunning = upNext?.second?.autoPlay == true && promptsAllowed && !state.stillAsking
     BackHandler(enabled = skip != null && promptsAllowed) { viewModel.nixieHideSkip() } // Nixie (TV 1.1.1)
+    BackHandler(enabled = skip == null && countdownRunning) { viewModel.dismissUpNext() } // Nixie (TV 1.4)
 
     /** Skip button or "Up next" card on screen; with the OSD hidden, it holds the focus. The shrunk card does not. */
     val prompt = when {
@@ -149,6 +158,10 @@ fun PlayerScreen(onBack: () -> Unit, viewModel: PlayerViewModel = hiltViewModel(
     var osdTarget by remember { mutableStateOf(playFocus) }
     var interaction by remember { mutableIntStateOf(0) }
     var scrubMs by remember { mutableStateOf<Long?>(null) }
+    // Nixie (TV 1.4.1): the screen and the prompt in the app's own dp, for ScrubPromptLift.
+    val density = LocalDensity.current
+    var screenWidthDp by remember { mutableFloatStateOf(0f) }
+    var promptWidthDp by remember { mutableFloatStateOf(0f) }
     val skipAlpha = remember { Animatable(1f) }
     var skipWake by remember { mutableIntStateOf(0) }
 
@@ -226,7 +239,10 @@ fun PlayerScreen(onBack: () -> Unit, viewModel: PlayerViewModel = hiltViewModel(
         runCatching { osdTarget.requestFocus() }
     }
     // Hidden, a prompt or the root takes the keys.
-    LaunchedEffect(osdVisible, prompt) {
+    // Nixie (TV 1.4.1): not while "Still watching?" asks: its Continue holds the focus, and the root took it back a frame
+    // later, so the first OK moved the focus onto Continue and answered nothing. The answer hands it back to the root.
+    LaunchedEffect(osdVisible, prompt, state.stillAsking) {
+        if (state.stillAsking) return@LaunchedEffect
         if (osdVisible) {
             // A prompt that went away while focused hands focus back to the OSD.
             if (prompt == null && promptFocused) {
@@ -252,6 +268,7 @@ fun PlayerScreen(onBack: () -> Unit, viewModel: PlayerViewModel = hiltViewModel(
     Box(
         Modifier
             .fillMaxSize()
+            .onSizeChanged { screenWidthDp = with(density) { it.width.toDp().value } }
             .background(Color.Black)
             .focusRequester(rootFocus)
             // Loading shows over a live OSD: nothing behind the loader may react to the remote.
@@ -262,6 +279,7 @@ fun PlayerScreen(onBack: () -> Unit, viewModel: PlayerViewModel = hiltViewModel(
                 // Nixie (TV 1.2.0, desktop 1.12.4): one press is one pause or play (PlayKeys). A held key's repeats do
                 // nothing anywhere in the player; the media keys work with a panel open too.
                 val repeat = event.type == KeyEventType.KeyDown && PlayKeys.isRepeat(event.nativeKeyEvent.repeatCount)
+                if (event.type == KeyEventType.KeyDown) viewModel.nixieStillInput() // Nixie (TV 1.4): "Still watching?"
                 if (repeat && PlayKeys.isOk(event.key)) return@onPreviewKeyEvent true
                 PlayKeys.mediaPress(event.key)?.let { press ->
                     if (event.type != KeyEventType.KeyDown || repeat) return@onPreviewKeyEvent true
@@ -271,6 +289,17 @@ fun PlayerScreen(onBack: () -> Unit, viewModel: PlayerViewModel = hiltViewModel(
                         viewModel.nixiePlayPause(press.source, press.play)
                     } else {
                         togglePlay(press.source, press.play)
+                    }
+                    return@onPreviewKeyEvent true
+                }
+                // Nixie (TV 1.4.1): Back on "Still watching?" stops on the first press. With Continue focused (the card
+                // keeps the focus now) an unhandled Back was spent on leaving the focus, and only the second one stopped.
+                if (state.stillAsking && event.key == Key.Back) {
+                    if (event.type == KeyEventType.KeyDown) {
+                        backDown = true
+                    } else if (event.type == KeyEventType.KeyUp && backDown) {
+                        backDown = false
+                        viewModel.stop()
                     }
                     return@onPreviewKeyEvent true
                 }
@@ -284,7 +313,12 @@ fun PlayerScreen(onBack: () -> Unit, viewModel: PlayerViewModel = hiltViewModel(
                     } else if (event.type == KeyEventType.KeyUp && backDown) {
                         backDown = false
                         // Nixie (TV 1.1.1): over the Skip pill, Back hides it (as its X); the next Back leaves.
-                        if (skip != null && promptsAllowed) viewModel.nixieHideSkip() else viewModel.stop()
+                        val skipShowing = skip != null && promptsAllowed
+                        when (backOverPrompt(skipShowing, countdownRunning)) {
+                            BackOverPrompt.HideSkip -> viewModel.nixieHideSkip()
+                            BackOverPrompt.StopCountdown -> viewModel.dismissUpNext()
+                            BackOverPrompt.Leave -> viewModel.stop()
+                        }
                     }
                     return@onPreviewKeyEvent true
                 }
@@ -404,12 +438,23 @@ fun PlayerScreen(onBack: () -> Unit, viewModel: PlayerViewModel = hiltViewModel(
         }
 
         // Above the OSD while it shows; lower down over the bare picture.
-        val promptBottom by animateDpAsState(if (osdVisible) 300.dp else 96.dp, label = "promptBottom")
+        // Nixie (TV 1.4.1): and above the frame preview while scrubbing would put it over the prompt (ScrubPromptLift).
+        val previewCovers = scrubMs != null && state.details?.trickplay != null && progress.durationMs > 0 &&
+            ScrubPromptLift.covers(
+                (scrubMs ?: 0L).toFloat() / progress.durationMs,
+                screenWidthDp,
+                promptWidthDp,
+            )
+        val promptBottom by animateDpAsState(
+            ScrubPromptLift.bottomDp(osdVisible, previewCovers).dp,
+            label = "promptBottom",
+        )
         if (prompt != null || (promptsAllowed && upNext != null)) {
             Box(
                 Modifier
                     .align(Alignment.BottomEnd)
                     .padding(end = 80.dp, bottom = promptBottom)
+                    .onSizeChanged { promptWidthDp = with(density) { it.width.toDp().value } }
                     // Losing focus because the prompt is going away must not clear the flag the refocus above relies on.
                     .onFocusChanged { if (currentPrompt != null || it.hasFocus) promptFocused = it.hasFocus },
             ) {
@@ -469,6 +514,7 @@ fun PlayerScreen(onBack: () -> Unit, viewModel: PlayerViewModel = hiltViewModel(
         }
 
         state.trackPanel?.let { PlayerTrackPanel(state, it, viewModel) }
+        if (state.stillAsking) StillWatchingCard(onContinue = viewModel::stillContinue, onStop = viewModel::stop)
         if (state.infoOpen) {
             InfoPanel(
                 state,

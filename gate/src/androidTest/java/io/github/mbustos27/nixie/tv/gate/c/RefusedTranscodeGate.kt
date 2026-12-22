@@ -80,6 +80,14 @@ class RefusedTranscodeGate {
 
         fun count(route: String): Int = get("/__harness/summary").optJSONObject("by_route")?.optInt(route, 0) ?: 0
 
+        /** How many "Playing" reports the server has taken for [itemId] since it started (a check counts from its own start). */
+        fun playReports(itemId: String): Int {
+            val reports = get("/__harness/summary").optJSONArray("reports") ?: return 0
+            val id = itemId.replace("-", "").lowercase()
+            return (0 until reports.length()).map { reports.getJSONObject(it) }
+                .count { it.optString("item").replace("-", "").lowercase() == id && it.optString("kind") == "Playing" }
+        }
+
         /** The server took a "Playing" report for [itemId] (the player started), with no failed stop after it. */
         fun playing(itemId: String): Boolean {
             val reports = get("/__harness/summary").optJSONArray("reports") ?: return false
@@ -87,6 +95,23 @@ class RefusedTranscodeGate {
             val mine = (0 until reports.length()).map { reports.getJSONObject(it) }
                 .filter { it.optString("item").replace("-", "").lowercase() == id }
             return mine.any { it.optString("kind") == "Playing" } && mine.none { it.optBoolean("failed", false) }
+        }
+
+        /** Sets the test user's resume point of [itemId] (the fake keeps it for the whole gate run, whatever a check's app data). */
+        fun resumeAt(itemId: String, ms: Long) {
+            val connection = (URL("$address/__harness/tv-position").openConnection() as HttpURLConnection).apply {
+                connectTimeout = TIMEOUT_MS
+                readTimeout = TIMEOUT_MS
+                requestMethod = "POST"
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+            }
+            try {
+                connection.outputStream.use { it.write(JSONObject().put("item", itemId).put("ms", ms).toString().toByteArray()) }
+                check(connection.responseCode == 200) { "the fake refused the resume point of $itemId (${connection.responseCode})" }
+            } finally {
+                connection.disconnect()
+            }
         }
 
         private fun get(path: String): JSONObject {

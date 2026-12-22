@@ -470,7 +470,14 @@ private fun ScrubPreview(
                         .background(GlacierColors.Deep)
                         .border(2.dp, GlacierColors.GlassBorder2, shape),
                 ) {
-                    TrickplayThumb(trickplay, positionMs, imageHeaders, Modifier.fillMaxSize())
+                    // Nixie (TV 1.4): signed tiles are fetched with no headers
+                    val tileHeaders = if (trickplay.signed) emptyMap() else imageHeaders
+                    TrickplayThumb(
+                        trickplay,
+                        positionMs,
+                        tileHeaders,
+                        Modifier.fillMaxSize(),
+                    ) // Nixie (TV 1.4): signed tiles go with no headers
                     if (chapter != null) {
                         Box(
                             Modifier

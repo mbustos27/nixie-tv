@@ -4,6 +4,7 @@ import io.github.glacier_jellyfin.androidtv.core.data.Session
 import io.github.glacier_jellyfin.androidtv.core.data.SessionManager
 import io.github.glacier_jellyfin.androidtv.core.data.media.MusicTrack
 import io.github.glacier_jellyfin.androidtv.core.data.media.Track
+import io.github.glacier_jellyfin.androidtv.core.data.media.Trickplay
 import io.github.glacier_jellyfin.androidtv.core.data.media.fullInsteadOfForced
 import io.github.glacier_jellyfin.androidtv.core.data.media.mainInsteadOfExtra
 import io.github.glacier_jellyfin.androidtv.core.data.media.toTrack
@@ -1436,6 +1437,11 @@ class PlaybackRepository @Inject constructor(
             audioTracks = emptyList(),
             subtitles = emptyList(),
         )
+    }
+
+    /** Nixie (TV 1.4): Silo's own seek previews for a file; null on Jellyfin (its details carry them) or when Silo has none. */
+    suspend fun siloTrickplay(itemId: UUID, versionId: String?): Trickplay? = withContext(Dispatchers.IO) {
+        requireSession().silo?.let { nixieSilo.trickplay(it, itemId, versionId) }
     }
 
     /** Intro, credits and the like; empty when the server has none or cannot tell (no segment provider). */

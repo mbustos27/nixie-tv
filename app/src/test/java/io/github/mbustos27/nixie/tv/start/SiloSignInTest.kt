@@ -38,6 +38,7 @@ import kotlinx.coroutines.test.setMain
 import org.jellyfin.sdk.api.client.exception.InvalidStatusException
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -245,6 +246,24 @@ class SiloSignInTest {
         vm.signInWithPassword()
         until("the sign-in") { navigated(got) }
         assertEquals(1, state.nixieSilo.size)
+    }
+
+    @Test
+    fun `only a code sign-in says Quick Connect, never a password one`() {
+        // TV 1.4: the box said "Signed in with Quick Connect" after a password sign-in
+        silo.deviceStatus = "pending" // the code is never approved: the password is the sign-in
+        val byPassword = model()
+        val gotPassword = events(byPassword)
+        typePassword(byPassword)
+        until("the password sign-in") { navigated(gotPassword) }
+        assertTrue(silo.seen.toString(), silo.seen.any { it.startsWith("POST /api/v2/auth/login") })
+        assertFalse(gotPassword.toString(), UiEvent.Toast(R.string.quick_connect_signed_in) in gotPassword)
+
+        silo.deviceStatus = "approved"
+        val byCode = model()
+        val gotCode = events(byCode)
+        until("the code sign-in") { navigated(gotCode) }
+        assertTrue(gotCode.toString(), UiEvent.Toast(R.string.quick_connect_signed_in) in gotCode)
     }
 
     @Test
