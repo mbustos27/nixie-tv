@@ -49,6 +49,7 @@ import io.github.glacier_jellyfin.androidtv.parental.PinGate
 import io.github.glacier_jellyfin.androidtv.settings.RestoreViewModel
 import io.github.glacier_jellyfin.androidtv.update.UpdateViewModel
 import io.github.mbustos27.nixie.tv.data.ContinueWatchingRemovals
+import io.github.mbustos27.nixie.tv.data.PendingRemoval
 import io.github.mbustos27.nixie.tv.data.RemovalServer
 import io.github.mbustos27.nixie.tv.data.ResumeSnapshot
 import io.github.mbustos27.nixie.tv.data.ShowHides
@@ -248,6 +249,41 @@ class HomeFocusTest {
         assertEquals(1, focusedCount())
         // The page did not scroll: the card is where its Undo card was (to the top, it would be ~370 px lower).
         assertEquals(before.center.y, bounds("The Iron Circus").center.y, ROW_SLACK)
+    }
+
+    /** Removes the row's first card and presses OK on its Undo card, whose swap back is drawn [late] (one frame). */
+    private fun undoFirst(late: Boolean) {
+        val pending = MutableStateFlow(mapOf(harbour.id to PendingRemoval(harbour, 0, "s1/ana")))
+        every { viewModel.nixieRemovals } returns mockk<ContinueWatchingRemovals>(relaxed = true) {
+            every { this@mockk.pending } returns pending
+            every { undo(any()) } answers { if (!late) pending.value = emptyMap() }
+        }
+        home()
+        focus("Select to undo")
+        listOf(ACTION_DOWN, ACTION_UP).forEach { action ->
+            compose.onRoot().performKeyPress(KeyEvent(android.view.KeyEvent(0, 0, action, KEYCODE_DPAD_CENTER, 0)))
+        }
+        compose.mainClock.advanceTimeByFrame()
+        pending.value = emptyMap()
+        compose.mainClock.advanceTimeByFrame()
+    }
+
+    @Test
+    fun `TV 1_5_1 - Undo gives the card that came back the focus when it is drawn a frame after the press`() {
+        undoFirst(late = true)
+        settle()
+        compose.onNodeWithText("A Quiet Harbor").assertIsFocused()
+        assertEquals(1, focusedCount())
+    }
+
+    @Test
+    fun `TV 1_5_1 - Undo keeps the focus on the card that came back when the next card is handed it`() {
+        undoFirst(late = false)
+        // The gate, 2026-12-19: the next card had it, the row scrolled to it, and the title was off the screen.
+        compose.onNodeWithText("The Iron Circus").requestFocus()
+        settle()
+        compose.onNodeWithText("A Quiet Harbor").assertIsFocused()
+        assertEquals(1, focusedCount())
     }
 
     @Test

@@ -69,7 +69,6 @@ import io.github.mbustos27.nixie.tv.home.NixieSwapFocus
 import io.github.mbustos27.nixie.tv.home.nixieExitKeys
 import io.github.mbustos27.nixie.tv.home.nixieHasCards
 import io.github.mbustos27.nixie.tv.home.nixieRowKey
-import io.github.mbustos27.nixie.tv.home.rememberFocusHandoff
 import io.github.mbustos27.nixie.tv.home.rememberReturns
 import io.github.mbustos27.nixie.tv.home.requestFocusHeld
 import io.github.mbustos27.nixie.tv.home.requestFocusWhenReady
@@ -121,8 +120,6 @@ fun HomeScreen(
     fun Modifier.remembered(key: String, restoreTo: String = key): Modifier = this
         .focusRequester(requesters.getOrPut(key) { FocusRequester() })
         .onFocusChanged { if (it.isFocused) lastFocus = restoreTo }
-    // Nixie: a card swapped in its place (Undo) takes the focus over (NixieHomeFocus).
-    val nixieHandoff = rememberFocusHandoff { requesters[it] }
     // Nixie (TV 1.2, B8): Hide show's Undo card, or the card its Undo (or a hide Silo didn't take) puts back, takes the
     // focus in its own row once it is drawn (requestFocusHeld: from the card's menu the rows' restorer gave it to
     // Continue watching's first card).
@@ -131,8 +128,8 @@ fun HomeScreen(
         val to = nixieSwapFocus ?: return@LaunchedEffect
         requestFocusHeld(
             { requesters[to.key] },
-            ready = { nixieHidden.values.any { it.card.id == to.id } == to.undoCard },
-            has = { lastFocus == to.key },
+            // TV 1.5.1: Remove's Undo card too
+            ready = { (to.id in nixiePending || nixieHidden.values.any { it.card.id == to.id }) == to.undoCard },
         )
         nixieSwapFocus = null
     }
@@ -340,7 +337,8 @@ fun HomeScreen(
                 onUndo = { item ->
                     viewModel.nixieRemovals.undo(item.id)
                     // The card comes back in the Undo card's place and takes its focus.
-                    nixieHandoff.give("continue-${item.id}")
+                    nixieSwapFocus =
+                        NixieSwapFocus(nixieRowKey(NixieRow.ContinueWatching, item.id), item.id, undoCard = false)
                 },
                 rowsModifier = Modifier
                     .onFocusChanged {

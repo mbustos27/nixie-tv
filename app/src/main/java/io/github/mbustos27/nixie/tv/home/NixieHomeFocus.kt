@@ -4,10 +4,8 @@ package io.github.mbustos27.nixie.tv.home
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -43,53 +41,25 @@ data class NixieSwapFocus(
 )
 
 /**
- * TV 1.2 (B8): asks [requester] for the focus once [ready] (the card is drawn as wanted), then on the next frames again
- * whenever [has] says it lost it. A card swapped in its place while the focus was in the card's menu (Hide show) is a new
- * node: the rows' restorer, finding the node it kept gone, hands the focus to Continue watching's first card, where OK
- * would play another title (Up next's hide, the emulator's Silo pass, 2026-12-08). Asked again from there, inside the
- * rows, the card takes it.
+ * TV 1.2 (B8): asks [requester] for the focus once [ready] (the card is to be drawn as wanted), then again on each of the
+ * next [HOLD_FRAMES] frames. A card swapped in its place is a new node: the focus goes with the old one, and the rows'
+ * restorer, finding the node it kept gone, hands it to another card, where OK would play another title (Up next's hide,
+ * the emulator's Silo pass, 2026-12-08). TV 1.5.1: Remove's Undo too, which asked until one ask was taken: an ask that
+ * came before the swap was taken by the Undo card itself, and the card that came back never had the focus (the gate:
+ * the next card had it, the row scrolled along to it and the title was off the screen).
  */
 suspend fun requestFocusHeld(
     requester: () -> FocusRequester?,
     ready: () -> Boolean,
-    has: () -> Boolean,
     frames: Int = FOCUS_FRAMES,
 ) {
     var asked = 0
     repeat(frames) {
         withFrameNanos { }
         if (!ready()) return@repeat
-        if (asked == 0 || !has()) requester()?.let { runCatching { it.requestFocus() } }
+        requester()?.let { runCatching { it.requestFocus() } }
         if (++asked > HOLD_FRAMES) return
     }
-}
-
-/**
- * A card that swaps one composable for another in its place (the Undo card and the card it puts back) loses
- * the focus with the node that goes: [give] names the card that takes it over.
- */
-class NixieFocusHandoff {
-    var pending by mutableStateOf<String?>(null)
-        private set
-
-    fun give(key: String) {
-        pending = key
-    }
-
-    internal fun done() {
-        pending = null
-    }
-}
-
-@Composable
-fun rememberFocusHandoff(requester: (String) -> FocusRequester?): NixieFocusHandoff {
-    val handoff = remember { NixieFocusHandoff() }
-    LaunchedEffect(handoff.pending) {
-        val key = handoff.pending ?: return@LaunchedEffect
-        requestFocusWhenReady({ requester(key) })
-        handoff.done()
-    }
-    return handoff
 }
 
 /**
