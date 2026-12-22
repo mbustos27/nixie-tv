@@ -24,11 +24,40 @@ versions, Glacier's release notes up to that version are kept as the base.
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-22
+
+### Install
+- On the TV: type `is.gd/nixietv` into Downloader or a similar downloader app, or enter the code `6673217` in
+  Downloader. Either way you get the newest release. Nixie 1.1.0 and newer also offer this update by themselves when
+  you come back to them, unless their update check is off in Settings › System
+- Or download `Nixie-TV-1.5.0.apk` below and install it over 1.4.1 or an older Nixie with a file manager on the box,
+  or from a computer with `adb install -r Nixie-TV-1.5.0.apk`. `Nixie-TV-1.5.0.apk.sha256` is its checksum
+  (SECURITY.md shows how to compare). Your sign-ins and settings stay
+
 ### New
-- Home on a Silo profile has up to three "For you" rows, each titled with Silo's own words for why. A row has at least eight
-  titles you haven't started, the best rated first and newer ones a little higher; what you played or marked Not interested
-  is left out. A row that holds more than 16 titles ends with See all.
-  Titles keep their places until Nixie is started again or the profile changes.
+- Home on a Silo profile has up to three "For you" rows, each titled with Silo's own words for why. What you played or
+  marked Not interested is left out, better rated titles come first, and newer ones a little higher
+- A row that holds more than 16 titles ends with See all
+- The rows are kept with Home, so they are there right after a fresh start, and they never hold up your watchlist or
+  the holiday rows
+- Titles keep their places until Nixie is started again or the profile changes, so Back returns to the title
+  you opened
+
+### Known issues
+- The rows don't follow your own taste yet, as they do in Nixie for Windows
+- For you is on Silo only
+- The For you rows are not tried on a real Silo server yet, only on the test server
+- After Undo in Continue watching, the next title can be selected and yours scrolled off the left edge. It is still
+  there, and your place is kept: press Left to get to it. 1.4.1 does the same, in any theme
+- Back right after opening a library sometimes goes to Home instead of the top bar. 1.4.1 does the same
+
+### Checked
+- On the emulator, in Drive-in, Cinematic and Editorial: 167 of 171 checks pass, DTS sound included. Undo in Continue
+  watching, above, fails in all three. Cast names that are too long have no result in Editorial, where the emulator
+  crashed; they pass in the other two
+- For you: 12 of 12, on the test server
+- 2,070 unit tests, 0 failed, 10 skipped (they need a live Silo server)
+- Not checked: a real TV box
 
 ## [1.4.1] - 2026-12-19
 
