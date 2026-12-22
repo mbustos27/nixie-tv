@@ -49,6 +49,12 @@ versions, Glacier's release notes up to that version are kept as the base.
 - For you is not tried on a real Silo server yet, only on the test server
 - The new ranking after a night's standby is only tried with a simulated standby
 
+### Checked
+- On the emulator, in Drive-in: all 62 checks pass
+- In Cinematic and Editorial: Undo in Continue watching, Back from a library, For you and the rows, all 18 checks pass
+  in each. In Editorial the emulator crashed during one of them, a long cast row; run again by itself, it passes
+- 2,104 unit tests, 0 failed, 10 skipped (they need a live Silo server)
+
 ## [1.5.0] - 2026-12-22
 
 ### Install
