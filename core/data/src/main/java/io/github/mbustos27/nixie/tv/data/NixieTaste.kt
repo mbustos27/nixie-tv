@@ -6,7 +6,8 @@ package io.github.mbustos27.nixie.tv.data
  * apps: `testing/golden/taste-cases.json` is made by desktop's C# code, and `NixieTasteGoldenTest` checks this file
  * against it. Change a rule here only together with desktop, and make the cases again.
  *
- * Kept on this TV, counts only in the log, never sent anywhere.
+ * Home doesn't use it yet: weighing the For you rows by it needs every title the profile watched, and the TV reads no
+ * whole library for that (SiloForYou). Kept on this TV, counts only in the log, never sent anywhere.
  */
 class NixieTaste private constructor(private val weights: Map<String, Double>, private val totals: Map<Kind, Double>) {
     enum class Kind { Movie, Series }

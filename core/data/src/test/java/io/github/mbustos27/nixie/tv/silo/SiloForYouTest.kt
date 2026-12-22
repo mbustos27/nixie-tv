@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.mbustos27.nixie.tv.silo
 
+import io.github.mbustos27.nixie.tv.data.NixieForYouRow
+import java.time.LocalDate
 import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -15,75 +16,149 @@ class SiloForYouTest {
     @get:Rule
     val folder = TemporaryFolder()
 
-    private fun card(id: String, type: String = "movie") = """{"content_id":"$id","type":"$type","title":"T$id"}"""
+    private val today = LocalDate.of(2026, 12, 21)
+
+    private fun card(
+        id: String,
+        type: String = "movie",
+        more: String = "",
+    ) = """{"content_id":"$id","type":"$type","title":"T$id"$more}"""
 
     private fun row(
         key: String?,
         title: String?,
         type: String?,
-        vararg ids: String,
-        kind: String = "movie",
+        cards: List<String>,
     ) = listOfNotNull(
         key?.let { "\"key\":\"$it\"" },
         title?.let { "\"title\":\"$it\"" },
         type?.let { "\"type\":\"$it\"" },
-        "\"items\":[${ids.joinToString(",") { card(it, kind) }}]",
+        "\"items\":[${cards.joinToString(",")}]",
     ).joinToString(",", "{", "}")
 
-    private fun rows(vararg rows: String): List<io.github.mbustos27.nixie.tv.data.NixieForYouRow> {
-        val doc = Json { ignoreUnknownKeys = true }
-            .decodeFromString(SiloTasteRows.serializer(), """{"items":[${rows.joinToString(",")}]}""")
+    private fun cards(ids: IntRange, type: String = "movie") = ids.map { card("$it", type) }
+
+    private fun rows(vararg rows: String): List<NixieForYouRow> {
+        val doc = SiloJson.parseToJsonElement("""{"items":[${rows.joinToString(",")}]}""")
+            .siloAs(SiloTasteRows.serializer())
         val mapper = SiloMapper("http://silo.test", SiloIdMap(folder.newFolder(), "srv-1"))
-        return runBlocking { SiloForYou.rowsOf(doc) { cards -> cards.map(mapper::item) } }
+        return runBlocking { SiloForYou.rowsOf(doc, today, mapper::item) { it } }
     }
+
+    private fun titles(row: NixieForYouRow) = row.items.map { it.title.removePrefix("T") }
 
     @Test
     fun rowsKeepSilosOrderAndWords() {
         val shown = rows(
-            row("a", "Because you watched X", "cluster", "1", "2", "3"),
-            row("b", "Slow dramas", null, "4", "5", "6", "7"),
+            row("a", "Because you watched X", "cluster", cards(1..8)),
+            row("b", "Slow dramas", null, cards(11..19)),
         )
         assertEquals(listOf("a", "b"), shown.map { it.key })
         assertEquals("Because you watched X", shown[0].label)
-        assertEquals(4, shown[1].items.size)
+        assertEquals("no ratings: Silo's order", (1..8).map { "$it" }, titles(shown[0]))
+        assertEquals(9, shown[1].items.size)
     }
 
     @Test
     fun aTitleShowsInTheFirstRowOnly() {
-        val shown = rows(
-            row("a", "One", "cluster", "1", "2", "3"),
-            row("b", "Two", "cluster", "3", "4", "5", "6"),
-        )
-        assertEquals(3, shown[1].items.size)
+        val shown = rows(row("a", "One", "cluster", cards(1..8)), row("b", "Two", "cluster", cards(8..16)))
+        assertEquals((9..16).map { "$it" }, titles(shown[1]))
     }
 
     @Test
     fun aRowBelowTheFewestOrWithoutWordsIsLeftOutAndGivesItsTitlesBack() {
         val shown = rows(
-            row("a", "Short", "cluster", "1", "2"),
-            row("b", null, "cluster", "3", "4", "5"),
-            row("c", "Kept", "cluster", "1", "2", "3"),
+            row("a", "Short", "cluster", cards(1..7)),
+            row("b", null, "cluster", cards(11..18)),
+            row("c", "Kept", "cluster", cards(1..8)),
         )
         assertEquals(listOf("c"), shown.map { it.key })
-        assertEquals(3, shown[0].items.size)
+        assertEquals(8, shown[0].items.size)
+    }
+
+    @Test
+    fun onlyTitlesNotStartedCountTowardTheFewest_andStartedOnesComeLast() {
+        val begun = card("1", more = ""","position_seconds":60,"duration_seconds":3600,"rating_tmdb":9.9""")
+        assertEquals("seven not started", 0, rows(row("a", "One", "cluster", listOf(begun) + cards(2..8))).size)
+        val shown = rows(row("a", "One", "cluster", listOf(begun) + cards(2..9)))
+        assertEquals((2..9).map { "$it" } + "1", titles(shown[0]))
     }
 
     @Test
     fun otherRowTypesAndBooksAreLeftOut() {
         val shown = rows(
-            row("a", "Not a cluster", "trending", "1", "2", "3"),
-            row("b", "Books", "cluster", "4", "5", "6", kind = "ebook"),
-            row("c", "Good", "cluster", "7", "8", "9"),
+            row("a", "Not a cluster", "trending", cards(1..8)),
+            row("b", "Books", "cluster", cards(11..18, "ebook")),
+            row("c", "Good", "cluster", cards(21..28)),
         )
         assertEquals(listOf("c"), shown.map { it.key })
     }
 
     @Test
-    fun aLongRowShowsSixteenAndSaysItHoldsMore_andItsRestMayShowInALaterRow() {
-        val ids = (1..20).map { "$it" }.toTypedArray()
+    fun aCardThatCannotBeReadIsSkipped_andTheRowsStay() {
+        val bad = listOf(
+            """{"type":"movie","title":"no id"}""",
+            """{"content_id":"x","type":"movie","title":"odd","year":{"a":1}}""",
+            "null",
+            "7",
+        )
         val shown = rows(
-            row("a", "Long", "cluster", *ids),
-            row("b", "Exactly Home's", "cluster", *(16..32).map { "$it" }.toTypedArray()),
+            row("a", "One", "cluster", bad + cards(1..8)),
+            row("b", "Two", "cluster", cards(11..18)),
+        )
+        assertEquals(listOf("a", "b"), shown.map { it.key })
+        assertEquals((1..8).map { "$it" }, titles(shown[0]))
+    }
+
+    @Test
+    fun titlesPlayedOrMarkedNotInterestedAreLeftOut() {
+        val played = card("101", more = ""","user_state":{"played":true}""")
+        val finished = card("102", "series", ""","user_data":{"played":true}""")
+        val refused = card("103", more = ""","user_state":{"not_interested":true}""")
+        val shown = rows(row("a", "One", "cluster", listOf(played, finished, refused) + cards(1..8)))
+        assertEquals((1..8).map { "$it" }, titles(shown[0]))
+    }
+
+    @Test
+    fun theBestRatedComeFirst_newerOnesALittleHigher_aYearAloneIsItsFirstOfJuly() {
+        fun rated(
+            id: String,
+            rating: Double,
+            date: String,
+        ) = card(id, more = ""","rating_tmdb":$rating,$date""")
+        val shown = rows(
+            row(
+                "a",
+                "One",
+                "cluster",
+                listOf(
+                    card("none"),
+                    rated("older", 8.0, "\"release_date\":\"2004-07-01\""),
+                    // dated by its year alone, and so ahead of the older title of the same rating
+                    rated("year", 8.0, "\"year\":2020"),
+                    rated("best", 9.5, "\"release_date\":\"2010-01-01\""),
+                    rated("low", 4.0, "\"release_date\":\"2024-01-01\""),
+                ) + (1..4).map { rated("$it", 5.0, "\"year\":2015") },
+            ),
+        )
+        assertEquals(listOf("best", "year", "older", "1", "2", "3", "4", "low", "none"), titles(shown[0]))
+    }
+
+    @Test
+    fun oldTitlesDoNotFillARow_butOneThatSaysItIsOfOldTitles() {
+        val old = (1..10).map { card("o$it", more = ""","rating_tmdb":9.0,"year":1980""") }
+        val recent = (1..10).map { card("n$it", more = ""","rating_tmdb":6.0,"year":2018""") }
+        val capped = titles(rows(row("a", "Crime", "cluster", old + recent))[0])
+        assertEquals("three old ones in the first ten", 3, capped.take(10).count { it.startsWith("o") })
+        val classics = titles(rows(row("a", "Classic crime", "cluster", old + recent))[0])
+        assertEquals(10, classics.take(10).count { it.startsWith("o") })
+    }
+
+    @Test
+    fun aLongRowShowsSixteenAndSaysItHoldsMore_andItsRestMayShowInALaterRow() {
+        val shown = rows(
+            row("a", "Long", "cluster", cards(1..20)),
+            row("b", "Exactly Home's", "cluster", cards(16..32)),
         )
         assertEquals(SiloRows.ROW_MOST, shown[0].items.size)
         assertTrue("it holds more", shown[0].more)
@@ -93,9 +168,7 @@ class SiloForYouTest {
 
     @Test
     fun atMostThreeRowsShow() {
-        val shown = rows(
-            *(1..6).map { n -> row("r$n", "Row $n", "cluster", "${n}1", "${n}2", "${n}3") }.toTypedArray(),
-        )
+        val shown = rows(*(1..6).map { n -> row("r$n", "Row $n", "cluster", cards(n * 10..n * 10 + 7)) }.toTypedArray())
         assertEquals(SiloForYou.ROWS_MOST, shown.size)
         assertTrue(shown.all { it.items.size >= SiloForYou.FEWEST })
     }

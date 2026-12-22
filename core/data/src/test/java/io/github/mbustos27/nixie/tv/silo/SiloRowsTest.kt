@@ -28,6 +28,8 @@ import java.io.File
 import java.nio.file.Files
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
@@ -569,18 +571,18 @@ class SiloRowsTest {
             val limit = r.param("limit")!!.toInt()
             taste(
                 Triple("0", "Because you enjoy Drama", films(minOf(limit, 40), "d")),
-                Triple("1", "Because you enjoy Crime", films(5, "c")),
+                Triple("1", "Because you enjoy Crime", films(9, "c")),
             )
         }
         val extras = load(LocalDate.of(2026, 7, 1)).content.nixieExtras
-        assertEquals(listOf(SiloRows.ROW_MOST, 5), extras.forYou.map { it.items.size })
+        assertEquals(listOf(SiloRows.ROW_MOST, 9), extras.forYou.map { it.items.size })
         assertEquals("See all on the long row only", setOf(NixieRowIds.forYou(0)), extras.more)
 
         // By now Silo lists another row first, under the first one's old key.
         silo.routes[route] = { r ->
             val limit = r.param("limit")!!.toInt()
             taste(
-                Triple("0", "Because you enjoy Crime", films(5, "c")),
+                Triple("0", "Because you enjoy Crime", films(9, "c")),
                 Triple("1", "Because you enjoy Drama", films(minOf(limit, 40), "d")),
             )
         }
@@ -590,12 +592,50 @@ class SiloRowsTest {
         assertEquals(40, all.items.size)
         assertTrue("the Drama row's titles", all.items.all { it.title.startsWith("Film d") })
         assertEquals(
-            listOf("24", "50"),
+            listOf("50", "50"),
             silo.requests("GET", "/api/v2/recommendations/for-you/rows").map { it.param("limit") },
         )
 
         // A row Silo dropped since is empty (the page says so), never another row's titles.
         val gone = runBlocking { seeAll.titles(NixieRowIds.forYou(0), key = "0", label = "Because you enjoy War") }
         assertTrue(gone.items.isEmpty())
+    }
+
+    @Test
+    fun `a row with few titles left after the watched ones still has See all`() {
+        silo.routes["GET /api/v2/recommendations/for-you/rows"] = { r ->
+            val limit = r.param("limit")!!.toInt()
+            val cards = (1..30).map { card("movie-tmdb-p$it", "Seen $it", played = true) } + films(20, "d")
+            taste(Triple("0", "Because you enjoy Drama", cards.take(limit)))
+        }
+        val extras = load(LocalDate.of(2026, 7, 1)).content.nixieExtras
+        assertEquals(listOf(SiloRows.ROW_MOST), extras.forYou.map { it.items.size })
+        assertEquals(setOf(NixieRowIds.forYou(0)), extras.more)
+    }
+
+    @Test
+    fun `a slow For you read holds back neither the watchlist nor the page`() {
+        val asked = CountDownLatch(1)
+        val answer = CountDownLatch(1)
+        silo.routes["GET /api/v2/watchlist"] = { page(films(3)) }
+        silo.routes["GET /api/v2/recommendations/for-you/rows"] = {
+            asked.countDown()
+            answer.await(20, TimeUnit.SECONDS)
+            taste(Triple("0", "Because you enjoy Drama", films(9, "d")))
+        }
+        val steps = mutableListOf<HomeProgress>()
+        runBlocking {
+            HomeStart.rows(home, null, NixieHomeSettings(), LocalDate.of(2026, 7, 1).atTime(20, 0)).collect {
+                steps += it
+                if (it.nixieRestIn && answer.count > 0) {
+                    assertTrue("For you is being read", asked.await(20, TimeUnit.SECONDS))
+                    answer.countDown()
+                }
+            }
+        }
+        val rest = steps.first { it.nixieRestIn }
+        assertEquals("the watchlist is in first", 3, rest.content.nixieExtras.watchlist.size)
+        assertTrue(rest.content.nixieExtras.forYou.isEmpty())
+        assertEquals(1, steps.last().content.nixieExtras.forYou.size)
     }
 }

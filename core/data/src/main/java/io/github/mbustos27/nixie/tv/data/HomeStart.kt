@@ -8,12 +8,14 @@ import io.github.glacier_jellyfin.androidtv.core.data.media.MediaItem
 import io.github.glacier_jellyfin.androidtv.core.jellyfin.runSuspendCatching
 import io.github.glacier_jellyfin.androidtv.core.log.Log
 import io.github.mbustos27.nixie.tv.silo.SiloCard
+import io.github.mbustos27.nixie.tv.silo.SiloRows
 import java.time.LocalDateTime
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.ProducerScope
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
@@ -65,6 +67,12 @@ interface HomeParts {
      * otherwise (Jellyfin's Home has neither). Asked once both rows are in.
      */
     suspend fun nixieExtras(now: LocalDateTime): NixieExtrasAnswer? = null
+
+    /**
+     * TV 1.5 (For you): on a Silo session, Silo's taste rows; null otherwise, or when they couldn't be read. An answer
+     * of their own: Silo may take long to make them, and nothing on Home waits for it.
+     */
+    suspend fun nixieForYou(now: LocalDateTime): List<NixieForYouRow>? = null
 }
 
 /**
@@ -121,6 +129,8 @@ data class HomeProgress(
     val continueWatchingAnswered: Boolean = false,
     /** TV 1.2 (B8): Up next's own answer is in [content]; see [continueWatchingAnswered]. */
     val upNextAnswered: Boolean = false,
+    /** TV 1.5 (For you): all but the For you rows answered or failed, so the page can be saved without waiting for them. */
+    val nixieRestIn: Boolean = false,
 )
 
 /**
@@ -182,8 +192,13 @@ object HomeStart {
             grace.cancel()
             // TV 1.2 (rows): a Silo profile's watchlist and seasonal rows, beside the top bar's libraries; not when only
             // the two rows are asked again (the top bar's Home: "nothing else", HomeViewModel.nixieBackHere)
-            if (silo != null && topBar) launch { loading.extras() }
-            if (topBar) loading.topBar()
+            val extras = silo != null && topBar
+            if (extras) launch { loading.forYou() } // TV 1.5: on their own
+            coroutineScope {
+                if (extras) launch { loading.extras() }
+                if (topBar) loading.topBar()
+            }
+            if (extras) loading.restIn()
         }
         return if (parts.nixieOnSilo) load.flowOn(siloWork) else load
     }
@@ -251,12 +266,27 @@ object HomeStart {
         suspend fun extras() {
             val answer = runSuspendCatching { parts.nixieExtras(now) }
             timing("watchlist and seasonal rows", clock() - started, answer.isSuccess)
-            answer.exceptionOrNull()?.let { Log.w(TAG, "Home's watchlist and seasonal rows failed", it) }
-            val known = answer.getOrNull() ?: return
-            lock.withLock {
-                board.content = board.content.withExtras(known)
-                out.send(board.progress())
-            }
+            answer.exceptionOrNull()?.let { Log.w(TAG, "The watchlist and seasonal rows failed (${SiloRows.why(it)})") }
+            land(answer.getOrNull() ?: return)
+        }
+
+        /** TV 1.5 (For you): Silo's taste rows, whenever they come; a failed read keeps what Home showed. */
+        suspend fun forYou() {
+            val answer = runSuspendCatching { parts.nixieForYou(now) }
+            timing("For you rows", clock() - started, answer.getOrNull() != null)
+            answer.exceptionOrNull()?.let { Log.w(TAG, "Home's For you rows failed (${SiloRows.why(it)})") }
+            land(NixieExtrasAnswer(null, null, answer.getOrNull() ?: return))
+        }
+
+        private suspend fun land(answer: NixieExtrasAnswer) = lock.withLock {
+            board.content = board.content.withExtras(answer)
+            out.send(board.progress())
+        }
+
+        /** TV 1.5 (For you): everything but the For you rows is in. */
+        suspend fun restIn() = lock.withLock {
+            board.restIn = true
+            out.send(board.progress())
         }
 
         private fun rows(resume: List<T>, nextUp: List<T>) =
@@ -319,6 +349,7 @@ object HomeStart {
         var upNextAnswered = false
         var graceOver = false
         var settled = false
+        var restIn = false // TV 1.5 (For you)
         private var drawn = false
 
         private fun anyRow() = content.continueWatching.isNotEmpty() || content.upNext.isNotEmpty()
@@ -334,6 +365,7 @@ object HomeStart {
                 upNextIn = upNextIn,
                 continueWatchingAnswered = continueWatchingAnswered,
                 upNextAnswered = upNextAnswered,
+                nixieRestIn = restIn,
             )
         }
     }

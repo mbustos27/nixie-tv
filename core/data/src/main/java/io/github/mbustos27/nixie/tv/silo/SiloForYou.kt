@@ -6,8 +6,17 @@ import io.github.glacier_jellyfin.androidtv.core.data.media.ItemKind
 import io.github.glacier_jellyfin.androidtv.core.data.media.MediaItem
 import io.github.glacier_jellyfin.androidtv.core.log.Log
 import io.github.mbustos27.nixie.tv.data.NixieForYouRow
+import io.github.mbustos27.nixie.tv.data.NixieRecency
+import java.time.LocalDate
 import java.util.UUID
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonDecoder
 
 /** TV 1.5 (For you): one of Silo's taste rows (`type` cluster; a row with no type is taken as one) and its cards. */
 @Serializable
@@ -15,68 +24,88 @@ data class SiloTasteRow(
     val type: String? = null,
     val key: String? = null,
     val title: String? = null,
-    val items: List<SiloCard> = emptyList(),
+    @Serializable(with = SiloReadableCards::class) val items: List<SiloCard> = emptyList(),
 )
 
 /** TV 1.5 (For you): Silo's `GET /api/v2/recommendations/for-you/rows` (a RecommendationRowCollection). */
 @Serializable
 data class SiloTasteRows(val items: List<SiloTasteRow> = emptyList())
 
+/** A row's cards, less any that can't be read: one bad card never takes the rows with it. */
+internal object SiloReadableCards : KSerializer<List<SiloCard>> {
+    private val cards = ListSerializer(SiloCard.serializer())
+    override val descriptor: SerialDescriptor = cards.descriptor
+
+    override fun serialize(encoder: Encoder, value: List<SiloCard>) = cards.serialize(encoder, value)
+
+    override fun deserialize(decoder: Decoder): List<SiloCard> {
+        val json = decoder as JsonDecoder
+        return (json.decodeJsonElement() as? JsonArray).orEmpty().mapNotNull { card ->
+            runCatching { json.json.decodeFromJsonElement(SiloCard.serializer(), card) }.getOrNull()
+                ?.takeIf { it.contentId.isNotBlank() }
+        }
+    }
+}
+
 /**
- * TV 1.5 (For you, slice 1): Home's "For you" rows on a Silo profile, as desktop 1.10 reads them: one request, Silo's own
- * taste clusters, each a row with the words Silo gives it as its why. Nothing is ranked on the TV: Silo's order stands,
- * and a title the profile marked Not interested is left out by Silo itself. The rows come after Home's first screen has
- * drawn, never between a key press and its answer.
+ * TV 1.5 (For you): Home's "For you" rows on a Silo profile, as desktop 1.10 reads them: one request, Silo's own taste
+ * clusters, each a row with the words Silo gives it as its why. The titles are Silo's, their order Nixie's ([ranked]):
+ * the ones not started first, the best rated first with newer ones a little higher, old ones never filling a row
+ * ([NixieRecency], desktop's rules). Desktop also weighs each title by what the profile watched and names a row after
+ * two played titles; both need its index of the whole library, which the TV doesn't read. A title played, or marked Not
+ * interested, is left out. The rows come after Home's first screen has drawn, never between a key press and its answer.
  */
 object SiloForYou {
     private const val TAG = "SiloForYou"
 
-    /** The cards a row asks Silo for: past what Home shows, so Home knows whether the row holds more (See all). */
-    const val CARDS_MOST = 24
-
-    /** The cards See all asks Silo for (the contract's most). */
-    const val SEE_ALL_CARDS = 50
+    /** The cards of a row asked for, as desktop asks (the contract's most): Home and See all rank the same titles. */
+    const val CARDS_MOST = 50
 
     /** Rows Home shows at most. */
     const val ROWS_MOST = 3
 
-    /** A row with fewer titles than this isn't shown. */
-    const val FEWEST = 3
+    /** A row with fewer titles not started than this isn't shown (desktop's TasteClusterBuilder.Floor). */
+    const val FEWEST = 8
 
     private const val NOT_FOUND = 404
     private const val FORBIDDEN = 403
 
     /**
-     * Home's For you rows for the profile, each failing on its own (null: Home keeps what it showed). Empty for a Silo
-     * that has none, or a profile that may not use them.
+     * Home's For you rows for the profile, on [today]. Empty for a Silo that has none, or a profile that may not use
+     * them.
      */
-    suspend fun rows(silo: SiloSession, screen: suspend (List<MediaItem>) -> List<MediaItem>): List<NixieForYouRow>? {
-        val doc = read(silo, CARDS_MOST) ?: return emptyList()
-        val mapper = SiloMapper(silo.siloUrl, silo.ids)
-        return rowsOf(doc) { cards -> screen(cards.map(mapper::item)) }.also {
+    suspend fun rows(
+        silo: SiloSession,
+        today: LocalDate,
+        screen: suspend (List<MediaItem>) -> List<MediaItem>,
+    ): List<NixieForYouRow> {
+        val doc = read(silo) ?: return emptyList()
+        return rowsOf(doc, today, SiloMapper(silo.siloUrl, silo.ids)::item, screen).also {
             Log.i(TAG, "For you rows: ${it.size} (${it.joinToString { row -> row.items.size.toString() }})")
         }
     }
 
     /**
      * See all of a For you row: the titles of Silo's row that Home showed as [label] ([key] tells two rows of the same
-     * name apart), past Home's; none when Silo has no such row now.
+     * name apart), past Home's and in the same order; none when Silo has no such row now.
      */
     suspend fun all(
         silo: SiloSession,
         key: String,
         label: String,
+        today: LocalDate,
         screen: suspend (List<MediaItem>) -> List<MediaItem>,
     ): List<MediaItem> {
-        val named = clusters(read(silo, SEE_ALL_CARDS) ?: return emptyList()).filter { it.second.label() == label }
+        val doc = read(silo) ?: return emptyList()
+        val named = clusters(doc).filter { it.second.label() == label }
         val row = (named.firstOrNull { it.first == key } ?: named.firstOrNull())?.second ?: return emptyList()
         val mapper = SiloMapper(silo.siloUrl, silo.ids)
-        return screen(row.shown().map(mapper::item)).distinctBy { it.id }
+        return screen(row.ranked(meansOf(doc), today).map(mapper::item)).distinctBy { it.id }
     }
 
-    // Silo's rows with up to [cards] cards each; null for a Silo that has none, or a profile that may not use them
-    private suspend fun read(silo: SiloSession, cards: Int): SiloTasteRows? = try {
-        silo.get("/api/v2/recommendations/for-you/rows?limit=$cards&${SiloHome.PICTURES}")
+    // Silo's rows with up to [CARDS_MOST] cards each; null for a Silo that has none, or a profile that may not use them
+    private suspend fun read(silo: SiloSession): SiloTasteRows? = try {
+        silo.get("/api/v2/recommendations/for-you/rows?limit=$CARDS_MOST&${SiloHome.PICTURES}")
             .siloAs(SiloTasteRows.serializer())
     } catch (e: SiloError) {
         if (e.status == NOT_FOUND || e.status == FORBIDDEN) null else throw e
@@ -89,24 +118,62 @@ object SiloForYou {
 
     private fun SiloTasteRow.label() = title?.trim().orEmpty()
 
-    private fun SiloTasteRow.shown() = items.filter { SiloMapper.kindOf(it.type) in SHOWN }
+    // the films and shows of a row left to watch: none played, none the profile marked Not interested
+    private fun SiloTasteRow.shown() = items.filter {
+        SiloMapper.kindOf(it.type) in SHOWN && !SiloUserData.of(it).played && it.userState?.notInterested != true
+    }
+
+    private fun SiloCard.rating() = ratingTmdb?.takeIf { it > 0 }
+
+    private fun SiloCard.released() = NixieRecency.releaseOf(releaseDate ?: firstAirDate, year)
+
+    // the mean rating of the films and of the shows Silo sent, each title once: what a title's age weighs against
+    private fun meansOf(doc: SiloTasteRows): Map<ItemKind, Double> =
+        clusters(doc).flatMap { it.second.shown() }.distinctBy { it.contentId }.filter { it.rating() != null }
+            .groupBy { SiloMapper.kindOf(it.type) }
+            .mapValues { (_, cards) -> cards.mapNotNull { it.rating() }.average() }
 
     /**
-     * The rows of [doc]: the taste clusters in Silo's order, each with its cards that TV shows (each title once across
-     * the rows, so a second row never repeats the first), at least [FEWEST] titles, the first [ROWS_MOST] rows. A row
-     * shows [SiloRows.ROW_MOST] cards as Home's other rows do; one with more says so (See all).
+     * A row's titles in Nixie's order, desktop's rules: the ones not started first, each part best first (TMDb's rating,
+     * what it has above its kind's mean weighed by its age; none last), else Silo's order. Then the old ones past the
+     * cap move later, but in a row that says it is of old titles.
+     */
+    private fun SiloTasteRow.ranked(means: Map<ItemKind, Double>, today: LocalDate): List<SiloCard> {
+        val scored = shown().map { card ->
+            card to card.rating()?.let {
+                NixieRecency.ranking(it, means[SiloMapper.kindOf(card.type)] ?: it, card.released(), today)
+            }
+        }
+        val best = scored.sortedWith(
+            compareBy<Pair<SiloCard, Double?>> { SiloRows.stage(it.first) }
+                .thenByDescending { it.second ?: Double.NEGATIVE_INFINITY },
+        ).map { it.first }
+        if (NixieRecency.isClassicsRow(label())) return best
+        return NixieRecency.capOld(best) { NixieRecency.isOld(it.released(), today) }
+    }
+
+    /**
+     * The rows of [doc] on [today]: the taste clusters in Silo's order, each with its titles in Nixie's ([ranked]; each
+     * title once across the rows, so a second row never repeats the first), at least [FEWEST] of them not started, the
+     * first [ROWS_MOST] rows. A row shows [SiloRows.ROW_MOST] cards as Home's other rows do; one with more says so (See
+     * all).
      */
     internal suspend fun rowsOf(
         doc: SiloTasteRows,
-        toItems: suspend (List<SiloCard>) -> List<MediaItem>,
+        today: LocalDate,
+        toItem: (SiloCard) -> MediaItem,
+        screen: suspend (List<MediaItem>) -> List<MediaItem>,
     ): List<NixieForYouRow> {
+        val means = meansOf(doc)
         val seen = HashSet<UUID>()
         val rows = mutableListOf<NixieForYouRow>()
         for ((key, row) in clusters(doc).filter { it.second.label().isNotEmpty() }) {
             if (rows.size >= ROWS_MOST) break
             // only a title a row really shows is taken from the rows after it
-            val items = toItems(row.shown()).distinctBy { it.id }.filter { it.id !in seen }
-            if (items.size >= FEWEST) {
+            val cards = row.ranked(means, today).map { it to toItem(it) }
+            val fresh = cards.filter { SiloRows.stage(it.first) == 0 }.mapTo(HashSet()) { it.second.id }
+            val items = screen(cards.map { it.second }).distinctBy { it.id }.filter { it.id !in seen }
+            if (items.count { it.id in fresh } >= FEWEST) {
                 val shown = items.take(SiloRows.ROW_MOST)
                 shown.forEach { seen += it.id }
                 rows += NixieForYouRow(key, row.label(), shown, more = items.size > shown.size)

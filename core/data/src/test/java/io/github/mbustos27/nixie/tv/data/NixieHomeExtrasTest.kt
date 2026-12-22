@@ -201,7 +201,16 @@ class NixieHomeExtrasTest {
             seasonal = listOf(
                 NixieSeasonalRow(NixieHoliday.Christmas, listOf(item("Snow")), listOf("s1", "s9"), more = true),
             ),
-            more = setOf(NixieRowIds.CONTINUE, NixieRowIds.WATCHLIST, NixieRowIds.seasonal(NixieHoliday.Christmas)),
+            forYou = listOf(
+                NixieForYouRow("k1", "Because you enjoy Drama", listOf(item("Quiet"), item("Loud")), more = true),
+                NixieForYouRow("k2", "Because you enjoy Crime", listOf(item("Dark"))),
+            ),
+            more = setOf(
+                NixieRowIds.CONTINUE,
+                NixieRowIds.WATCHLIST,
+                NixieRowIds.forYou(0),
+                NixieRowIds.seasonal(NixieHoliday.Christmas),
+            ),
         )
         saved(day(12, 8)).write(SavedHome.key(anna), SavedHomePage(content(extras), liveTv = false))
 
@@ -214,7 +223,11 @@ class NixieHomeExtrasTest {
         val later = saved(day(1, 2, 2027)).read(SavedHome.key(anna))!!
         assertEquals(listOf("Saved pick"), later.content.nixieExtras.watchlist.map { it.title })
         assertEquals(emptyList<NixieSeasonalRow>(), later.content.nixieExtras.seasonal)
-        assertEquals(setOf(NixieRowIds.CONTINUE, NixieRowIds.WATCHLIST), later.content.nixieExtras.more)
+        assertEquals(extras.forYou, later.content.nixieExtras.forYou)
+        assertEquals(
+            setOf(NixieRowIds.CONTINUE, NixieRowIds.WATCHLIST, NixieRowIds.forYou(0)),
+            later.content.nixieExtras.more,
+        )
     }
 
     /** A Jellyfin server's Home (not on Silo), counting what it is asked. */
@@ -243,6 +256,11 @@ class NixieHomeExtrasTest {
         override suspend fun nixieExtras(now: LocalDateTime): NixieExtrasAnswer? {
             calls += "extras"
             return NixieExtrasAnswer(NixieWatchlistRow(emptyList(), more = true), emptyList())
+        }
+
+        override suspend fun nixieForYou(now: LocalDateTime): List<NixieForYouRow>? {
+            calls += "for you"
+            return emptyList()
         }
 
         private fun titled(title: String) = MediaItem(

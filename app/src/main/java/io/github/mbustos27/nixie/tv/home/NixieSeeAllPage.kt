@@ -71,6 +71,7 @@ import io.github.mbustos27.nixie.tv.detail.cardReturn
 import io.github.mbustos27.nixie.tv.detail.cardReturnPage
 import io.github.mbustos27.nixie.tv.detail.rememberCardReturn
 import io.github.mbustos27.nixie.tv.library.nixieListEnd
+import io.github.mbustos27.nixie.tv.silo.SiloRows
 import javax.inject.Inject
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -154,7 +155,7 @@ class NixieSeeAllViewModel @Inject constructor(
         if (!quietly) _state.value = _state.value.copy(loading = true, failed = false)
         reading = viewModelScope.launch {
             val read = runSuspendCatching { seeAll.titles(row, key = route.key, label = label) }
-            read.exceptionOrNull()?.let { Log.w(TAG, "See all of a Home row failed", it) }
+            read.exceptionOrNull()?.let { Log.w(TAG, "See all of a Home row failed (${SiloRows.why(it)})") }
             _state.value = read.fold(
                 onSuccess = { NixieSeeAllState(it.items, loading = false, cut = it.cut) },
                 onFailure = { _state.value.copy(loading = false, failed = !quietly || _state.value.failed) },

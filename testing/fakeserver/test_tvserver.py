@@ -696,6 +696,10 @@ class SiloNativeProfileTests(unittest.TestCase):
             clusters = [r for r in rows["items"] if r["type"] == "cluster"]
             self.assertEqual(count, len(clusters))
             self.assertTrue(all(len(r["items"]) > 16 for r in clusters), [len(r["items"]) for r in clusters])
+            for row in clusters:   # what TV must leave out of the row
+                states = [c.get("user_state") or {} for c in row["items"]]
+                self.assertEqual((1, 1), (sum(bool(x.get("played")) for x in states),
+                                          sum(bool(x.get("not_interested")) for x in states)))
 
     def test_the_desktop_options_pass_through(self):
         s = self.server(native_profiles="pin", native_token_ttl=60)

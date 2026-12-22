@@ -415,8 +415,12 @@ class HomeExtraRowsTest(private val theme: NixieThemeId) {
                 return NixieExtrasAnswer(
                     NixieWatchlistRow(listOf(saltFlats, desert), more = true),
                     listOf(holiday),
-                    listOf(forYou("Drama", 3)),
                 )
+            }
+
+            override suspend fun nixieForYou(now: LocalDateTime): List<NixieForYouRow> {
+                asked++
+                return listOf(forYou("Drama", 3))
             }
         }
         val saved = HomeContent(
@@ -467,6 +471,19 @@ class HomeExtraRowsTest(private val theme: NixieThemeId) {
         }
         press(KEYCODE_DPAD_UP)
         compose.onNodeWithText("Drama 1").assertIsFocused()
+    }
+
+    @Test
+    fun `For you rows that come late keep the focused holiday card in the rows' place`() {
+        home(listOf(harbour), listOf(signal))
+        compose.onNodeWithText("The Last Sleigh").requestFocus()
+        settle()
+        assertTrue(inPlace("The Last Sleigh"))
+
+        reload(extras.copy(forYou = listOf("Drama", "Crime", "War").map { forYou(it, 8) }))
+        compose.onNodeWithText("The Last Sleigh").assertIsFocused()
+        assertTrue("its card and title still show", inPlace("The Last Sleigh"))
+        assertTrue(inPlace(text(R.string.nixie_home_christmas)))
     }
 
     @Test

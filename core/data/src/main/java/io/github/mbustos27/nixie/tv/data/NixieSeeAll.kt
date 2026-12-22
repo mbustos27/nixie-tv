@@ -23,8 +23,8 @@ data class NixieSeeAllTitles(val items: List<MediaItem>, val cut: Boolean = fals
  * TV 1.2 (F5): See all: every title of one of Home's rows ([NixieRowIds]), past what Home shows, at most
  * [SiloRows.SEE_ALL_MOST], in Home's own order and through Home's own rules: Continue watching and Up next as
  * ContinueWatchingRules makes them (one read of Silo's section, read on), the watchlist newest first, a holiday's picks
- * in Nixie's order, a For you row as Silo has it (TV 1.5; at most [SiloForYou.SEE_ALL_CARDS]). The profile's age limit leaves titles out or marks them, as on Home. On a Jellyfin profile there is
- * none (its rows have no See all).
+ * in Nixie's order, a For you row's in Home's (TV 1.5; at most [SiloForYou.CARDS_MOST]). The profile's age limit leaves
+ * titles out or marks them, as on Home. On a Jellyfin profile there is none (its rows have no See all).
  */
 @Singleton
 class NixieSeeAll @Inject constructor(
@@ -67,7 +67,7 @@ class NixieSeeAll @Inject constructor(
                 .let { (items, more) -> NixieSeeAllTitles(items, more) }
 
             else -> if (NixieRowIds.isForYou(row)) {
-                NixieSeeAllTitles(SiloForYou.all(silo, key, label, ageFilter::screen))
+                NixieSeeAllTitles(SiloForYou.all(silo, key, label, now.toLocalDate(), ageFilter::screen))
             } else {
                 NixieRowIds.holidayOf(row)
                     ?.let { SiloRows.allOfHoliday(silo, it, now.toLocalDate(), ageFilter::screen) }

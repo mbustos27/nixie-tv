@@ -81,4 +81,13 @@ class NixieRecencyGoldenTest {
             assertEquals(title, c["classics"]!!.jsonPrimitive.boolean, NixieRecency.isClassicsRow(title))
         }
     }
+
+    @Test
+    fun aYearAloneIsTheFirstOfJuly() {
+        assertEquals(LocalDate.of(2004, 3, 9), NixieRecency.releaseOf("2004-03-09T00:00:00Z", 2005))
+        assertEquals(LocalDate.of(2005, 7, 1), NixieRecency.releaseOf(null, 2005))
+        assertEquals("a date that isn't one", LocalDate.of(2005, 7, 1), NixieRecency.releaseOf("soon", 2005))
+        assertEquals(null, NixieRecency.releaseOf(null, null))
+        assertEquals(null, NixieRecency.releaseOf(null, 0))
+    }
 }

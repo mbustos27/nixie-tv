@@ -3,6 +3,7 @@
 package io.github.mbustos27.nixie.tv.data
 
 import java.time.LocalDate
+import java.time.Month
 import java.time.temporal.ChronoUnit
 import kotlin.math.max
 import kotlin.math.pow
@@ -21,6 +22,8 @@ object NixieRecency {
 
     private const val DAYS_A_YEAR = 365.25
     private const val PERCENT = 100
+    private const val ISO_DAY = 10
+    private const val LAST_YEAR = 9999
 
     private val classics = Regex("""\bclassics?\b|\b(19\d0|[2-9]0)['’]?s\b""", RegexOption.IGNORE_CASE)
 
@@ -33,6 +36,11 @@ object NixieRecency {
         val age = max(0L, ChronoUnit.DAYS.between(released, today)) / DAYS_A_YEAR
         return FLOOR + (1 - FLOOR) * 2.0.pow(-age / HALF_LIFE_YEARS)
     }
+
+    /** A title's release day: its [date] ("2026-10-02"), else 1 July of its [year] (desktop); null for neither. */
+    fun releaseOf(date: String?, year: Int?): LocalDate? =
+        date?.take(ISO_DAY)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            ?: year?.takeIf { it in 1..LAST_YEAR }?.let { LocalDate.of(it, Month.JULY, 1) }
 
     /** A title released this many months before the day, or dated up to as many after it, is new (desktop 1.9). */
     const val NEW_MONTHS = 12L

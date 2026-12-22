@@ -42,6 +42,8 @@ import io.github.mbustos27.nixie.tv.data.NixieSeeAll
 import io.github.mbustos27.nixie.tv.data.NixieSeeAllTitles
 import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
 import io.github.mbustos27.nixie.tv.designsystem.NixieThemeId
+import io.github.mbustos27.nixie.tv.silo.SiloError
+import io.github.mbustos27.nixie.tv.silo.SiloFailure
 import io.github.mbustos27.nixie.tv.theme.cinematic.CinematicTheme
 import io.github.mbustos27.nixie.tv.theme.drivein.DriveInTheme
 import io.github.mbustos27.nixie.tv.theme.editorial.EditorialTheme
@@ -68,6 +70,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
 
 /**
  * TV 1.2 (F5): See all of a Home row. The page names the row and counts its titles ("200+" when cut off), the first
@@ -412,5 +415,17 @@ class NixieSeeAllPageTest(private val theme: NixieThemeId) {
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
         fun themes(): List<Array<Any>> = NixieThemeId.entries.map { arrayOf<Any>(it) }
+    }
+
+    @Test
+    fun `a failed read is logged by its kind and status, never with the titles its message quotes`() {
+        ShadowLog.reset()
+        val quoted = IllegalArgumentException("Unexpected JSON token: {\"title\":\"A Quiet Harbor\"}")
+        val failed = SiloError(SiloFailure.Malformed, 200, cause = quoted)
+        model(NixieRowIds.WATCHLIST, reading(NixieRowIds.WATCHLIST, { throw failed }))
+
+        val said = ShadowLog.getLogs().filter { "See all of a Home row failed" in it.msg.orEmpty() }
+        assertEquals(listOf("See all of a Home row failed (Malformed 200)"), said.map { it.msg })
+        assertEquals("no exception with it", listOf(null), said.map { it.throwable })
     }
 }
