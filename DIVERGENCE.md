@@ -1012,6 +1012,7 @@ debug builds beside `nixie.accent`. `ThemeAccentHueTest` covers every theme's co
 | `core/data/.../playback/PlaybackRepository.kt` | `siloTrickplay(itemId, versionId)`: Silo's own seek previews through `nixieSilo.trickplay`; null on Jellyfin | TV 1.4: Silo's mapper has no previews (`trickplay = null`), so the bar showed only the time; desktop reads `watch/{id}/trickplay` |
 | `app/.../player/PlayerViewModel.kt` | `loadExtras` reads Silo's seek previews behind the first frame and puts them in the details' `trickplay` | TV 1.4: as above |
 | `app/.../player/PlayerOsd.kt` | The preview picture is fetched with no headers when its tiles are signed | TV 1.4: as above |
+| `app/.../home/HomeViewModel.kt` | `nixieApply` leaves out a removal's own echo that comes after its Undo (`ContinueWatchingRemovals.isLateEcho`) | TV 1.4.2: Jellyfin sends changes about 0.75 s late; the late "position 0" took the card just put back out of the row until the next answer (the gate, 2026-12-22) |
 
 
 ## The episode trail: from an episode to its season and its show (tv-episode-trail, 2026-12-24)

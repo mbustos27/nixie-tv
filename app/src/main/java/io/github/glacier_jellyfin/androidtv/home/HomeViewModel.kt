@@ -409,6 +409,7 @@ class HomeViewModel @Inject constructor(
 
     /** A change the server reported: the cards follow in place; what cannot, comes with a quiet reload. */
     private fun nixieApply(change: UserDataChange) {
+        if (nixieRemovals.isLateEcho(change)) return // TV 1.5.1: the removal an Undo has undone since
         nixieRemovals.onUserData(change)
         val (answer, asked) = nixieAnswer
         // Nixie (TV 1.2, B8): Up next as answered too, so a show hidden and put back keeps its cards.

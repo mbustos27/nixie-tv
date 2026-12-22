@@ -68,6 +68,8 @@ versions, Glacier's release notes up to that version are kept as the base.
   could open on Favorite, where a first press of OK changed something.
 - Drive-in and Editorial: the picture at the top of Home is shown whole, above the first row. The row's cards
   covered its lower half.
+- Undo pressed right after Remove from Continue watching keeps the title in the row. It could disappear until Home
+  was loaded again. Its place was not lost.
 
 ### Known issues
 - On Silo, Up next's one-year limit and the shows that "Shows you're watching again" adds apply only when Silo keeps
