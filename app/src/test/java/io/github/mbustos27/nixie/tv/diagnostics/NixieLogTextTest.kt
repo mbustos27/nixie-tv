@@ -42,7 +42,11 @@ class NixieLogTextTest {
             "fromBar=false)"
         assertEquals(library, lines[0])
         assertTrue(lines[2], "personId=person-3" in lines[2] && "fromTitle=<32 chars>" in lines[2])
-        assertEquals("DetailRoute(itemId=i1, themeArea=null, seasonId=null)", NixieLogText.route(DetailRoute("i1")))
+        // The episode trail: a season's number and an episode's id, no name.
+        assertEquals(
+            "DetailRoute(itemId=i1, themeArea=null, seasonId=null, nixieSeason=null, nixieEpisodeId=null)",
+            NixieLogText.route(DetailRoute("i1")),
+        )
     }
 
     @Test

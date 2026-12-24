@@ -114,9 +114,12 @@ import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
 import io.github.mbustos27.nixie.tv.designsystem.asAccentText
 import io.github.mbustos27.nixie.tv.designsystem.nixiePlayArea
 import io.github.mbustos27.nixie.tv.detail.CardReturn
+import io.github.mbustos27.nixie.tv.detail.EpisodeTrail
+import io.github.mbustos27.nixie.tv.detail.EpisodeTrailLine
 import io.github.mbustos27.nixie.tv.detail.cardReturn
 import io.github.mbustos27.nixie.tv.detail.cardReturnPage
 import io.github.mbustos27.nixie.tv.detail.rememberCardReturn
+import io.github.mbustos27.nixie.tv.detail.rememberEpisodeTrailFocus
 import io.github.mbustos27.nixie.tv.play.playLabelText
 import io.github.mbustos27.nixie.tv.play.rememberEndsAtClock
 import io.github.mbustos27.nixie.tv.trailer.NixieTrailerWarmup
@@ -239,7 +242,9 @@ private fun MediaDetail(
     val playFocus = remember { FocusRequester() }
     var initialFocusDone by rememberSaveable(item.id) { mutableStateOf(false) }
     val trailerReturn = rememberReturnFocus() // Nixie (TV-S3)
-    val cardReturn = rememberCardReturn() // Nixie (tv-gate-b): Back focuses the episode or cast card opened
+    // Nixie (tv-gate-b): Back focuses the episode or cast card opened; (episode trail) a show opened from an
+    // episode's season lands on that episode's card.
+    val cardReturn = rememberCardReturn(landOn = viewModel.nixieLandOn)
     NixieTrailerWarmup(details) // Nixie (TV-S9): the YouTube trailer's player made ahead once the page is drawn
 
     // Nixie (tv-fix-b): a key pressed on the page drops a return still waiting for its card.
@@ -373,6 +378,7 @@ private fun MediaDetail(
     }
 }
 
+@Suppress("MultiLineIfElse") // Nixie (episode trail): Glacier's Crumb lines stay as they are, behind an if
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun EpisodeDetail(
@@ -385,6 +391,9 @@ private fun EpisodeDetail(
     val playFocus = remember { FocusRequester() }
     var initialFocusDone by rememberSaveable(details.item.id) { mutableStateOf(false) }
     val locale = LocalConfiguration.current.locales[0]
+    // Nixie (episode trail): the crumb's show and season are one press each (EpisodeTrailLine), one Up from Play.
+    val nixieTrail = remember(details, state.season) { EpisodeTrail.of(details, lookedAt = state.season) }
+    val nixieTrailFocus = rememberEpisodeTrailFocus()
 
     Box(Modifier.fillMaxSize().background(ImagePageGround)) {
         ScrollingBackdrop(episode.backdropUrl, EPISODE_BACKDROP, listState)
@@ -399,7 +408,18 @@ private fun EpisodeDetail(
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                             val season = episode.seasonNumber
                             val number = episode.episodeNumber
-                            Crumb(
+                            // Nixie (episode trail): in place of the crumb's plain line, which stays for an episode
+                            // with no step up.
+                            if (!nixieTrail.isEmpty) {
+                                EpisodeTrailLine(
+                                    nixieTrail,
+                                    onOpen = viewModel::nixieOpenTrail,
+                                    focus = nixieTrailFocus,
+                                    down = playFocus,
+                                    up = LocalMiniPlayerFocus.current,
+                                )
+                            }
+                            if (nixieTrail.isEmpty) Crumb(
                                 if (season != null && number != null) {
                                     stringResource(
                                         R.string.episode_crumb,
@@ -438,7 +458,11 @@ private fun EpisodeDetail(
                             }
                             Row(
                                 // Nixie: a theme's frame for the Play area (NixieSlots.item.playArea).
-                                Modifier.padding(top = 6.dp).upTo(LocalMiniPlayerFocus.current).nixiePlayArea(),
+                                // Nixie (episode trail): Up from the buttons is the trail, the mini player over it.
+                                Modifier
+                                    .padding(top = 6.dp)
+                                    .upTo(nixieTrailFocus.entry(nixieTrail) ?: LocalMiniPlayerFocus.current)
+                                    .nixiePlayArea(),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                             ) {

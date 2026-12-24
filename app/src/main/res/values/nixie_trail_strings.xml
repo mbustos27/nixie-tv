@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Nixie contributors -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <!-- The episode trail: an episode's way up to its season and its show (the card's menu, the line over an episode's title) -->
+    <string name="nixie_go_to_season">Go to season</string>
+    <!-- A crumb whose show or season has no name or number to show -->
+    <string name="nixie_trail_show">Show</string>
+    <string name="nixie_trail_season">Season</string>
+    <string name="nixie_trail_episode">Episode %1$d</string>
+    <!-- What TalkBack reads on a crumb: the show's name, then the season as its crumb names it ("Season 3", "Specials") -->
+    <string name="nixie_trail_go_show">Go to show %1$s</string>
+    <!-- The season by its number (the card's menu too), and season 0 -->
+    <string name="nixie_go_to_season_n">Go to Season %1$d</string>
+    <string name="nixie_go_to_specials">Go to Specials</string>
+</resources>

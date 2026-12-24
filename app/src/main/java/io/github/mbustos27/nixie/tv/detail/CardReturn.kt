@@ -5,6 +5,7 @@ package io.github.mbustos27.nixie.tv.detail
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,6 +45,11 @@ import kotlinx.coroutines.withTimeoutOrNull
  * any OK remembered its card, one that opened nothing too. Now a key the user presses on the page ([cardReturnPage])
  * drops a return still waiting, as does [RETURN_MS] without its card; and an OK's card is kept only if the page is
  * left right after it (the OK opened the next page): one still shown [OPENS_MS] later forgets it.
+ *
+ * The episode trail (an episode's way up to its season): a page may also be opened to land on one of its cards, the
+ * episode the trail came from ([rememberCardReturn]'s landOn). It takes the page's first focus the same way a return
+ * does, once: not again when Back returns to the page later. Its card comes with the season's episodes, which the
+ * server is asked for, so it waits longer ([LAND_MS]); a key pressed meanwhile drops it as it drops a return.
  */
 
 /** A page's memory of the card that opened the next page. */
@@ -54,10 +60,15 @@ class CardReturn internal constructor(
     private val scope: CoroutineScope,
     /** The page's lifecycle: below resumed, another page is on top. */
     private val lifecycle: Lifecycle,
+    /** The card the page was opened to land on, while it has not yet. */
+    landing: String? = null,
 ) {
-    /** The key of the card to focus now that Back returned to the page; null when nothing waits. */
-    var pending: String? by mutableStateOf(if (returning) saved.value else null)
+    /** The key of the card to focus now that Back returned to the page (or it opened to land there); null when none. */
+    var pending: String? by mutableStateOf(if (returning) saved.value else landing)
         private set
+
+    /** How long [pending] waits for its card: a landing's comes with a list the server is asked for. */
+    internal val waitMs: Long = if (!returning && landing != null) LAND_MS else RETURN_MS
 
     /** OK on the card [key]: if it opens the next page, Back to this page focuses it again. */
     fun opened(key: String) {
@@ -83,17 +94,26 @@ class CardReturn internal constructor(
     }
 }
 
-/** The page's [CardReturn], kept with the page's saved state (its back stack entry) while another page is on top. */
+/**
+ * The page's [CardReturn], kept with the page's saved state (its back stack entry) while another page is on top.
+ * [landOn]: the card the page was opened to land on (the episode trail), once.
+ */
 @Composable
-fun rememberCardReturn(): CardReturn {
+fun rememberCardReturn(landOn: String? = null): CardReturn {
     val saved = rememberSaveable { mutableStateOf<String?>(null) }
+    // Kept with the page: composed again on the way back from another page, it has landed already.
+    val landed = rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val memory = remember { CardReturn(saved, returning = saved.value != null, scope, lifecycle) }
+    val memory = remember {
+        val returning = saved.value != null
+        CardReturn(saved, returning, scope, lifecycle, landing = landOn.takeUnless { landed.value || returning })
+    }
+    SideEffect { landed.value = true }
     // A return whose card has not come by then (the page loading again) is dropped: the focus stays where it is.
     LaunchedEffect(memory) {
         if (memory.pending == null) return@LaunchedEffect
-        delay(RETURN_MS)
+        delay(memory.waitMs)
         if (memory.pending != null) memory.done()
     }
     return memory
@@ -131,6 +151,9 @@ private const val SETTLE_FRAMES = 2
 
 /** How long a return waits for its card: past it, the page has moved on. */
 internal const val RETURN_MS = 2_000L
+
+/** How long a landing waits for its card: the season's episodes are asked of the server first. */
+internal const val LAND_MS = 6_000L
 
 /** How soon an OK's next page takes over from the page: a page still shown after it, the OK opened nothing. */
 internal const val OPENS_MS = 1_000L

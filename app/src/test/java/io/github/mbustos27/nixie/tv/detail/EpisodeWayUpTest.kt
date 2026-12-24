@@ -191,7 +191,13 @@ class EpisodeWayUpTest {
         model.loaded()
         model.nixieGoToShow()
         settle { events.isNotEmpty() }
-        val show = DetailRoute(showId.toString(), themeArea = showId.toString(), seasonId = season1.id.toString())
+        // The episode trail: the season's number goes along, for a show whose seasons carry other ids.
+        val show = DetailRoute(
+            showId.toString(),
+            themeArea = showId.toString(),
+            seasonId = season1.id.toString(),
+            nixieSeason = 1,
+        )
         assertEquals(listOf<UiEvent>(UiEvent.Navigate(show)), events)
     }
 

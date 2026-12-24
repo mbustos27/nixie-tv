@@ -1012,3 +1012,17 @@ debug builds beside `nixie.accent`. `ThemeAccentHueTest` covers every theme's co
 | `core/data/.../playback/PlaybackRepository.kt` | `siloTrickplay(itemId, versionId)`: Silo's own seek previews through `nixieSilo.trickplay`; null on Jellyfin | TV 1.4: Silo's mapper has no previews (`trickplay = null`), so the bar showed only the time; desktop reads `watch/{id}/trickplay` |
 | `app/.../player/PlayerViewModel.kt` | `loadExtras` reads Silo's seek previews behind the first frame and puts them in the details' `trickplay` | TV 1.4: as above |
 | `app/.../player/PlayerOsd.kt` | The preview picture is fetched with no headers when its tiles are signed | TV 1.4: as above |
+
+
+## The episode trail: from an episode to its season and its show (tv-episode-trail, 2026-12-24)
+
+With desktop 1.7's item trail (`ItemTrail.cs`). Nixie's own: `detail/EpisodeTrail.kt` (the two steps and their
+routes, from what the episode carries), `detail/EpisodeTrailLine.kt` (the line over an episode's title), the landing
+in `detail/CardReturn.kt`, the two entries in the card's menu (`home/NixieHomeRows.kt`, `home/NixieSeeAllPage.kt`).
+
+| File | Change | Why |
+|---|---|---|
+| `app/.../navigation/Routes.kt` (`DetailRoute`) | `nixieSeason` (a season's number) and `nixieEpisodeId` (an episode's id), both null by default | A show opened from an episode's season: TV has no season page, so the show's page opens on that season (by its number when the id is not known: a card carries none, a Silo show's season ids are its own) and lands on the episode's card |
+| `app/.../detail/DetailViewModel.kt` | `nixieLanding` read from the route; `loadSeries` takes the season by its number after its id (`nixieLanding.seasonOf`) and gives the row the episode to land on (of two seasons with one number, the one that holds the episode: `nixieEpisodesOf`); `nixieGoToShow` opens the trail's show route (`EpisodeTrail.of`); `nixieOpenTrail`, `nixieLandOn` | As above; "Go to show" and the show crumb open the same page |
+| `app/.../detail/DetailScreen.kt` | `EpisodeDetail`: `EpisodeTrailLine` in place of the plain `Crumb` when the episode has a step up, and Up from the buttons goes to it (`upTo`); `MediaDetail`: `rememberCardReturn(landOn = viewModel.nixieLandOn)`. Glacier's `Crumb(...)` lines are as they were, behind a one-line `if` (`@Suppress("MultiLineIfElse")` on `EpisodeDetail`) | The show and the season one press each, one Up from Play; the season's page lands on the episode |
+| `app/.../home/HomeViewModel.kt`, `HomeScreen.kt` | `nixieMenuGo(route)` closes the card's menu and opens the route; passed to `NixieRemoveSheetHost` as `onGo` | "Go to season" and "Go to show" in an episode's card menu |
