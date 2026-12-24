@@ -71,7 +71,10 @@ class HomeSilo : AutoCloseable {
     val seen: MutableList<Req> = CopyOnWriteArrayList()
     val titles = LinkedHashMap<String, Title>()
 
-    /** The next episodes Silo lists after the titles under way. */
+    /**
+     * The next episodes Silo lists after the titles under way, each a `next_up` card (one with a resume point too: it
+     * is sent once, as `next_up`).
+     */
     val nextUp = mutableListOf<String>()
 
     /** Overrides by "METHOD /path" (the query left out): status and body; null falls back to the model. */
@@ -104,6 +107,9 @@ class HomeSilo : AutoCloseable {
 
     /** TV 1.2.1: the sections carry no `title_key` (an older Silo). */
     @Volatile var noTitleKeys = false
+
+    /** The sections' cards carry no `item_source` (an older Silo). */
+    @Volatile var noItemSource = false
 
     /** TV 1.2.1: a Continue Listening row (a `continue_watching` section too, an audiobook under way) listed first. */
     @Volatile var listeningFirst = false
@@ -301,7 +307,7 @@ class HomeSilo : AutoCloseable {
 
     // Continue Watching's cards: under way, then (combined) the next episodes, or as [order] mixes them
     private fun cards(): List<JsonObject> {
-        val all = underWay().filter(::shown).map { card(it, "in_progress") } +
+        val all = underWay().filter { shown(it) && it.id !in nextUp }.map { card(it, "in_progress") } +
             if (separateNextUp) emptyList() else nextUpCards()
         if (order.isEmpty()) return all
         return order.mapNotNull { id -> all.firstOrNull { it["content_id"]?.jsonPrimitive?.content == id } }
@@ -442,7 +448,7 @@ class HomeSilo : AutoCloseable {
             put("series_id", it)
             put("series_title", "Show")
         }
-        source?.let { put("item_source", it) }
+        source?.takeUnless { noItemSource }?.let { put("item_source", it) }
         t.rating?.let { put("content_rating", it) }
         t.playContentId?.let { put("play_content_id", it) }
         t.releaseDate?.let { put("release_date", it) }

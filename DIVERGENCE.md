@@ -845,6 +845,14 @@ listed, an empty Up next says Silo lists next episodes in Continue watching (`Ni
 `WatchNextTest`, `ContinueSubtitleTest`; the fake `HomeSilo` lists title keys, Continue Listening and a separate Next Up
 row.
 
+Desktop 1.23.3 (Up next on a Silo profile whose Next Up mode is "combined") reverses part of this, in Nixie's own files
+only (no Glacier file changes): with no `next_up` row listed, `SiloHome.rowCards` sends the Continue Watching row's
+next episodes (no resume point) to Up next, each row with its own most, and keeps a `next_up` card with a resume point
+in Continue watching; with Settings' shows watched again off, a next episode marked watched is left out of Up next in
+either mode. The launcher reads 20 and 20 (`eachKind` is gone), and `NixieHomeExtras.nextInContinue`, its line on an
+empty Up next and its three strings are removed (a page saved with it is still read). Details in
+[docs/SILO-NATIVE.md](docs/SILO-NATIVE.md).
+
 | File | Change | Why |
 |---|---|---|
 | `app/.../channels/HomeChannels.kt` | Watch Next's engagement times from `WatchNextOrder.engagement` (Nixie's `WatchNextStore.kt`): a title with no time sits just behind the one before it | Silo's row mixes next episodes (no time) among the titles under way; the launcher sorts by that time, and they all fell to the end |

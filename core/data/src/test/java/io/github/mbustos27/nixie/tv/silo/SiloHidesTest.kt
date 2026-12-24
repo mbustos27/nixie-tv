@@ -190,24 +190,85 @@ class SiloHidesTest {
     }
 
     @Test
-    fun `a next episode in Silo's combined Continue Watching row is hidden as Up next's, as Silo's page does`() =
+    fun `a next episode taken from Silo's Continue Watching row is hidden as Up next's, and its Undo names the same`() =
         runBlocking {
-            silo.separateNextUp = false // Silo's default Next Up mode: the next episodes are in Continue Watching
-            val card = load().content.continueWatching.single { it.id == id("episode-tvdb-81189-1-3") }
+            // desktop 1.23.3: Silo's default Next Up mode lists the next episodes in Continue Watching; Home shows them
+            // in Up next, and hides one as Silo's own page does: next_up's surface, with the show's id
+            silo.separateNextUp = false
+            val home = load().content
+            assertEquals(listOf(id("movie-tmdb-1"), id("episode-tvdb-73587-1-2")), ids(home.continueWatching))
+            val card = home.upNext.single()
+            assertEquals("the show under way is in Continue watching only", id("episode-tvdb-81189-1-3"), card.id)
 
-            assertNull(server.hide(card, HideRow.ContinueWatching))
+            assertNull(server.hide(card, HideRow.UpNext))
             val put = dismissals().single()
             assertEquals("PUT /api/v2/home/dismissals/next_up/episode-tvdb-81189-1-3", "${put.method} ${put.path}")
             assertEquals("""{"series_id":"series-tvdb-81189"}""", put.body)
-            assertTrue(id("episode-tvdb-81189-1-3") !in ids(load().content.continueWatching))
+            assertTrue(load().content.upNext.isEmpty())
 
-            assertNull(server.show(card, HideRow.ContinueWatching))
+            assertNull(server.show(card, HideRow.UpNext))
             val delete = dismissals().last()
             assertEquals(
                 "DELETE /api/v2/home/dismissals/next_up/episode-tvdb-81189-1-3",
                 "${delete.method} ${delete.path}",
             )
+            assertEquals(listOf(card.id), ids(load().content.upNext))
         }
+
+    @Test
+    fun `with Silo's row split, an episode under way is still hidden as Continue watching's, with its own time`() =
+        runBlocking {
+            silo.separateNextUp = false
+            val card = load().content.continueWatching.single { it.id == id("episode-tvdb-73587-1-2") }
+
+            assertNull(server.hide(card, HideRow.ContinueWatching))
+            val put = dismissals().single()
+            assertEquals(
+                "PUT /api/v2/home/dismissals/continue_watching/episode-tvdb-73587-1-2",
+                "${put.method} ${put.path}",
+            )
+            assertEquals(
+                HomeSilo.time(silo.titles.getValue("episode-tvdb-73587-1-2").updated),
+                SiloJson.parseToJsonElement(put.body).jsonObject.getValue("progress_updated_at").jsonPrimitive.content,
+            )
+            val after = load().content
+            assertEquals(listOf(id("movie-tmdb-1")), ids(after.continueWatching))
+            assertEquals(
+                "its show's next episode doesn't come up",
+                listOf(id("episode-tvdb-81189-1-3")),
+                ids(after.upNext),
+            )
+        }
+
+    @Test
+    fun `a next_up card with a resume point stays in Continue watching, and its hide is Continue watching's`() =
+        runBlocking {
+            silo.separateNextUp = false
+            silo.titles.getValue("episode-tvdb-81189-1-3").position = 120.0 // Silo calls it next_up all the same
+            val home = load().content
+            val card = home.continueWatching.single { it.id == id("episode-tvdb-81189-1-3") }
+            assertTrue(home.upNext.isEmpty())
+
+            assertNull(server.hide(card, HideRow.ContinueWatching))
+            val put = dismissals().single()
+            assertEquals(
+                "PUT /api/v2/home/dismissals/continue_watching/episode-tvdb-81189-1-3",
+                "${put.method} ${put.path}",
+            )
+            assertEquals(setOf("progress_updated_at"), SiloJson.parseToJsonElement(put.body).jsonObject.keys)
+        }
+
+    @Test
+    fun `a next episode still shown in Continue watching by a saved Home is hidden as Up next's`() = runBlocking {
+        // a Home saved before the rows were split shows the next episode in Continue watching until Silo answers
+        silo.separateNextUp = false
+        val card = load().content.upNext.single()
+
+        assertNull(server.hide(card, HideRow.ContinueWatching))
+        val put = dismissals().single()
+        assertEquals("PUT /api/v2/home/dismissals/next_up/episode-tvdb-81189-1-3", "${put.method} ${put.path}")
+        assertEquals("""{"series_id":"series-tvdb-81189"}""", put.body)
+    }
 
     @Test
     fun `a card read before the rows were noted carries now, a non-zero RFC 3339 instant`() = runBlocking {

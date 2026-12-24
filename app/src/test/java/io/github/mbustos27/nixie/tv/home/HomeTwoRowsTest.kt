@@ -278,15 +278,6 @@ class HomeTwoRowsTest {
     }
 
     @Test
-    fun `on Silo's combined row, an empty Up next says the next episodes are in Continue watching`() {
-        // TV 1.2.1: Silo's default Next Up mode lists them in its Continue Watching row, and no Next Up row
-        home(listOf(harbour), emptyList(), extras = NixieHomeExtras(nextInContinue = true))
-        assertTrue(exists(NixieHomeTags.UP_NEXT_EMPTY))
-        assertTrue(shown(text(R.string.nixie_home_up_next_in_continue)))
-        assertTrue(!shown(text(R.string.nixie_home_up_next_empty)))
-    }
-
-    @Test
     fun `a row whose answer has not come yet shows no line`() {
         home(listOf(harbour), emptyList(), upNextIn = false)
         assertTrue(!exists(NixieHomeTags.UP_NEXT_EMPTY))
