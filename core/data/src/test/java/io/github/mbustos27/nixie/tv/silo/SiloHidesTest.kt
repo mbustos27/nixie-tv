@@ -24,12 +24,18 @@ import io.github.mbustos27.nixie.tv.data.HideRow
 import io.github.mbustos27.nixie.tv.data.HomeProgress
 import io.github.mbustos27.nixie.tv.data.HomeStart
 import io.github.mbustos27.nixie.tv.data.NixieHomeSettings
+import io.github.mbustos27.nixie.tv.data.SavedHome
+import io.github.mbustos27.nixie.tv.data.SavedHomePage
 import io.github.mbustos27.nixie.tv.data.localNow
 import java.io.File
 import java.nio.file.Files
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
@@ -262,7 +268,18 @@ class SiloHidesTest {
     fun `a next episode still shown in Continue watching by a saved Home is hidden as Up next's`() = runBlocking {
         // a Home saved before the rows were split shows the next episode in Continue watching until Silo answers
         silo.separateNextUp = false
-        val card = load().content.upNext.single()
+        val next = load().content.upNext.single()
+        val before = load().content.let { it.copy(continueWatching = it.continueWatching + next, upNext = emptyList()) }
+        val pages = Files.createTempDirectory("nixie-saved-hide").toFile()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val card = try {
+            SavedHome(pages, null, scope).write("s/u|limits", SavedHomePage(before, liveTv = false))
+            // a new process: the page read from the device
+            SavedHome(pages, null, scope).read("s/u|limits")!!.content.continueWatching.single { it.id == next.id }
+        } finally {
+            scope.cancel()
+            pages.deleteRecursively()
+        }
 
         assertNull(server.hide(card, HideRow.ContinueWatching))
         val put = dismissals().single()

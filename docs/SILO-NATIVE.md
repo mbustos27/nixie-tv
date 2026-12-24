@@ -318,9 +318,12 @@ Silo's default Next Up mode, "combined", puts the next episodes of the profile's
   way. A next episode is a card whose `item_source` is `next_up` (else one with no `position_seconds`) and that has no
   resume point; a `next_up` card that has one is under way and stays in Continue watching (its press resumes, it has
   Remove, its hide is `continue_watching`'s). Each row has its own most (Home 16 and 16, the launcher 20 and 20), so a
-  next episode takes none of Continue watching's places, and a show Continue watching has is left out of Up next once
-  the whole section is read. The section is read on only while Continue watching has room (five more pages at most);
-  when it is left unread, Up next ends with See all, which reads on. A section that can't be read answers neither
+  next episode takes none of Continue watching's places, and a show with a title under way among the cards read
+  (shown, or past Continue watching's most) is left out of Up next once the section is read. The section is read on
+  while either row has room: one page more at most for Home and the launcher (`COMBINED_PAGES_MOST`, so a Home load
+  or a launcher sync is at most one request longer, and none once both rows are full), five for See all. When some
+  of it is left unread, an Up next that shows a card ends with See all; an empty one never does, and a page that
+  failed doesn't offer it either. A section that can't be read answers neither
   row, so Home keeps what it showed of both. TV 1.2.1 left the next episodes in Continue watching, and Up next was
   empty for good on such a profile (its line said Silo lists next episodes in Continue watching; that line is gone).
 - **Shows watched again, off** (Settings › Home): a next episode Silo lists marked watched, with no resume point (the

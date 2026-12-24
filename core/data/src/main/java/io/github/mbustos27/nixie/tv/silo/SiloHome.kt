@@ -152,6 +152,8 @@ class SiloRowTitles(
     private val continueMost: Int = SiloHome.CONTINUE_MOST,
     private val nextUpMost: Int = SiloHome.NEXT_UP_MOST,
     private val label: String = "Home",
+    // See all reads the combined section on as far as a section is read; Home one page more at most
+    private val combinedPages: Int = SiloHome.COMBINED_PAGES_MOST,
 ) : RowTitles<SiloCard> {
     private val mapper = SiloMapper(silo.siloUrl, silo.ids)
     private val lock = Mutex()
@@ -159,7 +161,7 @@ class SiloRowTitles(
 
     // the one read the two rows share; a failure is shared too (a second request would only fail the same way)
     private suspend fun cards(): SiloRowCards = lock.withLock {
-        read ?: runSuspendCatching { SiloHome.rowCards(silo, continueMost, nextUpMost, rules, label) }
+        read ?: runSuspendCatching { SiloHome.rowCards(silo, continueMost, nextUpMost, rules, label, combinedPages) }
             .also { read = it }
     }.getOrThrow()
 
@@ -185,8 +187,9 @@ class SiloRowTitles(
  *   watched again apply only then); with none listed (Silo's default, "combined"), Up next is the Continue Watching
  *   section's next episodes (`next_up` cards with no resume point), in Silo's order, each row with its own most
  *   (desktop 1.23.3). A section with more cards (`has_more`, or full at its own `item_limit`:
- *   [SiloSection.holdsMore]) is paged on (`catalog?source=section`) until Continue watching's row is full (Silo's
- *   own Next Up section: until Up next's is). The sections are listed at every read (`home/sections`, as
+ *   [SiloSection.holdsMore]) is paged on (`catalog?source=section`) until its row is full, [SECTION_PAGES_MOST] pages
+ *   at most; the combined section until both rows are full, and for Home and the launcher one page more at most
+ *   ([COMBINED_PAGES_MOST]; See all reads on). The sections are listed at every read (`home/sections`, as
  *   Silo's own page lists them; Continue Watching by its `title_key`, so Continue Listening or Reading is never taken
  *   for it); a row Silo doesn't list is empty. Only a server with no home sections lists Continue watching from
  *   `progress?status=in_progress`. One log line per row says what was found and what was left out.
@@ -210,6 +213,12 @@ object SiloHome {
 
     /** The most further pages of the section read for the two rows. */
     const val SECTION_PAGES_MOST = 5
+
+    /**
+     * The most further pages Home and the launcher read of the section that holds both rows (Silo's "combined" Next Up
+     * mode): its first read seldom fills both, and each Home load and each launcher sync would read on.
+     */
+    const val COMBINED_PAGES_MOST = 1
 
     /** A "New in" row, as the Jellyfin path asks. */
     const val ROW_MOST = 16
@@ -301,9 +310,11 @@ object SiloHome {
      * takes none of Continue watching's places. With [UpNextRules.rewatching] off, a next episode marked watched is
      * left out of Up next, in either mode.
      *
-     * More of a section is read while it says it has more and its row isn't full (the combined section: Continue
-     * watching's row). A section that can't be read throws, so neither row is answered and Home keeps what it showed
-     * of both. [label] names the reader in the log lines.
+     * More of a section is read while it says it has more and its row isn't full, [SECTION_PAGES_MOST] pages at most.
+     * The combined section is read on while either row has room, [combinedPages] pages at most: one for Home and the
+     * launcher, so a Home load is never more than one request longer; See all passes [SECTION_PAGES_MOST]. When some
+     * of it is left unread, an Up next that shows a card ends with See all. A section that can't be read throws, so
+     * neither row is answered and Home keeps what it showed of both. [label] names the reader in the log lines.
      */
     suspend fun rowCards(
         silo: SiloSession,
@@ -311,6 +322,7 @@ object SiloHome {
         nextUpMost: Int = NEXT_UP_MOST,
         rules: UpNextRules? = null,
         label: String = "Home",
+        combinedPages: Int = COMBINED_PAGES_MOST,
     ): SiloRowCards {
         val found = homeRows(silo)
         if (found is Lookup.NoHome) {
@@ -327,28 +339,31 @@ object SiloHome {
         // desktop 1.23.3: no Next Up row of Silo's own, so the Continue Watching section's next episodes are Up next's
         val taken = if (ids.nextUp == null) mutableListOf<SiloCard>() else null
         val continuing = Row(continueMost, null, taken) { if (it.positionSeconds == null) NEXT_UP else IN_PROGRESS }
-        // TV 1.2 (F5): what of a section is left unread once its row is full
-        val unreadContinue = listed.continuing?.let { section ->
-            continuing.add(section.items)
-            section.holdsMore && (continuing.full || moreOfSection(silo, checkNotNull(ids.continuing), continuing))
-        } ?: false
-        val next = Row(nextUpMost, continuing.shown, watchedOut = rules?.rewatching == false) { NEXT_UP }
+        // Up next's row; from the taken cards only once they are all read (a show's next episode can come before its
+        // episode under way)
+        val nextRow = {
+            Row(nextUpMost, continuing.underWay, watchedOut = rules?.rewatching == false) { NEXT_UP }
+                .also { row -> taken?.let(row::add) }
+        }
+        // TV 1.2 (F5): what of a section is left unread once its row is full (null: a page of it failed). The section
+        // that holds both rows is read on while either has room, combinedPages at most
+        val pages = if (taken != null) combinedPages else SECTION_PAGES_MOST
+        val unreadContinue = readOn(silo, ids.continuing, listed.continuing, continuing, pages) {
+            continuing.full && (taken == null || nextRow().full)
+        }
+        val next = nextRow()
         val moreNextUp = if (taken != null) {
-            // once the whole section is read (a show's next episode can come before its episode under way); what is
-            // left unread of the section may hold next episodes too
-            next.add(taken)
-            next.cut || unreadContinue
+            // what is left unread may hold next episodes too: See all reads on. Not beside an empty Up next (See all
+            // may find none), and not for a page that failed
+            next.cut || (unreadContinue == true && next.cards.isNotEmpty())
         } else {
-            val unreadNext = listed.nextUp?.let { section ->
-                next.add(section.items)
-                section.holdsMore && (next.full || moreOfSection(silo, checkNotNull(ids.nextUp), next))
-            } ?: false
-            next.cut || (unreadNext && next.full)
+            val unreadNext = readOn(silo, ids.nextUp, listed.nextUp, next, SECTION_PAGES_MOST) { next.full }
+            next.cut || (unreadNext != false && next.full)
         }
         val cards = SiloRowCards(
             continuing.cards,
             next.cards,
-            moreContinue = continuing.cut || (unreadContinue && continuing.full),
+            moreContinue = continuing.cut || (unreadContinue != false && continuing.full),
             moreNextUp = moreNextUp,
         )
         SiloHides.note(silo, cards.continueWatching) // TV 1.2 (B8): each card's progress_updated_at, for its hide
@@ -385,6 +400,12 @@ object SiloHome {
 
         /** The titles this row shows and their shows (Silo's ids), which the other row leaves out. */
         val shown = HashSet<String>()
+
+        /**
+         * [shown], and where this row gives its next episodes away ([taken]) the titles under way past its most too:
+         * their shows are under way all the same, so their next episodes aren't Up next's.
+         */
+        val underWay = HashSet<String>()
         private val seen = HashSet<String>()
 
         /** Cards read so far (where the next page of the section starts). */
@@ -412,10 +433,21 @@ object SiloHome {
                     otherRowHas(card) -> inOtherRow++
                     taken != null && nextEpisode(card) -> taken += card
                     watchedOut && watchedNext(card) -> watchedAgain++
-                    full -> over++
+                    full -> pastMost(card)
                     else -> keep(card)
                 }
             }
+        }
+
+        // a card of the row after it was full; where the row gives its next episodes away, a title under way all the same
+        private fun pastMost(card: SiloCard) {
+            over++
+            if (taken != null) noteUnderWay(card)
+        }
+
+        private fun noteUnderWay(card: SiloCard) {
+            underWay += card.contentId
+            card.seriesId?.let { underWay += it }
         }
 
         private fun otherRowHas(card: SiloCard) =
@@ -439,6 +471,7 @@ object SiloHome {
             }
             shown += card.contentId
             card.seriesId?.let { shown += it }
+            noteUnderWay(card)
         }
 
         /** Counts only: no title, no id, no address. */
@@ -572,19 +605,41 @@ object SiloHome {
         return silo.get(path)
     }
 
+    // a listed section's first read into its row, and more of it while it holds more and isn't [done]: whether some of
+    // it is left unread (null: a page of it failed); a section not listed, or gone at its read, has nothing
+    private suspend fun readOn(
+        silo: SiloSession,
+        sectionId: String?,
+        section: SiloSection?,
+        row: Row,
+        pagesMost: Int,
+        done: () -> Boolean,
+    ): Boolean? {
+        if (sectionId == null || section == null) return false
+        row.add(section.items)
+        return when {
+            !section.holdsMore -> false
+            done() -> true
+            else -> moreOfSection(silo, sectionId, row, pagesMost, done)
+        }
+    }
+
     // the rest of a section that has more than one read gives: the catalog pages it from where the read ended, until
-    // its row is full; what came before a page that fails stands. TV 1.2 (F5): whether some of it is left unread.
+    // [done] (its row is full), [pagesMost] pages at most; what came before a page that fails stands. TV 1.2 (F5):
+    // whether some of it is left unread; null when a page failed (not known)
     private suspend fun moreOfSection(
         silo: SiloSession,
         sectionId: String,
         row: Row,
-    ): Boolean {
+        pagesMost: Int,
+        done: () -> Boolean,
+    ): Boolean? {
         val query = catalog("source=section&scope=home&section_id=${segment(sectionId)}", SECTION_CARDS)
         var cursor: String? = null
         var pages = 0
         var more = true
         try {
-            while (more && pages++ < SECTION_PAGES_MOST && !row.full) {
+            while (more && pages++ < pagesMost && !done()) {
                 val path = cursor?.let { "$query&cursor=${segment(it)}" } ?: "$query&seek=${row.read}"
                 val page = silo.get(path).siloAs(SiloPage.serializer(SiloCard.serializer()))
                 row.add(page.items)
@@ -593,6 +648,7 @@ object SiloHome {
             }
         } catch (e: SiloError) {
             Log.w(TAG, "More of a home row failed (${e.failure} ${e.status} ${e.code.orEmpty()})")
+            return null
         }
         return more
     }

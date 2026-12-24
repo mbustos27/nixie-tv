@@ -32,6 +32,8 @@ import io.github.mbustos27.nixie.tv.data.ContinueWatchingServer
 import io.github.mbustos27.nixie.tv.data.HomeProgress
 import io.github.mbustos27.nixie.tv.data.HomeStart
 import io.github.mbustos27.nixie.tv.data.NixieHomeSettings
+import io.github.mbustos27.nixie.tv.data.NixieRowIds
+import io.github.mbustos27.nixie.tv.data.NixieSeeAll
 import io.github.mbustos27.nixie.tv.data.WatchedServer
 import io.github.mbustos27.nixie.tv.data.WatchedUndo
 import io.github.mbustos27.nixie.tv.data.WatchedUndoResult
@@ -399,28 +401,128 @@ class SiloHomeTest {
     }
 
     @Test
-    fun `what the section leaves unread once Continue watching is full may be Up next's, so See all is offered`() =
+    fun `a section cut at its own limit gives Up next the next episodes behind it, with one more read`() = runBlocking {
+        // the section's own limit is 20: 18 under way and 2 next episodes come, 3 more next episodes are behind
+        repeat(18) { silo.movie(it + 1, position = 60.0) }
+        repeat(5) { n ->
+            silo.episode(4000 + n, 1, 2)
+            silo.nextUp += "episode-tvdb-${4000 + n}-1-2"
+        }
+        val films = silo.titles.values.filter { it.type == "movie" }.sortedByDescending { it.updated }.map { it.id }
+        silo.order += films + silo.nextUp
+        silo.sectionCap = 20
+
+        val cards = SiloHome.rowCards(session())
+        assertEquals(SiloHome.CONTINUE_MOST, cards.continueWatching.size)
+        assertEquals(silo.nextUp, cards.nextUp.map { it.contentId })
+        assertFalse("nothing is left unread", cards.moreNextUp)
+        assertEquals("Continue watching was full: the page was Up next's", 1, sectionPages())
+    }
+
+    // the further pages read of a home section (the catalog's source=section)
+    private fun sectionPages() = silo.requests("GET", "/api/v2/catalog").count { it.param("source") == "section" }
+
+    @Test
+    fun `Home and the launcher read one more page of a section that holds more, and See all reads on`() = runBlocking {
+        // neither row fills from the first read, and three more pages are behind it
+        repeat(5) { silo.movie(it + 1, position = 60.0) }
+        repeat(300) { n ->
+            silo.episode(5000 + n, 1, 2)
+            silo.nextUp += "episode-tvdb-${5000 + n}-1-2"
+        }
+        silo.sectionCap = 20
+
+        val cards = SiloHome.rowCards(session())
+        assertEquals("Home: one more page, never five", 1, sectionPages())
+        assertEquals(5, cards.continueWatching.size)
+        assertEquals(silo.nextUp.take(SiloHome.NEXT_UP_MOST), cards.nextUp.map { it.contentId })
+        assertTrue(cards.moreNextUp)
+        assertEquals(1, silo.count("GET /api/v2/home/sections/cw-1/items"))
+
+        val all = NixieSeeAll(manager, ages, settings).titles(NixieRowIds.UP_NEXT)
+        assertEquals("See all: the section to its end (20, then 100, 100 and 85)", 1 + 3, sectionPages())
+        assertEquals(SiloRows.SEE_ALL_MOST, all.items.size)
+        assertTrue("300 next episodes, 200 shown", all.cut)
+
+        manager.leave()
+        val content = HomeScreenRepository(jellyfin, accounts, Owner(), siloSessions).load()!!
+        assertEquals("the launcher: one more page", 1 + 3 + 1, sectionPages())
+        assertEquals(5 + SiloHome.LAUNCHER_MOST, content.continueWatching.size)
+    }
+
+    @Test
+    fun `once both rows are full, nothing more of the section is read`() = runBlocking {
+        repeat(20) { silo.movie(it + 1, position = 60.0) }
+        repeat(20) { n ->
+            silo.episode(6000 + n, 1, 2)
+            silo.nextUp += "episode-tvdb-${6000 + n}-1-2"
+        }
+        silo.order += (0 until 20).flatMap { listOf("movie-tmdb-${it + 1}", "episode-tvdb-${6000 + it}-1-2") }
+        silo.sectionCap = 40 // full at its own limit: it may hold more
+
+        val cards = SiloHome.rowCards(session())
+        assertEquals(SiloHome.CONTINUE_MOST, cards.continueWatching.size)
+        assertEquals(SiloHome.NEXT_UP_MOST, cards.nextUp.size)
+        assertTrue(cards.moreContinue && cards.moreNextUp)
+        assertEquals(0, sectionPages())
+    }
+
+    @Test
+    fun `an empty Up next never ends with See all, and a page that failed doesn't offer it`() = runBlocking {
+        // 150 titles under way and no next episode: the section holds more after Home's one page
+        repeat(150) { silo.movie(it + 1, position = 60.0) }
+        silo.sectionCap = 20
+        val none = SiloHome.rowCards(session())
+        assertEquals(1, sectionPages())
+        assertTrue(none.nextUp.isEmpty())
+        assertFalse("no See all beside the empty line", none.moreNextUp)
+        assertTrue(none.moreContinue)
+
+        // two next episodes in the first read, and the page after it fails
+        repeat(2) { n ->
+            silo.episode(7000 + n, 1, 2)
+            silo.nextUp += "episode-tvdb-${7000 + n}-1-2"
+        }
+        val films = silo.titles.values.filter { it.type == "movie" }.sortedByDescending { it.updated }.map { it.id }
+        silo.order += silo.nextUp + films
+        silo.routes["GET /api/v2/catalog"] = { HomeSilo.problem(500, "internal") }
+        val failed = SiloHome.rowCards(session())
+        assertEquals("what the first read gave stands", silo.nextUp, failed.nextUp.map { it.contentId })
+        assertEquals(SiloHome.CONTINUE_MOST, failed.continueWatching.size)
+        assertFalse("not known to hold more next episodes", failed.moreNextUp)
+
+        // read, and more behind it: See all is offered beside the two
+        silo.routes.clear()
+        assertTrue(SiloHome.rowCards(session()).moreNextUp)
+    }
+
+    @Test
+    fun `a show whose episode under way is past Continue watching's most keeps its next episode out of Up next`() =
         runBlocking {
-            // the section's own limit is 20: 18 under way and 2 next episodes come, 3 more next episodes are behind
-            repeat(18) { silo.movie(it + 1, position = 60.0) }
-            repeat(5) { n ->
-                silo.episode(4000 + n, 1, 2)
-                silo.nextUp += "episode-tvdb-${4000 + n}-1-2"
-            }
-            val films = silo.titles.values.filter { it.type == "movie" }.sortedByDescending { it.updated }.map { it.id }
-            silo.order += films + silo.nextUp
-            silo.sectionCap = 20
+            val lines = java.util.concurrent.CopyOnWriteArrayList<String>()
+            SiloHome.logRow = { lines += it }
+            silo.movie(1, position = 600.0)
+            silo.movie(2, position = 500.0)
+            silo.episode(73587, 1, 2, position = 300.0)
+            silo.episode(73587, 1, 3)
+            silo.episode(81189, 1, 3)
+            silo.nextUp += listOf("episode-tvdb-73587-1-3", "episode-tvdb-81189-1-3")
+            silo.order += listOf(
+                "episode-tvdb-73587-1-3",
+                "movie-tmdb-1",
+                "movie-tmdb-2",
+                "episode-tvdb-73587-1-2", // under way, and past a row of two
+                "episode-tvdb-81189-1-3",
+            )
 
-            val cards = SiloHome.rowCards(session())
-            assertEquals(SiloHome.CONTINUE_MOST, cards.continueWatching.size)
-            assertEquals(silo.nextUp.take(2), cards.nextUp.map { it.contentId })
-            assertTrue(cards.moreNextUp)
-            assertEquals("no page read for next episodes alone", 0, silo.requests("GET", "/api/v2/catalog").size)
-
-            // See all reads on (its most is past Home's), and has them all
-            val all = SiloHome.rowCards(session(), continueMost = 100, nextUpMost = 100)
-            assertEquals(silo.nextUp, all.nextUp.map { it.contentId })
-            assertEquals(18, all.continueWatching.size)
+            val cards = SiloHome.rowCards(session(), continueMost = 2)
+            assertEquals(listOf("movie-tmdb-1", "movie-tmdb-2"), cards.continueWatching.map { it.contentId })
+            assertTrue(cards.moreContinue)
+            assertEquals(listOf("episode-tvdb-81189-1-3"), cards.nextUp.map { it.contentId })
+            assertTrue(
+                lines.last(),
+                lines.last().endsWith("1 shown (0 in progress, 1 up next), 1 left out (1 in Continue watching)"),
+            )
         }
 
     @Test
