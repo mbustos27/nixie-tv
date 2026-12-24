@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -161,12 +162,43 @@ class CardMenuWaysUpTest {
         return results.single()
     }
 
+    @Test
+    fun `the season's entry names the season as the page's crumb does, and season 0 as Specials`() {
+        menu(card(season = 2))
+        compose.onNodeWithTag(NixieCardMenuTags.GO_SEASON).assertTextEquals("Go to Season 2")
+    }
+
+    @Test
+    fun `a special's entry says Specials`() {
+        menu(card(season = 0))
+        compose.onNodeWithTag(NixieCardMenuTags.GO_SEASON).assertTextEquals("Go to Specials")
+    }
+
+    @Test
+    fun `a menu given no season number keeps the plain Go to season`() {
+        compose.setContent {
+            GlacierTheme {
+                NixieRemoveSheet("Harbor Lights", onRemove = {}, onCancel = {}, onDetails = {}, onGoSeason = {})
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag(NixieCardMenuTags.GO_SEASON).assertTextEquals("Go to season")
+    }
+
+    @Test
+    @Config(qualifiers = "+es")
+    fun `Spanish names the season in its natural form`() {
+        menu(card(season = 2))
+        compose.onNodeWithTag(NixieCardMenuTags.GO_SEASON).assertTextEquals("Ir a la temporada 2")
+    }
+
+    /** With a two-figure season, the widest the entry gets. */
     private fun assertEntriesFit(hideable: Boolean) {
-        menu(card(), hideable = hideable)
+        menu(card(season = WIDE_SEASON), hideable = hideable)
         val screen = compose.onRoot().fetchSemanticsNode().boundsInRoot
         var lastRight = Float.NEGATIVE_INFINITY
-        for (id in listOf(R.string.nixie_go_to_season, R.string.nixie_go_to_show)) {
-            val label = words(id)
+        val season = compose.activity.getString(R.string.nixie_go_to_season_n, WIDE_SEASON)
+        for (label in listOf(season, words(R.string.nixie_go_to_show))) {
             val layout = layoutOf(label)
             assertEquals("'$label' is on one line", 1, layout.lineCount)
             assertFalse("'$label' is cut", layout.isLineEllipsized(0) || layout.hasVisualOverflow)
@@ -196,6 +228,10 @@ class CardMenuWaysUpTest {
     @Test
     @Config(qualifiers = "+es")
     fun `the two entries fit in Spanish beside Hide show's wider menu`() = assertEntriesFit(hideable = true)
+
+    private companion object {
+        const val WIDE_SEASON = 12
+    }
 
     private object DpadMode : InputModeManager {
         override val inputMode: InputMode = InputMode.Keyboard

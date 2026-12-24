@@ -34,7 +34,9 @@ import io.github.mbustos27.nixie.tv.trailer.rememberReturnFocus
  * draws them its way and shows the focus its way); the episode is plain text, it is the page.
  *
  * The page's first focus stays on Play. One Up from the buttons lands on the season (the nearest step up), Left from
- * there is the show, Down goes back to Play. Back from the page a crumb opened focuses that crumb again.
+ * there is the show, Down goes back to Play. Left and Right move between the two crumbs only: Right from the season
+ * and Left from the show stay. Up from a crumb goes to the mini player while music is loaded, and is left to the
+ * page otherwise (nothing is over the line). Back from the page a crumb opened focuses that crumb again.
  */
 
 /** The test tags of the trail's parts. */
@@ -68,6 +70,17 @@ fun trailSeasonLabel(number: Int?): String =
     if (number != null) seasonLabel(number) else stringResource(R.string.nixie_trail_season)
 
 /**
+ * The way to a season in words, as the card's menu shows it and TalkBack reads a season's crumb: "Go to Season 3",
+ * "Go to Specials" for season 0, "Go to season" when it has no number.
+ */
+@Composable
+fun goToSeasonLabel(number: Int?): String = when (number) {
+    null -> stringResource(R.string.nixie_go_to_season)
+    0 -> stringResource(R.string.nixie_go_to_specials)
+    else -> stringResource(R.string.nixie_go_to_season_n, number)
+}
+
+/**
  * The line of [trail], which has a step to offer (the page draws its plain crumb otherwise). [onOpen] opens a crumb's
  * page; [down] is the page's Play button, [up] what is over the page (the mini player while music is loaded).
  */
@@ -96,17 +109,22 @@ fun EpisodeTrailLine(
                     ?: stringResource(R.string.nixie_go_to_show),
                 tag = EpisodeTrailTags.SHOW,
                 focus = focus.show,
+                // Right is the season, and nothing else; Left stays on the line's first crumb.
+                left = FocusRequester.Cancel,
+                right = if (trail.season != null) focus.season.requester else FocusRequester.Cancel,
                 onClick = { onOpen(crumb.route) },
             )
         }
         trail.season?.let { crumb ->
             if (trail.show != null) Separator()
-            val label = trailSeasonLabel(crumb.number)
             Crumb(
-                label = label,
-                spoken = stringResource(R.string.nixie_trail_go, label),
+                label = trailSeasonLabel(crumb.number),
+                spoken = goToSeasonLabel(crumb.number),
                 tag = EpisodeTrailTags.SEASON,
                 focus = focus.season,
+                // Left is the show; Right stays: focus search would leave the line for whatever is beside it.
+                left = focus.show.requester.takeIf { trail.show != null },
+                right = FocusRequester.Cancel,
                 onClick = { onOpen(crumb.route) },
             )
         }
@@ -130,6 +148,8 @@ private fun Crumb(
     spoken: String,
     tag: String,
     focus: ReturnFocus,
+    left: FocusRequester?,
+    right: FocusRequester,
     onClick: () -> Unit,
 ) {
     FilterChip(
@@ -144,6 +164,10 @@ private fun Crumb(
         modifier = Modifier
             .testTag(tag)
             .focusRequester(focus.requester)
+            .focusProperties {
+                this.left = left ?: FocusRequester.Cancel
+                this.right = right
+            }
             .semantics { contentDescription = spoken },
     )
 }

@@ -378,6 +378,7 @@ private fun MediaDetail(
     }
 }
 
+@Suppress("MultiLineIfElse") // Nixie (episode trail): Glacier's Crumb lines stay as they are, behind an if
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun EpisodeDetail(
@@ -407,8 +408,9 @@ private fun EpisodeDetail(
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                             val season = episode.seasonNumber
                             val number = episode.episodeNumber
+                            // Nixie (episode trail): in place of the crumb's plain line, which stays for an episode
+                            // with no step up.
                             if (!nixieTrail.isEmpty) {
-                                // Nixie (episode trail): in place of the crumb's plain line.
                                 EpisodeTrailLine(
                                     nixieTrail,
                                     onOpen = viewModel::nixieOpenTrail,
@@ -416,20 +418,19 @@ private fun EpisodeDetail(
                                     down = playFocus,
                                     up = LocalMiniPlayerFocus.current,
                                 )
-                            } else {
-                                Crumb(
-                                    if (season != null && number != null) {
-                                        stringResource(
-                                            R.string.episode_crumb,
-                                            episode.parentTitle.orEmpty(),
-                                            season,
-                                            number,
-                                        )
-                                    } else {
-                                        episode.parentTitle.orEmpty()
-                                    },
-                                )
                             }
+                            if (nixieTrail.isEmpty) Crumb(
+                                if (season != null && number != null) {
+                                    stringResource(
+                                        R.string.episode_crumb,
+                                        episode.parentTitle.orEmpty(),
+                                        season,
+                                        number,
+                                    )
+                                } else {
+                                    episode.parentTitle.orEmpty()
+                                },
+                            )
                             Title(episode.title, size = 64, maxWidth = 1000)
                             val aired = details.premiereDate?.format(
                                 DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale),

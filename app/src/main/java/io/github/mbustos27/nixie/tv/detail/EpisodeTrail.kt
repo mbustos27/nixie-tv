@@ -109,6 +109,17 @@ data class TrailLanding(val seasonNumber: Int?, val episodeId: UUID?) {
     fun seasonOf(seasons: List<Season>): Season? =
         seasonNumber?.let { number -> seasons.firstOrNull { it.number == number } }
 
+    /**
+     * As [seasonOf], for a show with more than one season of that number (a server lists two "Season 1"s for a show
+     * kept in two folders): the one whose [episodes] hold the episode to land on, else the first. The seasons'
+     * episodes are asked for only then.
+     */
+    suspend fun seasonOf(seasons: List<Season>, episodes: suspend (Season) -> List<MediaItem>): Season? {
+        val numbered = seasons.filter { seasonNumber != null && it.number == seasonNumber }
+        if (numbered.size < 2 || episodeId == null) return numbered.firstOrNull()
+        return numbered.firstOrNull { season -> episodes(season).any { it.id == episodeId } } ?: numbered.first()
+    }
+
     companion object {
         /** What [route] asks for; an id that is no id asks for nothing. */
         fun of(route: DetailRoute): TrailLanding = TrailLanding(

@@ -237,6 +237,14 @@ class EpisodeTrailScreenTest {
         press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf<Any>(trail.season!!.route, trail.show!!.route), opened)
 
+        // Left and Right move between the two crumbs only: neither end wanders off the line.
+        press(KeyEvent.KEYCODE_DPAD_LEFT)
+        compose.onNodeWithTag(EpisodeTrailTags.SHOW).assertIsFocused()
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.onNodeWithTag(EpisodeTrailTags.SEASON).assertIsFocused()
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.onNodeWithTag(EpisodeTrailTags.SEASON).assertIsFocused()
+
         // Down: Play again.
         press(KeyEvent.KEYCODE_DPAD_DOWN)
         assertEquals(play, focusedWords())
@@ -246,8 +254,7 @@ class EpisodeTrailScreenTest {
     fun `TalkBack reads where each crumb goes, the show by its name and the season by its words`() {
         show(model(DetailRoute(episodeId.toString())))
         assertEquals(app.getString(R.string.nixie_trail_go_show, "Harbor Lights"), spoken(EpisodeTrailTags.SHOW))
-        val season = app.getString(R.string.season_number, 2)
-        assertEquals(app.getString(R.string.nixie_trail_go, season), spoken(EpisodeTrailTags.SEASON))
+        assertEquals(app.getString(R.string.nixie_go_to_season_n, 2), spoken(EpisodeTrailTags.SEASON))
         assertTrue(
             compose.onAllNodesWithText(app.getString(R.string.nixie_trail_episode, 3)).fetchSemanticsNodes().size == 1,
         )

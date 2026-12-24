@@ -62,6 +62,7 @@ import io.github.mbustos27.nixie.tv.data.NixieRowIds
 import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
 import io.github.mbustos27.nixie.tv.designsystem.asAccentText
 import io.github.mbustos27.nixie.tv.detail.EpisodeTrail
+import io.github.mbustos27.nixie.tv.detail.goToSeasonLabel
 import java.util.UUID
 
 /*
@@ -187,6 +188,7 @@ fun NixieRemoveSheetHost(
                 onHide()
             },
             onGoSeason = trail.season?.let { crumb -> { onGo?.invoke(crumb.route) } },
+            goSeasonNumber = trail.season?.number,
             onGoShow = trail.show?.let { crumb -> { onGo?.invoke(crumb.route) } },
         )
     }
@@ -223,7 +225,8 @@ object NixieCardMenuTags {
  * (Up next's cards have none). TV 1.2 (B8): Hide show when [hideable] (an episode's card on Silo), in either row; the
  * menu says what it does before it is pressed (desktop 1.12's Major: the watch service's part was only in a tooltip).
  * The episode trail: [onGoSeason] and [onGoShow] (an episode's card) are a row of their own over the menu's buttons,
- * one Up from Cancel, so the buttons' order and the focus on Cancel stay as they were.
+ * one Up from Cancel, so the buttons' order and the focus on Cancel stay as they were. The season's entry names it
+ * as the page's crumb does ("Go to Season 2", [goSeasonNumber]) when the card says its number.
  */
 @Composable
 fun NixieRemoveSheet(
@@ -236,6 +239,7 @@ fun NixieRemoveSheet(
     onHide: () -> Unit = {},
     onGoSeason: (() -> Unit)? = null,
     onGoShow: (() -> Unit)? = null,
+    goSeasonNumber: Int? = null,
 ) {
     // TV 1.2 (B8): Hide show needs a wider sheet (Remove was cut short beside two buttons in 1.1.1).
     val wide = onDetails != null && hideable
@@ -298,7 +302,7 @@ fun NixieRemoveSheet(
                 ) {
                     onGoSeason?.let {
                         PillButton(
-                            stringResource(R.string.nixie_go_to_season),
+                            goToSeasonLabel(goSeasonNumber),
                             onClick = it,
                             modifier = Modifier.testTag(NixieCardMenuTags.GO_SEASON).focusRequester(goFocus),
                         )

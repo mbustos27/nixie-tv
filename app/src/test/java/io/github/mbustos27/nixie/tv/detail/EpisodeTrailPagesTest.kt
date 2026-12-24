@@ -111,6 +111,10 @@ class EpisodeTrailPagesTest {
     private val firstSeason = listOf(episode(UUID(9, 11), 1, 1), episode(UUID(9, 12), 1, 2))
     private val secondSeason = listOf(episode(UUID(9, 21), 2, 1), episode(UUID(9, 22), 2, 2), episode(episodeId, 2, 3))
 
+    /** A second season numbered 2, as a server lists a show kept in two folders; it comes first in the list. */
+    private val twin = Season(UUID(9, 3), 2, "Season 2", 1)
+    private val twinSeason = listOf(episode(UUID(9, 31), 2, 4))
+
     private fun page(
         item: MediaItem,
         seriesId: UUID? = null,
@@ -129,6 +133,7 @@ class EpisodeTrailPagesTest {
         coEvery { repository.similar(any()) } returns emptyList()
         coEvery { repository.episodes(showId, season1.id) } returns firstSeason
         coEvery { repository.episodes(showId, season2.id) } returns secondSeason
+        coEvery { repository.episodes(showId, twin.id) } returns twinSeason
         coEvery { repository.seasons(showId) } answers { seasons }
         coEvery { repository.nextEpisode(showId) } returns firstSeason[0]
         every { repository.playedChanged } returns MutableSharedFlow()
@@ -248,6 +253,37 @@ class EpisodeTrailPagesTest {
         assertEquals(season2, show.state.value.season)
         assertEquals(2, show.state.value.focusEpisode)
         assertEquals(episodeId.toString(), show.nixieLandOn)
+    }
+
+    @Test
+    fun `of two seasons with one number, the show opens on the one that holds the episode`() {
+        seasons = listOf(season1, twin, season2)
+        val show = model(EpisodeTrail.of(secondSeason[2]).season!!.route) // a card's: the season by its number
+        show.loaded()
+
+        assertEquals("the season with the episode, not the first numbered 2", season2, show.state.value.season)
+        assertEquals(secondSeason, show.state.value.episodes)
+        assertEquals("the episode's card", 2, show.state.value.focusEpisode)
+    }
+
+    @Test
+    fun `of two seasons with one number and the episode in neither, the show opens on the first`() {
+        seasons = listOf(season1, twin, season2)
+        val gone = episode(UUID(9, 99), 2, 9)
+        val show = model(EpisodeTrail.of(gone).season!!.route)
+        show.loaded()
+
+        assertEquals(twin, show.state.value.season)
+        assertEquals(twinSeason, show.state.value.episodes)
+    }
+
+    @Test
+    fun `a show whose seasons each have their own number asks for one season's episodes, once`() {
+        val show = model(EpisodeTrail.of(secondSeason[2]).season!!.route)
+        show.loaded()
+
+        coVerify(exactly = 1) { repository.episodes(showId, season2.id) }
+        coVerify(exactly = 0) { repository.episodes(showId, season1.id) }
     }
 
     @Test

@@ -364,7 +364,8 @@ class DetailViewModel @Inject constructor(
         val seasons = repository.seasons(details.item.id)
         val regular = seasons.filter { it.number != 0 }.ifEmpty { seasons }
         val season = seasons.firstOrNull { it.id == routeSeasonId }
-            ?: nixieLanding.seasonOf(seasons) // Nixie (episode trail): the season by its number
+            // Nixie (episode trail): the season by its number; of two with one number, the episode's.
+            ?: nixieLanding.seasonOf(seasons) { nixieEpisodesOf(details.item.id, it) }
             ?: regular.firstOrNull { (it.unwatchedCount ?: 0) > 0 } ?: regular.lastOrNull()
         val next = runSuspendCatching { repository.nextEpisode(details.item.id) }.getOrNull()
         _state.update { it.copy(seasons = seasons, nextEpisode = next) }
@@ -415,6 +416,9 @@ class DetailViewModel @Inject constructor(
         val details = _state.value.details ?: return
         EpisodeTrail.of(details, lookedAt = _state.value.season).show?.let { navigate(it.route) }
     }
+
+    private suspend fun nixieEpisodesOf(seriesId: UUID, season: Season): List<MediaItem> =
+        runSuspendCatching { repository.episodes(seriesId, season.id) }.getOrDefault(emptyList())
 
     /** Nixie (episode trail): a crumb of the episode page's trail: the show's page as that crumb opens it. */
     fun nixieOpenTrail(route: DetailRoute) = navigate(route)

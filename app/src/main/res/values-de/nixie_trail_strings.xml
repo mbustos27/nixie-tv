@@ -10,5 +10,7 @@
     <string name="nixie_trail_episode">Folge %1$d</string>
     <!-- What TalkBack reads on a crumb: the show's name, then the season as its crumb names it ("Season 3", "Specials") -->
     <string name="nixie_trail_go_show">Zur Serie %1$s</string>
-    <string name="nixie_trail_go">Zu %1$s</string>
+    <!-- The season by its number (the card's menu too), and season 0 -->
+    <string name="nixie_go_to_season_n">Zu Staffel %1$d</string>
+    <string name="nixie_go_to_specials">Zu den Specials</string>
 </resources>

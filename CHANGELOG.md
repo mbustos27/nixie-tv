@@ -24,6 +24,12 @@ versions, Glacier's release notes up to that version are kept as the base.
 
 ## [Unreleased]
 
+### New
+- An episode's page shows where it sits, over its title: the show, the season, the episode. The show and the season
+  are one press each, one Up from Play. The season opens the show on that season with the episode already focused.
+- Holding OK on an episode in Continue watching or Up next, on Home and in See all, has "Go to Season 2" and
+  "Go to show" in its menu, one Up from Cancel.
+
 ## [1.4.1] - 2026-12-19
 
 ### Install

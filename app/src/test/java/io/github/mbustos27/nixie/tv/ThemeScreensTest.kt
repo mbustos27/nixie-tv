@@ -214,7 +214,7 @@ class ThemeScreensTest(private val theme: NixieThemeId, private val fontScale: F
 
     /** The episode trail in the card's menu: "Go to season" and "Go to show" over the menu's buttons. */
     @Test
-    fun cardMenu() = shot("card-menu", focusOn = "Go to season") {
+    fun cardMenu() = shot("card-menu", focusOn = "Go to Season 1") {
         NixieRemoveSheet(
             title = "Desert Lights",
             onRemove = {},
@@ -222,6 +222,7 @@ class ThemeScreensTest(private val theme: NixieThemeId, private val fontScale: F
             onDetails = {},
             onGoSeason = {},
             onGoShow = {},
+            goSeasonNumber = 1,
         )
     }
 
