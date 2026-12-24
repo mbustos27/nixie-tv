@@ -51,7 +51,9 @@ import io.github.mbustos27.nixie.tv.data.play.afterPick
 import io.github.mbustos27.nixie.tv.data.play.ifKept
 import io.github.mbustos27.nixie.tv.data.play.keepsSubtitles
 import io.github.mbustos27.nixie.tv.data.play.subtitleIn
+import io.github.mbustos27.nixie.tv.detail.EpisodeTrail
 import io.github.mbustos27.nixie.tv.detail.MarkFailed
+import io.github.mbustos27.nixie.tv.detail.TrailLanding
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.Job
@@ -129,6 +131,12 @@ class DetailViewModel @Inject constructor(
 
     /** The season a show opens on, when its page was opened for one (a season in a collection). */
     private val routeSeasonId: UUID? = savedStateHandle.toRoute<DetailRoute>().seasonId?.let(UUID::fromString)
+
+    // Nixie (episode trail): a show opened from an episode's way up: the season by its number, the episode to land on.
+    private val nixieLanding = TrailLanding.of(savedStateHandle.toRoute<DetailRoute>())
+
+    /** Nixie (episode trail): the episode whose card takes the show's page's first focus (CardReturn's landing). */
+    val nixieLandOn: String? get() = nixieLanding.episodeId?.toString()
 
     /** Settings › Appearance: a collection's movies and shows in one row. */
     val collectionMoviesWithShows: Boolean get() = settings.settings.value.appearance.collectionMoviesWithShows
@@ -356,10 +364,12 @@ class DetailViewModel @Inject constructor(
         val seasons = repository.seasons(details.item.id)
         val regular = seasons.filter { it.number != 0 }.ifEmpty { seasons }
         val season = seasons.firstOrNull { it.id == routeSeasonId }
+            ?: nixieLanding.seasonOf(seasons) // Nixie (episode trail): the season by its number
             ?: regular.firstOrNull { (it.unwatchedCount ?: 0) > 0 } ?: regular.lastOrNull()
         val next = runSuspendCatching { repository.nextEpisode(details.item.id) }.getOrNull()
         _state.update { it.copy(seasons = seasons, nextEpisode = next) }
-        season?.let { selectSeason(it, details.item.id) }
+        // Nixie (episode trail): the row lands on the episode the trail came from.
+        season?.let { selectSeason(it, details.item.id, focusId = nixieLanding.episodeId) }
     }
 
     private suspend fun loadSeasonOf(details: ItemDetails) {
@@ -400,18 +410,14 @@ class DetailViewModel @Inject constructor(
         viewModelScope.launch { selectSeason(season, seriesId, focusId = _state.value.item?.id) }
     }
 
-    /** The episode page's "Go to show": the show's page, on the episode's season. */
+    /** The episode page's "Go to show": the show's page, on the season looked at (the trail's show, EpisodeTrail). */
     fun nixieGoToShow() {
         val details = _state.value.details ?: return
-        val seriesId = details.seriesId ?: return
-        navigate(
-            DetailRoute(
-                seriesId.toString(),
-                themeArea = seriesId.toString(),
-                seasonId = (_state.value.season?.id ?: details.seasonId)?.toString(),
-            ),
-        )
+        EpisodeTrail.of(details, lookedAt = _state.value.season).show?.let { navigate(it.route) }
     }
+
+    /** Nixie (episode trail): a crumb of the episode page's trail: the show's page as that crumb opens it. */
+    fun nixieOpenTrail(route: DetailRoute) = navigate(route)
 
     private suspend fun loadCollection(details: ItemDetails) {
         val items = repository.collectionItems(details.item.id)

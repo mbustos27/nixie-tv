@@ -464,6 +464,12 @@ class HomeViewModel @Inject constructor(
         openDetails(item)
     }
 
+    /** Nixie (episode trail): the menu's "Go to season" or "Go to show": the show's page as that entry opens it. */
+    fun nixieMenuGo(route: DetailRoute) {
+        nixieRemoveAsk.value = null
+        navigate(route)
+    }
+
     /**
      * Whether the open menu offers Remove: a Continue watching card under way. TV 1.2.1 (desktop 1.12.3): not a next
      * episode in Silo's combined row, which has no resume point to clear, even one marked watched (a show watched

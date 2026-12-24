@@ -1,0 +1,158 @@
+// SPDX-FileCopyrightText: 2026 Nixie contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.github.mbustos27.nixie.tv.detail
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.tv.material3.Text
+import io.github.glacier_jellyfin.androidtv.R
+import io.github.glacier_jellyfin.androidtv.core.designsystem.GlacierColors
+import io.github.glacier_jellyfin.androidtv.core.designsystem.GlacierText
+import io.github.glacier_jellyfin.androidtv.navigation.DetailRoute
+import io.github.glacier_jellyfin.androidtv.ui.FilterChip
+import io.github.glacier_jellyfin.androidtv.ui.seasonLabel
+import io.github.mbustos27.nixie.tv.trailer.ReturnFocus
+import io.github.mbustos27.nixie.tv.trailer.rememberReturnFocus
+
+/*
+ * The episode page's trail (EpisodeTrail): "Show › Season 2 › Episode 5" over the episode's title, in place of the
+ * crumb's plain line. The show and the season are chips (the page's own season chips, FilterChip, so every theme
+ * draws them its way and shows the focus its way); the episode is plain text, it is the page.
+ *
+ * The page's first focus stays on Play. One Up from the buttons lands on the season (the nearest step up), Left from
+ * there is the show, Down goes back to Play. Back from the page a crumb opened focuses that crumb again.
+ */
+
+/** The test tags of the trail's parts. */
+object EpisodeTrailTags {
+    const val SHOW = "nixie-trail-show"
+    const val SEASON = "nixie-trail-season"
+    const val EPISODE = "nixie-trail-episode"
+}
+
+/** The trail's focus: each crumb's requester, which also takes the focus back when Back returns from its page. */
+@Stable
+class EpisodeTrailFocus internal constructor(val show: ReturnFocus, val season: ReturnFocus) {
+    /** Where Up from the page's buttons lands: the season, else the show; null when [trail] has no step. */
+    fun entry(trail: EpisodeTrail): FocusRequester? = when {
+        trail.season != null -> season.requester
+        trail.show != null -> show.requester
+        else -> null
+    }
+}
+
+@Composable
+fun rememberEpisodeTrailFocus(): EpisodeTrailFocus {
+    val show = rememberReturnFocus()
+    val season = rememberReturnFocus()
+    return remember(show, season) { EpisodeTrailFocus(show, season) }
+}
+
+/** What a season's crumb shows: "Season 3", "Specials" for season 0, "Season" when it has no number. */
+@Composable
+fun trailSeasonLabel(number: Int?): String =
+    if (number != null) seasonLabel(number) else stringResource(R.string.nixie_trail_season)
+
+/**
+ * The line of [trail], which has a step to offer (the page draws its plain crumb otherwise). [onOpen] opens a crumb's
+ * page; [down] is the page's Play button, [up] what is over the page (the mini player while music is loaded).
+ */
+@Composable
+fun EpisodeTrailLine(
+    trail: EpisodeTrail,
+    onOpen: (DetailRoute) -> Unit,
+    focus: EpisodeTrailFocus,
+    modifier: Modifier = Modifier,
+    down: FocusRequester? = null,
+    up: FocusRequester? = null,
+) {
+    Row(
+        modifier.focusProperties {
+            down?.let { this.down = it }
+            up?.let { this.up = it }
+        },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(CRUMB_GAP.dp),
+    ) {
+        trail.show?.let { crumb ->
+            val name = crumb.title
+            Crumb(
+                label = name?.let { EpisodeTrail.short(it) } ?: stringResource(R.string.nixie_trail_show),
+                spoken = name?.let { stringResource(R.string.nixie_trail_go_show, it) }
+                    ?: stringResource(R.string.nixie_go_to_show),
+                tag = EpisodeTrailTags.SHOW,
+                focus = focus.show,
+                onClick = { onOpen(crumb.route) },
+            )
+        }
+        trail.season?.let { crumb ->
+            if (trail.show != null) Separator()
+            val label = trailSeasonLabel(crumb.number)
+            Crumb(
+                label = label,
+                spoken = stringResource(R.string.nixie_trail_go, label),
+                tag = EpisodeTrailTags.SEASON,
+                focus = focus.season,
+                onClick = { onOpen(crumb.route) },
+            )
+        }
+        trail.episodeNumber?.let { number ->
+            Separator()
+            Text(
+                stringResource(R.string.nixie_trail_episode, number),
+                style = GlacierText.body(CRUMB_FONT),
+                color = GlacierColors.Mist,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag(EpisodeTrailTags.EPISODE),
+            )
+        }
+    }
+}
+
+@Composable
+private fun Crumb(
+    label: String,
+    spoken: String,
+    tag: String,
+    focus: ReturnFocus,
+    onClick: () -> Unit,
+) {
+    FilterChip(
+        label = label,
+        active = false,
+        onClick = {
+            focus.opened()
+            onClick()
+        },
+        height = CRUMB_HEIGHT,
+        fontSize = CRUMB_FONT,
+        modifier = Modifier
+            .testTag(tag)
+            .focusRequester(focus.requester)
+            .semantics { contentDescription = spoken },
+    )
+}
+
+@Composable
+private fun Separator() {
+    Text("›", style = GlacierText.body(CRUMB_FONT), color = GlacierColors.Mist)
+}
+
+private const val CRUMB_HEIGHT = 44
+private const val CRUMB_FONT = 17
+private const val CRUMB_GAP = 12

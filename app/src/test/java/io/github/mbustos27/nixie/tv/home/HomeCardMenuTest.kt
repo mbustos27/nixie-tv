@@ -24,6 +24,7 @@ import io.github.glacier_jellyfin.androidtv.ui.UiEvent
 import io.github.mbustos27.nixie.tv.data.HomeViews
 import io.github.mbustos27.nixie.tv.data.LiveUpdates
 import io.github.mbustos27.nixie.tv.data.SavedHome
+import io.github.mbustos27.nixie.tv.detail.EpisodeTrail
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -199,6 +200,34 @@ class HomeCardMenuTest {
 
         model.nixieAskRemove(episode)
         assertEquals(NixieRow.ContinueWatching, model.nixieMenuRow.value)
+    }
+
+    @Test
+    fun `the card menu's Go to season and Go to show open the show's page that way and close the menu`() {
+        // The episode trail: an episode's card says its show and its season's number; the menu's entries are its trail.
+        val card = episode.copy(seriesId = UUID(7, 0), parentTitle = "Harbor Lights")
+        val trail = EpisodeTrail.of(card)
+        val model = model()
+        settle(300)
+
+        model.nixieAskUpNextMenu(card)
+        model.nixieMenuGo(trail.season!!.route)
+        settle { navigations().isNotEmpty() }
+        assertNull("the menu closed", model.nixieRemoveAsk.value)
+
+        model.nixieAskRemove(card)
+        model.nixieMenuGo(trail.show!!.route)
+        settle { navigations().size == 2 }
+        assertNull("the menu closed", model.nixieRemoveAsk.value)
+
+        val show = UUID(7, 0).toString()
+        assertEquals(
+            listOf<Any>(
+                DetailRoute(show, themeArea = show, nixieSeason = 1, nixieEpisodeId = card.id.toString()),
+                DetailRoute(show, themeArea = show, nixieSeason = 1),
+            ),
+            navigations(),
+        )
     }
 
     @Test

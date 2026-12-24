@@ -53,6 +53,7 @@ import io.github.glacier_jellyfin.androidtv.core.designsystem.SpinningDiamond
 import io.github.glacier_jellyfin.androidtv.core.jellyfin.runSuspendCatching
 import io.github.glacier_jellyfin.androidtv.core.log.Log
 import io.github.glacier_jellyfin.androidtv.home.continueSubtitle
+import io.github.glacier_jellyfin.androidtv.navigation.DetailRoute
 import io.github.glacier_jellyfin.androidtv.navigation.PlayerRoute
 import io.github.glacier_jellyfin.androidtv.navigation.routeFor
 import io.github.glacier_jellyfin.androidtv.parental.PinDialog
@@ -148,6 +149,9 @@ class NixieSeeAllViewModel @Inject constructor(
 
     fun details(item: MediaItem) = send(UiEvent.Navigate(routeFor(item)))
 
+    /** The card's menu's "Go to season" or "Go to show" (the episode trail). */
+    fun go(route: DetailRoute) = send(UiEvent.Navigate(route))
+
     private fun play(item: MediaItem) = pin.openTitle(
         ageFilter,
         id = item.id,
@@ -183,6 +187,7 @@ fun NixieSeeAllScreen(onNavigate: (UiEvent.Navigate) -> Unit, viewModel: NixieSe
             onOpen = viewModel::open,
             onDetails = viewModel::details,
             onRetry = { viewModel.load() },
+            onGo = viewModel::go,
         )
         pinPrompt?.let { PinDialog(it, onKey = viewModel.pin::key, onDismiss = viewModel.pin::dismiss) }
     }
@@ -198,8 +203,9 @@ object NixieSeeAllTags {
 /**
  * The page of row [row]: its title and count ("200+" when it was cut off), then its titles in a grid, the first one
  * focused (or, back from a title, that title's card). Continue watching's and Up next's cards are Home's ([onOpen]
- * plays; holding OK opens the card's menu, whose Details is [onDetails]); the others' are the watchlist's and seasonal
- * rows' ([onOpen] opens). A title gone when the row is read again (played to the end) hands the focus to its neighbour.
+ * plays; holding OK opens the card's menu, whose Details is [onDetails] and whose "Go to season" and "Go to show" are
+ * [onGo]); the others' are the watchlist's and seasonal rows' ([onOpen] opens). A title gone when the row is read again
+ * (played to the end) hands the focus to its neighbour.
  */
 @Composable
 fun NixieSeeAllPage(
@@ -209,6 +215,7 @@ fun NixieSeeAllPage(
     onDetails: (MediaItem) -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    onGo: (DetailRoute) -> Unit = {},
 ) {
     val cardReturn = rememberCardReturn()
     val first = remember { FocusRequester() }
@@ -295,6 +302,10 @@ fun NixieSeeAllPage(
             item?.let(onDetails)
         },
         removable = { false },
+        onGo = { route ->
+            menu = null
+            onGo(route)
+        },
     )
 }
 

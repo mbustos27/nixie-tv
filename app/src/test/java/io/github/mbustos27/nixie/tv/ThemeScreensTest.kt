@@ -61,6 +61,10 @@ import io.github.glacier_jellyfin.androidtv.ui.PageEdge
 import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
 import io.github.mbustos27.nixie.tv.designsystem.NixieThemeId
 import io.github.mbustos27.nixie.tv.designsystem.nixiePlayArea
+import io.github.mbustos27.nixie.tv.detail.EpisodeTrail
+import io.github.mbustos27.nixie.tv.detail.EpisodeTrailLine
+import io.github.mbustos27.nixie.tv.detail.rememberEpisodeTrailFocus
+import io.github.mbustos27.nixie.tv.home.NixieRemoveSheet
 import io.github.mbustos27.nixie.tv.theme.cinematic.CinematicTheme
 import io.github.mbustos27.nixie.tv.theme.drivein.DriveInTheme
 import io.github.mbustos27.nixie.tv.theme.editorial.EditorialTheme
@@ -176,6 +180,49 @@ class ThemeScreensTest(private val theme: NixieThemeId, private val fontScale: F
                 }
             }
         }
+    }
+
+    /** The episode trail: an episode's page top with its show and season as crumbs, the season focused. */
+    @Test
+    fun episodeTrail() = shot("episode-trail", focusOn = "Season 1") {
+        val item = episode(3)
+        Box(Modifier.background(ImagePageGround)) {
+            DetailBackdrop(url = null, height = BACKDROP_COMPACT)
+            Column(
+                Modifier.padding(start = PageEdge.dp, end = PageEdge.dp, top = 126.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+            ) {
+                EpisodeTrailLine(
+                    EpisodeTrail.of(item.copy(seriesId = UUID.nameUUIDFromBytes("show".toByteArray()))),
+                    onOpen = {},
+                    focus = rememberEpisodeTrailFocus(),
+                )
+                Title(item.title, size = 64, maxWidth = 1000)
+                FactsRow(item, listOf("42 min", "Ends at 9:42 PM"), tech = "4K · HDR10", size = 19)
+                Row(
+                    Modifier.padding(top = 6.dp).nixiePlayArea(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    ActionButton(onClick = {}, label = "Resume S1 E3", icon = GlacierIcons.Play, primary = true)
+                    SeenButton(played = false, onClick = {})
+                    ActionButton(onClick = {}, label = "Go to show")
+                }
+            }
+        }
+    }
+
+    /** The episode trail in the card's menu: "Go to season" and "Go to show" over the menu's buttons. */
+    @Test
+    fun cardMenu() = shot("card-menu", focusOn = "Go to season") {
+        NixieRemoveSheet(
+            title = "Desert Lights",
+            onRemove = {},
+            onCancel = {},
+            onDetails = {},
+            onGoSeason = {},
+            onGoShow = {},
+        )
     }
 
     @Test

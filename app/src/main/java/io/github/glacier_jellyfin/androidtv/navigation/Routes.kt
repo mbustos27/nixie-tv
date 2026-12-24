@@ -85,6 +85,10 @@ data class DetailRoute(
     val itemId: String,
     val themeArea: String? = null,
     val seasonId: String? = null,
+    // Nixie (episode trail): a show opened from an episode's way up (EpisodeTrail): the season by its number, for when
+    // its id is not known, and the episode whose card in that season's list takes the focus.
+    val nixieSeason: Int? = null,
+    val nixieEpisodeId: String? = null,
 )
 
 /** Where a title opens: a music video plays in the music player (it has no page of its own), anything else opens its page. */

@@ -412,6 +412,7 @@ fun HomeScreen(
                 viewModel.nixieHideMenu.confirm()
                 if (card != null && key != null) nixieSwapFocus = NixieSwapFocus(key, card.id, undoCard = true)
             },
+            onGo = viewModel::nixieMenuGo, // Nixie (episode trail): an episode's card: Go to season, Go to show
         )
 
         val installed = updates.updates.installed

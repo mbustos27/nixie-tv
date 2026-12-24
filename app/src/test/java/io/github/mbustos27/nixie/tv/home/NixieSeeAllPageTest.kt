@@ -21,6 +21,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -42,6 +43,7 @@ import io.github.mbustos27.nixie.tv.data.NixieSeeAll
 import io.github.mbustos27.nixie.tv.data.NixieSeeAllTitles
 import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
 import io.github.mbustos27.nixie.tv.designsystem.NixieThemeId
+import io.github.mbustos27.nixie.tv.detail.EpisodeTrail
 import io.github.mbustos27.nixie.tv.theme.cinematic.CinematicTheme
 import io.github.mbustos27.nixie.tv.theme.drivein.DriveInTheme
 import io.github.mbustos27.nixie.tv.theme.editorial.EditorialTheme
@@ -121,6 +123,7 @@ class NixieSeeAllPageTest(private val theme: NixieThemeId) {
 
     private val opened = mutableListOf<MediaItem>()
     private val detailed = mutableListOf<MediaItem>()
+    private val gone = mutableListOf<DetailRoute>()
     private var retried = 0
     private var shownState by mutableStateOf(NixieSeeAllState())
 
@@ -135,6 +138,7 @@ class NixieSeeAllPageTest(private val theme: NixieThemeId) {
                         onOpen = { opened += it },
                         onDetails = { detailed += it },
                         onRetry = { retried++ },
+                        onGo = { gone += it },
                     )
                 }
             }
@@ -194,6 +198,32 @@ class NixieSeeAllPageTest(private val theme: NixieThemeId) {
         assertEquals(listOf(titles[1]), detailed)
         assertTrue("OK did not play it", opened.isEmpty())
         assertTrue(!exists(NIXIE_CARD_MENU_TAG))
+    }
+
+    @Test
+    fun `an episode card's menu has Go to season and Go to show, a film's has neither`() {
+        // The episode trail: See all's cards have Home's menu, with the same two ways up.
+        val episode = item("The Lamp Room", ItemKind.Episode)
+            .copy(seriesId = UUID(4, 0), parentTitle = "Harbor Lights", seasonNumber = 2, episodeNumber = 5)
+        page(NixieRowIds.UP_NEXT, NixieSeeAllState(listOf(titles[0], episode), loading = false))
+
+        compose.onNodeWithText("Salt Flats").requestFocus()
+        compose.waitForIdle()
+        press(KEYCODE_MENU)
+        assertTrue(exists(NIXIE_CARD_MENU_TAG))
+        assertTrue("a film has no season", !exists(NixieCardMenuTags.GO_SEASON) && !exists(NixieCardMenuTags.GO_SHOW))
+        compose.onNodeWithText(text(R.string.action_cancel)).performClick()
+        compose.waitForIdle()
+
+        press(KEYCODE_DPAD_RIGHT)
+        press(KEYCODE_MENU)
+        assertTrue(exists(NixieCardMenuTags.GO_SEASON) && exists(NixieCardMenuTags.GO_SHOW))
+        compose.onNodeWithTag(NixieCardMenuTags.GO_SEASON).performClick()
+        compose.waitForIdle()
+
+        assertEquals(listOf(EpisodeTrail.of(episode).season!!.route), gone)
+        assertTrue("the menu closed", !exists(NIXIE_CARD_MENU_TAG))
+        assertTrue("it neither played nor opened the episode's page", opened.isEmpty() && detailed.isEmpty())
     }
 
     @Test
@@ -338,8 +368,10 @@ class NixieSeeAllPageTest(private val theme: NixieThemeId) {
 
         model.open(titles[0])
         model.details(titles[1])
+        val up = DetailRoute("show", nixieSeason = 2, nixieEpisodeId = titles[2].id.toString())
+        model.go(up) // the episode trail: the menu's Go to season
 
-        assertEquals(listOf(PlayerRoute(titles[0].id.toString()), DetailRoute(titles[1].id.toString())), routes())
+        assertEquals(listOf(PlayerRoute(titles[0].id.toString()), DetailRoute(titles[1].id.toString()), up), routes())
     }
 
     @Test

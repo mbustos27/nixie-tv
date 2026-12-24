@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -52,6 +53,7 @@ import io.github.glacier_jellyfin.androidtv.core.designsystem.ModalSheet
 import io.github.glacier_jellyfin.androidtv.core.designsystem.PillButton
 import io.github.glacier_jellyfin.androidtv.core.designsystem.focusFrame
 import io.github.glacier_jellyfin.androidtv.core.designsystem.ignoreHeldOk
+import io.github.glacier_jellyfin.androidtv.navigation.DetailRoute
 import io.github.glacier_jellyfin.androidtv.ui.LocalCardSizes
 import io.github.glacier_jellyfin.androidtv.ui.ProgressBar
 import io.github.glacier_jellyfin.androidtv.ui.yearText
@@ -59,6 +61,7 @@ import io.github.mbustos27.nixie.tv.data.ContinueWatchingRemovals
 import io.github.mbustos27.nixie.tv.data.NixieRowIds
 import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
 import io.github.mbustos27.nixie.tv.designsystem.asAccentText
+import io.github.mbustos27.nixie.tv.detail.EpisodeTrail
 import java.util.UUID
 
 /*
@@ -147,7 +150,8 @@ fun NixieUndoCard(
  * Continue watching card ([removable]), Remove. Once it closes with Remove or Cancel, the focus goes back to the card's
  * place ([returnTo]), where the Undo card now stands after a removal. Without [onDetails] it is the Remove sheet alone.
  * TV 1.2 (B8): an episode's card on Silo ([hideable]) also has Hide show ([onHide]), whose Undo card stands in the card's
- * place too.
+ * place too. The episode trail: with [onGo], an episode's card has "Go to season" and "Go to show" (EpisodeTrail), each
+ * only when the card says where that is; [onGo] closes the menu and opens the page.
  */
 @Composable
 fun NixieRemoveSheetHost(
@@ -159,9 +163,11 @@ fun NixieRemoveSheetHost(
     removable: (MediaItem) -> Boolean = { true },
     hideable: (MediaItem) -> Boolean = { false },
     onHide: () -> Unit = {},
+    onGo: ((DetailRoute) -> Unit)? = null,
 ) {
     var back by remember { mutableStateOf<MediaItem?>(null) }
     item?.let {
+        val trail = remember(it, onGo != null) { if (onGo != null) EpisodeTrail.of(it) else EpisodeTrail.None }
         NixieRemoveSheet(
             it.parentTitle ?: it.title,
             onRemove = {
@@ -180,6 +186,8 @@ fun NixieRemoveSheetHost(
                 back = it
                 onHide()
             },
+            onGoSeason = trail.season?.let { crumb -> { onGo?.invoke(crumb.route) } },
+            onGoShow = trail.show?.let { crumb -> { onGo?.invoke(crumb.route) } },
         )
     }
     LaunchedEffect(back) {
@@ -200,11 +208,22 @@ const val NIXIE_CARD_MENU_TAG = "nixie-card-menu"
 private const val NARROW_SHEET = 560
 private const val WIDE_SHEET = 920
 
+/** The episode trail: room for "Go to season" beside "Go to show" (Spanish's "Ir a la temporada" is the longest). */
+private const val GO_SHEET = 680
+
+/** The test tags of the card menu's ways up (the episode trail). */
+object NixieCardMenuTags {
+    const val GO_SEASON = "nixie-card-menu-go-season"
+    const val GO_SHOW = "nixie-card-menu-go-show"
+}
+
 /**
  * Holding OK on a Continue watching card: take it out of the row. Cancel has the focus. TV 1.1.1 (F1): with
  * [onDetails] it is the card's menu, titled with the card's [title]: Details (its page), and Remove when [removable]
  * (Up next's cards have none). TV 1.2 (B8): Hide show when [hideable] (an episode's card on Silo), in either row; the
  * menu says what it does before it is pressed (desktop 1.12's Major: the watch service's part was only in a tooltip).
+ * The episode trail: [onGoSeason] and [onGoShow] (an episode's card) are a row of their own over the menu's buttons,
+ * one Up from Cancel, so the buttons' order and the focus on Cancel stay as they were.
  */
 @Composable
 fun NixieRemoveSheet(
@@ -215,10 +234,18 @@ fun NixieRemoveSheet(
     removable: Boolean = true,
     hideable: Boolean = false,
     onHide: () -> Unit = {},
+    onGoSeason: (() -> Unit)? = null,
+    onGoShow: (() -> Unit)? = null,
 ) {
     // TV 1.2 (B8): Hide show needs a wider sheet (Remove was cut short beside two buttons in 1.1.1).
     val wide = onDetails != null && hideable
-    ModalSheet(onDismiss = onCancel, width = if (wide) WIDE_SHEET else NARROW_SHEET) {
+    val goes = onDetails != null && (onGoSeason != null || onGoShow != null)
+    val width = when {
+        wide -> WIDE_SHEET
+        goes -> GO_SHEET
+        else -> NARROW_SHEET
+    }
+    ModalSheet(onDismiss = onCancel, width = width) {
         Column(
             Modifier.testTag(NIXIE_CARD_MENU_TAG),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -255,25 +282,59 @@ fun NixieRemoveSheet(
             }
         }
         val cancelFocus = remember { FocusRequester() }
+        val goFocus = remember { FocusRequester() }
         // Holding OK opened the sheet: its repeats and its release must not press a button, and the
         // focus starts on Cancel, the harmless one.
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.ignoreHeldOk()) {
-            PillButton(
-                stringResource(R.string.action_cancel),
-                onClick = onCancel,
-                modifier = Modifier.focusRequester(cancelFocus),
-            )
-            if (onDetails != null) {
-                PillButton(stringResource(R.string.nixie_card_details), onClick = onDetails, primary = !removable)
+        Column(
+            Modifier.ignoreHeldOk(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            if (goes) {
+                // The episode trail: the card's season and show, over the buttons; Down goes back to Cancel.
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    modifier = Modifier.focusProperties { down = cancelFocus },
+                ) {
+                    onGoSeason?.let {
+                        PillButton(
+                            stringResource(R.string.nixie_go_to_season),
+                            onClick = it,
+                            modifier = Modifier.testTag(NixieCardMenuTags.GO_SEASON).focusRequester(goFocus),
+                        )
+                    }
+                    onGoShow?.let {
+                        PillButton(
+                            stringResource(R.string.nixie_go_to_show),
+                            onClick = it,
+                            modifier = Modifier
+                                .testTag(NixieCardMenuTags.GO_SHOW)
+                                .then(if (onGoSeason == null) Modifier.focusRequester(goFocus) else Modifier),
+                        )
+                    }
+                }
             }
-            if (removable) {
-                // "Remove", as the menu's line explains: "Remove from Continue watching" did not fit the sheet
-                // beside Cancel and Details and was cut to "Remov…" (emulator, 1.1.1).
-                PillButton(stringResource(R.string.nixie_cw_remove), onClick = onRemove, primary = true)
-            }
-            if (onDetails != null && hideable) {
-                // TV 1.2 (B8): "Hide show", as the menu's line explains.
-                PillButton(stringResource(R.string.nixie_hide_show), onClick = onHide)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = if (goes) Modifier.focusProperties { up = goFocus } else Modifier,
+            ) {
+                PillButton(
+                    stringResource(R.string.action_cancel),
+                    onClick = onCancel,
+                    modifier = Modifier.focusRequester(cancelFocus),
+                )
+                if (onDetails != null) {
+                    PillButton(stringResource(R.string.nixie_card_details), onClick = onDetails, primary = !removable)
+                }
+                if (removable) {
+                    // "Remove", as the menu's line explains: "Remove from Continue watching" did not fit the sheet
+                    // beside Cancel and Details and was cut to "Remov…" (emulator, 1.1.1).
+                    PillButton(stringResource(R.string.nixie_cw_remove), onClick = onRemove, primary = true)
+                }
+                if (onDetails != null && hideable) {
+                    // TV 1.2 (B8): "Hide show", as the menu's line explains.
+                    PillButton(stringResource(R.string.nixie_hide_show), onClick = onHide)
+                }
             }
         }
         LaunchedEffect(Unit) {

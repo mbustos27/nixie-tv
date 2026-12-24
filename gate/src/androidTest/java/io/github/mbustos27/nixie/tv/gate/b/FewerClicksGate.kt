@@ -73,7 +73,10 @@ class FewerClicksGate {
         Remote.focusOn(DETAILS, { Remote.right() }, max = 2, keyName = "Right")
         Remote.ok()
         // Details: the episode's page, with its way up to the show (F3).
-        Screen.waitFor(GO_TO_SHOW, PAGE_MS, "the episode's page (Go to show) after Details on $card")
+        // The card's menu has a Go to show of its own (the episode trail), so the menu has to be gone first.
+        check(waitUntil(PAGE_MS) { !Screen.shows(CANCEL) && Screen.shows(GO_TO_SHOW) }) {
+            "the episode's page (Go to show) did not show after Details on $card: ${Screen.summary()}"
+        }
         Keys.back()
         check(waitUntil(PAGE_MS) { Home.shown() }) { "Back from the episode's page did not come home: ${Screen.summary()}" }
         check(waitUntil(BACK_MS) { focus().text.contains(card.name) }) {
