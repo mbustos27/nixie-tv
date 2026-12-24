@@ -834,16 +834,26 @@ card in Silo's order with its `item_source`, and fills Up next only from Silo's 
 show Continue watching shows; Settings' Up next rules (a year, shows watched again) apply only then. A home that lists
 no Continue Watching row has none (the progress lists only for a server with no home sections). `facts` counts a card
 under way (a resume point) or next as not watched, so a title watched again stays. One log line per row (`logRow`):
-found or not, how many in progress and up next, how many left out and why. The launcher reads up to 40 and keeps 20 of
-each kind in Silo's order (`eachKind`). `ContinueWatchingRules.isUnderWay`; `LivePatch` keeps a next episode in Continue
+found or not, how many in progress and up next, how many left out and why. The launcher read up to 40 and kept 20 of
+each kind in Silo's order (`eachKind`; gone, see below). `ContinueWatchingRules.isUnderWay`; `LivePatch` keeps a next episode in Continue
 watching until it is watched; `SiloHides` hides a next episode in Continue watching on Silo's `next_up` surface
 (desktop's rule). Silo's next_up cards never meet the watched filter, in either row: a show watched again may come with
 its next episode marked watched and no resume point (desktop's hotfix review, a Major); `SiloHome.facts` counts them as
 not watched, `LivePatch` drops one only once it becomes watched, and Remove is never offered on one. With no Next Up row
-listed, an empty Up next says Silo lists next episodes in Continue watching (`NixieHomeExtras.nextInContinue`,
-`HomeStart`, `SavedHome`). Tests in `SiloHomeTest`, `SiloHidesTest`, `SiloRowsTest`, `LivePatchTest`, `HomeHideTest`,
+listed, an empty Up next said Silo lists next episodes in Continue watching (`NixieHomeExtras.nextInContinue`,
+`HomeStart`, `SavedHome`; removed, see below). Tests in `SiloHomeTest`, `SiloHidesTest`, `SiloRowsTest`, `LivePatchTest`, `HomeHideTest`,
 `WatchNextTest`, `ContinueSubtitleTest`; the fake `HomeSilo` lists title keys, Continue Listening and a separate Next Up
 row.
+
+Desktop 1.23.3 (Up next on a Silo profile whose Next Up mode is "combined") reverses part of this, in Nixie's own files
+only (no Glacier file changes): with no `next_up` row listed, `SiloHome.rowCards` sends the Continue Watching row's
+next episodes (no resume point) to Up next, each row with its own most, and keeps a `next_up` card with a resume point
+in Continue watching; with Settings' shows watched again off, a next episode marked watched is left out of Up next in
+either mode. The combined section is read on while either row has room, one page more at most for Home and the launcher
+(`COMBINED_PAGES_MOST`; See all reads on), and a show with a title under way past Continue watching's most keeps its
+next episode out of Up next. The launcher reads 20 and 20 (`eachKind` is gone), and `NixieHomeExtras.nextInContinue`, its line on an
+empty Up next and its three strings are removed (a page saved with it is still read). Details in
+[docs/SILO-NATIVE.md](docs/SILO-NATIVE.md).
 
 | File | Change | Why |
 |---|---|---|

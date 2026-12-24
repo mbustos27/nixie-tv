@@ -98,6 +98,22 @@ class SavedHomeTest {
         assertTrue(page.content.latest.isEmpty())
     }
 
+    @Test
+    fun `a page saved with the line about next episodes in Continue watching still opens Home`() {
+        val accounts = MutableStateFlow(AccountState(servers = listOf(server), users = listOf(anna)))
+        val key = SavedHome.key(anna)
+        saved(accounts).write(key, page("A Quiet Harbor"))
+        val file = folder.listFiles()!!.single()
+        val (first, json) = file.readText().split('\n', limit = 2).let { it[0] to it[1] }
+        // TV 1.2.1 to 1.4.1 kept whether Silo lists next episodes in Continue watching (desktop 1.23.3 took it out)
+        file.writeText(first + "\n" + json.replaceFirst("{", """{"nextInContinue":true,"""))
+        assertTrue("nextInContinue" in file.readText())
+
+        val page = saved(accounts).read(key)!!
+        assertEquals(listOf("A Quiet Harbor"), page.content.continueWatching.map { it.title })
+        assertEquals(false, page.liveTv)
+    }
+
     private fun item(title: String) = MediaItem(
         id = UUID.nameUUIDFromBytes(title.toByteArray()),
         kind = ItemKind.Movie,

@@ -312,19 +312,37 @@ Silo's default Next Up mode, "combined", puts the next episodes of the profile's
   continue row, not keyed as Listening or Reading, whose listed cards are films or episodes. Its films and episodes are
   kept as Silo sends them, in its order, each with its `item_source`; anything else is left out. Not listed: no row.
 - **Up next** is Silo's own `next_up` row when listed (separate mode), less any title or show Continue watching shows.
-  Settings' rules (a show last finished over a year ago, shows watched again) apply only then. With none listed, an
-  empty Up next says Silo lists next episodes in Continue watching (`NixieHomeExtras.nextInContinue`, saved with the
-  page).
+  Settings' year (a show last finished over a year ago) and the shows watched again Nixie adds apply only then.
+- **With no `next_up` row listed** (the combined mode; desktop 1.23.3, which reverses the rule above for that mode):
+  Up next is the Continue Watching row's next episodes, in Silo's order, and Continue watching keeps the titles under
+  way. A next episode is a card whose `item_source` is `next_up` (else one with no `position_seconds`) and that has no
+  resume point; a `next_up` card that has one is under way and stays in Continue watching (its press resumes, it has
+  Remove, its hide is `continue_watching`'s). Each row has its own most (Home 16 and 16, the launcher 20 and 20), so a
+  next episode takes none of Continue watching's places, and a show with a title under way among the cards read
+  (shown, or past Continue watching's most) is left out of Up next once the section is read. The section is read on
+  while either row has room: one page more at most for Home and the launcher (`COMBINED_PAGES_MOST`, so a Home load
+  or a launcher sync is at most one request longer, and none once both rows are full), five for See all. When some
+  of it is left unread, an Up next that shows a card ends with See all; an empty one never does, and a page that
+  failed doesn't offer it either. A section that can't be read answers neither
+  row, so Home keeps what it showed of both. TV 1.2.1 left the next episodes in Continue watching, and Up next was
+  empty for good on such a profile (its line said Silo lists next episodes in Continue watching; that line is gone).
+- **Shows watched again, off** (Settings › Home): a next episode Silo lists marked watched, with no resume point (the
+  next one of a show watched again), is left out of Up next, in either mode, on Home, See all and the launcher; Silo's
+  rows aren't asked without them. On, the default, it shows, as on Silo's page.
 - A card listed `in_progress` with a resume point, or `next_up`, counts as not watched (`SiloHome.facts`): a title
-  watched before and playing again keeps Silo's watched mark, and stays. A `next_up` card never meets the watched
-  filter, in either row: a show watched again may come with its next episode marked watched and no resume point.
-- A next episode in Continue watching has no resume point: no Remove, its hide is `next_up`'s, a live change with no
-  position (a favourite) keeps it until it becomes watched (one marked watched already stays through it, in Up next
-  too: `LivePatch`), and its card says "Next episode" where time left would be (`ContinueWatchingRules.isUnderWay`).
-- The launcher reads up to 40 and keeps 20 of each kind in Silo's order; Watch Next's engagement times keep that order
-  (`WatchNextOrder`).
+  watched before and playing again keeps Silo's watched mark, and stays, and Home's own watched filter never takes out
+  a next episode `SiloHome.rowCards` kept.
+- A next episode still in Continue watching (a Home saved before the rows were split, until Silo's first answer) has
+  no resume point: no Remove, its hide is `next_up`'s, a live change with no position (a favorite) keeps it until it
+  becomes watched (one marked watched already stays through it, in Up next too: `LivePatch`), and its card says "Next
+  episode" where time left would be (`ContinueWatchingRules.isUnderWay`).
+- The launcher lists the titles under way (20 at most, each a "continue" one, the same ones as before and in Silo's
+  order), then the next episodes (20 at most, each a "next" one), in either mode, as the Jellyfin path does. Before
+  desktop 1.23.3's rule the combined mode's next episodes sat among the titles under way in Silo's order; a show with
+  an episode under way and a next episode is listed once, by its episode under way.
 - One log line per row (`SiloHome`, info): how the row was found, cards in progress and up next, left out and why. No
-  names, ids or addresses.
+  names, ids or addresses. With no `next_up` row, Up next's says "not listed, its cards taken from Continue watching's
+  row (Silo lists no separate one)".
 
 ## Hide show (TV 1.2, B8)
 
@@ -332,8 +350,8 @@ An episode's card on Continue watching or Up next, on a Silo profile, has Hide s
 key). It is Silo's home dismissal, as desktop 1.12 sends it (`SiloHides`, `ShowHides`):
 
 - `PUT /api/v2/home/dismissals/{surface}/{item_id}`, `surface` `continue_watching` or `next_up` (the row the menu was
-  opened on; TV 1.2.1: a next episode in Continue watching, with no resume point, is `next_up`'s, as on Silo's
-  page), `item_id` the episode's content id. The body (`HomeDismissal`, no other members): Continue watching sends
+  opened on; a next episode with no resume point is `next_up`'s wherever it is shown, as on Silo's page: one
+  taken from Silo's Continue Watching row is on Up next), `item_id` the episode's content id. The body (`HomeDismissal`, no other members): Continue watching sends
   the card's own `progress_updated_at` (kept from the section's answer, `SiloHome.rowCards`; a card read before that,
   now, a non-zero RFC 3339 time), Up next its `series_id`. A film, or a title Silo can't be asked about, sends nothing.
 - Silo drops the whole show from both rows until something of it is watched again, and may tell a connected watch

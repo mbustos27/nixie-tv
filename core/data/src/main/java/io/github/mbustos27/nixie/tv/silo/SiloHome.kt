@@ -109,26 +109,26 @@ internal data class SiloSyncAnswer(val items: List<Result> = emptyList()) {
 }
 
 /**
- * Home's two rows of one read, in Silo's order. TV 1.2.1 (Continue watching on Silo matches Silo):
- * [continueWatching] is Silo's own Continue Watching row as it is, its titles under way (`in_progress`) and, in Silo's
- * default "combined" Next Up mode, its next episodes (`next_up`) among them, each card keeping its `item_source`;
- * [nextUp] is Silo's own Next Up row, which a profile has only in the "separate" mode. TV 1.2 (F5): [moreContinue] and
- * [moreNextUp]: Silo holds more of that row than the read kept (See all). TV 1.2.1: [nextInContinue], Silo listed no
- * Next Up row of its own (its next episodes are in Continue Watching, or it has none).
+ * Home's two rows of one read, each in Silo's order. [continueWatching] is the titles under way of Silo's Continue
+ * Watching row (`in_progress`); [nextUp] is Silo's own Next Up row when the profile has one (its Next Up mode
+ * "separate"), else the next episodes (`next_up`) Silo's default "combined" mode puts in the Continue Watching row
+ * (desktop 1.23.3; TV 1.2.1 left them in Continue watching, and Up next was empty for good on such a profile). Each
+ * card keeps its `item_source`. TV 1.2 (F5): [moreContinue] and [moreNextUp]: Silo holds more of that row than the read
+ * kept (See all).
  */
 class SiloRowCards(
     val continueWatching: List<SiloCard>,
     val nextUp: List<SiloCard>,
     val moreContinue: Boolean = false,
     val moreNextUp: Boolean = false,
-    val nextInContinue: Boolean = false,
 )
 
 /**
  * TV 1.1 (B, the review's Minor 5): what Up next follows besides Silo's own rules, as Settings › Home says and as the
- * Jellyfin path asks its server: shows being watched again ([rewatching]; Silo lists none, the QA server 2026-12-04)
- * and nothing last watched more than [ContinueWatchingRules.NEXT_UP_DAYS] days before [nowMs] (Silo names no such
- * cutoff).
+ * Jellyfin path asks its server: shows being watched again ([rewatching]) and nothing last watched more than
+ * [ContinueWatchingRules.NEXT_UP_DAYS] days before [nowMs] (Silo names no such cutoff). Desktop 1.23.3: with
+ * [rewatching] off, a next episode Silo lists marked watched (the next one of a show watched again) is left out of Up
+ * next too, in either Next Up mode: Silo's rows aren't asked without them.
  */
 data class UpNextRules(val rewatching: Boolean, val nowMs: Long = System.currentTimeMillis()) {
     val cutoffMs: Long get() = nowMs - ContinueWatchingRules.NEXT_UP_DAYS * DAY_MS
@@ -152,6 +152,8 @@ class SiloRowTitles(
     private val continueMost: Int = SiloHome.CONTINUE_MOST,
     private val nextUpMost: Int = SiloHome.NEXT_UP_MOST,
     private val label: String = "Home",
+    // See all reads the combined section on as far as a section is read; Home one page more at most
+    private val combinedPages: Int = SiloHome.COMBINED_PAGES_MOST,
 ) : RowTitles<SiloCard> {
     private val mapper = SiloMapper(silo.siloUrl, silo.ids)
     private val lock = Mutex()
@@ -159,7 +161,7 @@ class SiloRowTitles(
 
     // the one read the two rows share; a failure is shared too (a second request would only fail the same way)
     private suspend fun cards(): SiloRowCards = lock.withLock {
-        read ?: runSuspendCatching { SiloHome.rowCards(silo, continueMost, nextUpMost, rules, label) }
+        read ?: runSuspendCatching { SiloHome.rowCards(silo, continueMost, nextUpMost, rules, label, combinedPages) }
             .also { read = it }
     }.getOrThrow()
 
@@ -168,8 +170,6 @@ class SiloRowTitles(
     override suspend fun nextUp(): List<SiloCard> = cards().nextUp
 
     override suspend fun nixieMore(): Pair<Boolean, Boolean> = cards().let { it.moreContinue to it.moreNextUp }
-
-    override suspend fun nixieNextInContinue(): Boolean = cards().nextInContinue
 
     override suspend fun items(titles: List<SiloCard>): List<MediaItem> = screen(titles.map(mapper::item))
 
@@ -181,12 +181,15 @@ class SiloRowTitles(
  * (fluentfin-mpv `SiloClient.Home.cs` and its review). Every request goes through the profile's [SiloSession]
  * (refreshed when due, a 401 refreshed and replayed once, held by the account's pauses: the budget), and every answer
  * becomes Glacier's models through [SiloMapper] and [SiloIds].
- * - **Continue watching and Up next** are one read of Silo's own rows (TV 1.2.1: as Silo shows them). Continue
- *   watching is the profile's Continue Watching section as it is: titles under way (`in_progress`) and, in Silo's
- *   default "combined" Next Up mode, next episodes (`next_up`) among them, in Silo's order. Up next is the profile's
- *   own `next_up` section, which Silo lists only in the "separate" mode, and Settings' rules apply to it only then. A
- *   section with more cards (`has_more`, or full at its own `item_limit`: [SiloSection.holdsMore]) is paged on
- *   (`catalog?source=section`) until its row is full. The sections are listed at every read (`home/sections`, as
+ * - **Continue watching and Up next** are one read of Silo's own rows. Continue watching is the titles under way
+ *   (`in_progress`) of the profile's Continue Watching section, in Silo's order. Up next is the profile's own
+ *   `next_up` section, which Silo lists only in its "separate" Next Up mode (Settings' year and its added shows
+ *   watched again apply only then); with none listed (Silo's default, "combined"), Up next is the Continue Watching
+ *   section's next episodes (`next_up` cards with no resume point), in Silo's order, each row with its own most
+ *   (desktop 1.23.3). A section with more cards (`has_more`, or full at its own `item_limit`:
+ *   [SiloSection.holdsMore]) is paged on (`catalog?source=section`) until its row is full, [SECTION_PAGES_MOST] pages
+ *   at most; the combined section until both rows are full, and for Home and the launcher one page more at most
+ *   ([COMBINED_PAGES_MOST]; See all reads on). The sections are listed at every read (`home/sections`, as
  *   Silo's own page lists them; Continue Watching by its `title_key`, so Continue Listening or Reading is never taken
  *   for it); a row Silo doesn't list is empty. Only a server with no home sections lists Continue watching from
  *   `progress?status=in_progress`. One log line per row says what was found and what was left out.
@@ -210,6 +213,12 @@ object SiloHome {
 
     /** The most further pages of the section read for the two rows. */
     const val SECTION_PAGES_MOST = 5
+
+    /**
+     * The most further pages Home and the launcher read of the section that holds both rows (Silo's "combined" Next Up
+     * mode): its first read seldom fills both, and each Home load and each launcher sync would read on.
+     */
+    const val COMBINED_PAGES_MOST = 1
 
     /** A "New in" row, as the Jellyfin path asks. */
     const val ROW_MOST = 16
@@ -261,8 +270,9 @@ object SiloHome {
     /**
      * What Home's rules read of a card ([SiloUserData.rowFacts]), under the ids the mapper gives it. TV 1.2.1: a card
      * Silo lists to go on with counts as not watched, as Silo counts it: one under way with a resume point (a title
-     * watched before and started again keeps Silo's watched mark), and a next episode. So Settings' "Shows you're
-     * watching again" never drops what Silo's own row shows.
+     * watched before and started again keeps Silo's watched mark), and a next episode. So Home's watched filter never
+     * drops what [rowCards] kept (a next episode marked watched is left out there, when Settings say so:
+     * [UpNextRules.rewatching]).
      */
     internal fun facts(mapper: SiloMapper, card: SiloCard): RowFacts {
         val data = SiloUserData.of(card)
@@ -288,13 +298,23 @@ object SiloHome {
     // ---- Home's rows
 
     /**
-     * Continue watching and Up next, one read of Silo's own rows (TV 1.2.1: as Silo shows them). Continue watching is
-     * the Continue Watching section's films and episodes, each once, at most [continueMost], in Silo's order (newest
-     * activity first), whatever their `item_source`: in Silo's default "combined" Next Up mode its next episodes are
-     * among them, as on Silo's own page. Up next is the profile's own `next_up` section (Silo's "separate" mode), at
-     * most [nextUpMost], less anything already in Continue watching; Settings' [rules] apply to it, and only to it.
-     * More of a section is read while it says it has more and its row isn't full. [label] names the reader in the log
-     * lines.
+     * Continue watching and Up next, one read of Silo's own rows. Continue watching is the Continue Watching section's
+     * films and episodes, each once, at most [continueMost], in Silo's order (newest activity first). Up next is the
+     * profile's own `next_up` section (Silo's "separate" mode), at most [nextUpMost], less anything already in Continue
+     * watching; Settings' year and its added shows watched again ([withRules]) apply to it, and only to it.
+     *
+     * Desktop 1.23.3: with no `next_up` section listed (Silo's default, "combined"), the Continue Watching section's
+     * next episodes are Up next, in Silo's order, and Continue watching keeps the titles under way. A next episode is
+     * a card whose `item_source` is `next_up` (else one with no `position_seconds`) and that has no resume point; a
+     * `next_up` card with one is under way and stays in Continue watching. Each row has its own most: a next episode
+     * takes none of Continue watching's places. With [UpNextRules.rewatching] off, a next episode marked watched is
+     * left out of Up next, in either mode.
+     *
+     * More of a section is read while it says it has more and its row isn't full, [SECTION_PAGES_MOST] pages at most.
+     * The combined section is read on while either row has room, [combinedPages] pages at most: one for Home and the
+     * launcher, so a Home load is never more than one request longer; See all passes [SECTION_PAGES_MOST]. When some
+     * of it is left unread, an Up next that shows a card ends with See all. A section that can't be read throws, so
+     * neither row is answered and Home keeps what it showed of both. [label] names the reader in the log lines.
      */
     suspend fun rowCards(
         silo: SiloSession,
@@ -302,6 +322,7 @@ object SiloHome {
         nextUpMost: Int = NEXT_UP_MOST,
         rules: UpNextRules? = null,
         label: String = "Home",
+        combinedPages: Int = COMBINED_PAGES_MOST,
     ): SiloRowCards {
         val found = homeRows(silo)
         if (found is Lookup.NoHome) {
@@ -315,30 +336,47 @@ object SiloHome {
         }
         val listed = found as Lookup.Listed
         val ids = listed.ids
-        val continuing = Row(continueMost, null) { if (it.positionSeconds == null) NEXT_UP else IN_PROGRESS }
-        // TV 1.2 (F5): what of a section is left unread once its row is full
-        val unreadContinue = listed.continuing?.let { section ->
-            continuing.add(section.items)
-            section.holdsMore && (continuing.full || moreOfSection(silo, checkNotNull(ids.continuing), continuing))
-        } ?: false
-        val next = Row(nextUpMost, elsewhere = continuing.shown) { NEXT_UP }
-        val unreadNext = listed.nextUp?.let { section ->
-            next.add(section.items)
-            section.holdsMore && (next.full || moreOfSection(silo, checkNotNull(ids.nextUp), next))
-        } ?: false
+        // desktop 1.23.3: no Next Up row of Silo's own, so the Continue Watching section's next episodes are Up next's
+        val taken = if (ids.nextUp == null) mutableListOf<SiloCard>() else null
+        val continuing = Row(continueMost, null, taken) { if (it.positionSeconds == null) NEXT_UP else IN_PROGRESS }
+        // Up next's row; from the taken cards only once they are all read (a show's next episode can come before its
+        // episode under way)
+        val nextRow = {
+            Row(nextUpMost, continuing.underWay, watchedOut = rules?.rewatching == false) { NEXT_UP }
+                .also { row -> taken?.let(row::add) }
+        }
+        // TV 1.2 (F5): what of a section is left unread once its row is full (null: a page of it failed). The section
+        // that holds both rows is read on while either has room, combinedPages at most
+        val pages = if (taken != null) combinedPages else SECTION_PAGES_MOST
+        val unreadContinue = readOn(silo, ids.continuing, listed.continuing, continuing, pages) {
+            continuing.full && (taken == null || nextRow().full)
+        }
+        val next = nextRow()
+        val moreNextUp = if (taken != null) {
+            // what is left unread may hold next episodes too: See all reads on. Not beside an empty Up next (See all
+            // may find none), and not for a page that failed
+            next.cut || (unreadContinue == true && next.cards.isNotEmpty())
+        } else {
+            val unreadNext = readOn(silo, ids.nextUp, listed.nextUp, next, SECTION_PAGES_MOST) { next.full }
+            next.cut || (unreadNext != false && next.full)
+        }
         val cards = SiloRowCards(
             continuing.cards,
             next.cards,
-            moreContinue = continuing.cut || (unreadContinue && continuing.full),
-            moreNextUp = next.cut || (unreadNext && next.full),
-            nextInContinue = ids.nextUp == null,
+            moreContinue = continuing.cut || (unreadContinue != false && continuing.full),
+            moreNextUp = moreNextUp,
         )
         SiloHides.note(silo, cards.continueWatching) // TV 1.2 (B8): each card's progress_updated_at, for its hide
-        // Settings' Up next rules only over Silo's own Next Up row: the combined row is left as Silo has it
+        // Settings' year and its added shows watched again only beside Silo's own Next Up row (they read the finished
+        // titles; the combined section's next episodes are as Silo lists them)
         val ruled = if (listed.nextUp != null && rules != null) withRules(silo, cards, rules, nextUpMost) else null
         val continueHow = listed.how(ids.continuing, listed.continuing, ids.how)
         logRow("$label's Continue watching: Silo's row $continueHow; ${continuing.line()}")
-        val nextUpListed = if (ids.nextUp == null) "not listed (next episodes are in Continue watching)" else "found"
+        val nextUpListed = when {
+            ids.nextUp != null -> "found"
+            ids.continuing == null -> "not listed, and no Continue watching row to take next episodes from"
+            else -> "not listed, its cards taken from Continue watching's row (Silo lists no separate one)"
+        }
         val nextUpHow = listed.how(ids.nextUp, listed.nextUp, nextUpListed)
         logRow("$label's Up next: Silo's row $nextUpHow; ${next.line()}${ruled?.line().orEmpty()}")
         return ruled?.cards ?: cards
@@ -347,17 +385,27 @@ object SiloHome {
     /**
      * One of Silo's rows as its section's pages fill it, in Silo's order: films and episodes only, each title once,
      * none the other row shows ([elsewhere]: its titles and their shows), at most [most]; a card with no
-     * `item_source` takes [source]'s.
+     * `item_source` takes [source]'s. Desktop 1.23.3: the section's next episodes go to [taken] (Up next's, when Silo
+     * lists no Next Up row of its own) and take none of this row's places; [watchedOut] leaves out a next episode
+     * marked watched (Settings' shows watched again, off).
      */
     private class Row(
         val most: Int,
         private val elsewhere: Set<String>?,
+        private val taken: MutableList<SiloCard>? = null,
+        private val watchedOut: Boolean = false,
         private val source: (SiloCard) -> String,
     ) {
         val cards = mutableListOf<SiloCard>()
 
         /** The titles this row shows and their shows (Silo's ids), which the other row leaves out. */
         val shown = HashSet<String>()
+
+        /**
+         * [shown], and where this row gives its next episodes away ([taken]) the titles under way past its most too:
+         * their shows are under way all the same, so their next episodes aren't Up next's.
+         */
+        val underWay = HashSet<String>()
         private val seen = HashSet<String>()
 
         /** Cards read so far (where the next page of the section starts). */
@@ -373,6 +421,7 @@ object SiloHome {
         private var notVideo = 0
         private var repeated = 0
         private var inOtherRow = 0
+        private var watchedAgain = 0
         private var over = 0
 
         fun add(page: List<SiloCard>) {
@@ -381,17 +430,48 @@ object SiloHome {
                 when {
                     !shown(card) -> notVideo++
                     !seen.add(card.contentId) -> repeated++
-                    elsewhere != null && (card.contentId in elsewhere || card.seriesId in elsewhere) -> inOtherRow++
-                    full -> over++
+                    otherRowHas(card) -> inOtherRow++
+                    taken != null && nextEpisode(card) -> taken += card
+                    watchedOut && watchedNext(card) -> watchedAgain++
+                    full -> pastMost(card)
                     else -> keep(card)
                 }
             }
         }
 
+        // a card of the row after it was full; where the row gives its next episodes away, a title under way all the same
+        private fun pastMost(card: SiloCard) {
+            over++
+            if (taken != null) noteUnderWay(card)
+        }
+
+        private fun noteUnderWay(card: SiloCard) {
+            underWay += card.contentId
+            card.seriesId?.let { underWay += it }
+        }
+
+        private fun otherRowHas(card: SiloCard) =
+            elsewhere != null && (card.contentId in elsewhere || card.seriesId in elsewhere)
+
+        // a card Silo lists to watch next, with nothing to resume
+        private fun nextEpisode(card: SiloCard) =
+            (card.itemSource ?: source(card)) == NEXT_UP && SiloUserData.of(card).positionMs <= 0
+
+        // the next episode of a show watched again: marked watched, with nothing to resume
+        private fun watchedNext(card: SiloCard) = SiloUserData.of(card).let { it.played && it.positionMs <= 0 }
+
         private fun keep(card: SiloCard) {
-            cards += card.takeIf { it.itemSource != null } ?: card.copy(itemSource = source(card))
+            val kind = card.itemSource ?: source(card)
+            // where this row gives its next episodes away, a next_up card it keeps has a resume point: it is under way
+            // (its press resumes, its menu has Remove, its hide is continue_watching's)
+            cards += when {
+                taken != null && kind == NEXT_UP -> card.copy(itemSource = IN_PROGRESS)
+                card.itemSource != null -> card
+                else -> card.copy(itemSource = kind)
+            }
             shown += card.contentId
             card.seriesId?.let { shown += it }
+            noteUnderWay(card)
         }
 
         /** Counts only: no title, no id, no address. */
@@ -402,10 +482,11 @@ object SiloHome {
             val why = listOf(
                 notVideo to "not a film or an episode",
                 inOtherRow to "in Continue watching",
+                watchedAgain to "watched again, off in Settings",
                 repeated to "repeated",
                 over to "past the row's $most",
             ).filter { it.first > 0 }.joinToString { "${it.first} ${it.second}" }
-            val out = notVideo + inOtherRow + repeated + over
+            val out = notVideo + inOtherRow + watchedAgain + repeated + over
             return "${cards.size} shown ($under in progress, $next up next$other), $out left out" +
                 why.takeIf { it.isNotEmpty() }?.let { " ($it)" }.orEmpty()
         }
@@ -524,19 +605,41 @@ object SiloHome {
         return silo.get(path)
     }
 
+    // a listed section's first read into its row, and more of it while it holds more and isn't [done]: whether some of
+    // it is left unread (null: a page of it failed); a section not listed, or gone at its read, has nothing
+    private suspend fun readOn(
+        silo: SiloSession,
+        sectionId: String?,
+        section: SiloSection?,
+        row: Row,
+        pagesMost: Int,
+        done: () -> Boolean,
+    ): Boolean? {
+        if (sectionId == null || section == null) return false
+        row.add(section.items)
+        return when {
+            !section.holdsMore -> false
+            done() -> true
+            else -> moreOfSection(silo, sectionId, row, pagesMost, done)
+        }
+    }
+
     // the rest of a section that has more than one read gives: the catalog pages it from where the read ended, until
-    // its row is full; what came before a page that fails stands. TV 1.2 (F5): whether some of it is left unread.
+    // [done] (its row is full), [pagesMost] pages at most; what came before a page that fails stands. TV 1.2 (F5):
+    // whether some of it is left unread; null when a page failed (not known)
     private suspend fun moreOfSection(
         silo: SiloSession,
         sectionId: String,
         row: Row,
-    ): Boolean {
+        pagesMost: Int,
+        done: () -> Boolean,
+    ): Boolean? {
         val query = catalog("source=section&scope=home&section_id=${segment(sectionId)}", SECTION_CARDS)
         var cursor: String? = null
         var pages = 0
         var more = true
         try {
-            while (more && pages++ < SECTION_PAGES_MOST && !row.full) {
+            while (more && pages++ < pagesMost && !done()) {
                 val path = cursor?.let { "$query&cursor=${segment(it)}" } ?: "$query&seek=${row.read}"
                 val page = silo.get(path).siloAs(SiloPage.serializer(SiloCard.serializer()))
                 row.add(page.items)
@@ -545,6 +648,7 @@ object SiloHome {
             }
         } catch (e: SiloError) {
             Log.w(TAG, "More of a home row failed (${e.failure} ${e.status} ${e.code.orEmpty()})")
+            return null
         }
         return more
     }
@@ -691,9 +795,9 @@ object SiloHome {
 
     /**
      * Settings › Home's rules over Silo's own Next Up row (the review's Minor 5; TV 1.2.1: only in Silo's "separate"
-     * Next Up mode, never over the combined Continue Watching row): a show last finished before the year's cutoff goes,
-     * and with [UpNextRules.rewatching] the shows being watched again come after Silo's own (Silo lists none). What
-     * can't be read leaves Silo's rows as they are.
+     * Next Up mode, never over the combined section's next episodes): a show last finished before the year's cutoff
+     * goes, and with [UpNextRules.rewatching] the shows being watched again come after Silo's own. What can't be read
+     * leaves Silo's rows as they are.
      */
     private suspend fun withRules(
         silo: SiloSession,
@@ -716,7 +820,6 @@ object SiloHome {
             nextUp + again,
             cards.moreContinue,
             cards.moreNextUp,
-            cards.nextInContinue,
         )
         return Ruled(ruled, cards.nextUp.size - nextUp.size, again.size)
     }
@@ -1074,7 +1177,9 @@ object SiloHome {
 
     /**
      * The launcher's rows of a Silo profile (HomeScreenRepository.load, in the background, with no session open): its
-     * Continue watching then Up next as Home shows them (WatchNextRules), the newest titles and the latest releases.
+     * Continue watching then Up next as Home shows them (WatchNextRules; desktop 1.23.3: the titles under way first,
+     * each a "continue" one, then the next episodes, each a "next" one, in either Next Up mode: the Jellyfin path's
+     * 20 resumed and 20 next), the newest titles and the latest releases.
      * Null when the account has no stored session (signed out, or Silo ended it). A profile with an age limit gets no
      * titles: the launcher has no PIN, and Silo's cards carry no age Nixie can compare here, so nothing is shown rather
      * than too much.
@@ -1097,14 +1202,9 @@ object SiloHome {
         val mapper = mapper(silo)
         val rules = UpNextRules(settings.nixieHome.rewatching)
         return coroutineScope {
-            // TV 1.2.1: Silo's Continue Watching row in Silo's order, at most 20 under way and 20 next episodes (each
-            // card a "continue" or a "next" one by its item_source), then its own Next Up row's 20 in the "separate"
-            // mode: the Jellyfin path's 20 resumed and 20 next, and TV 1.2's checks (queue 2: 34, not 20)
-            val rows = async {
-                rowCards(silo, LAUNCHER_MOST * 2, LAUNCHER_MOST, rules, label = "The launcher").let {
-                    SiloRowCards(eachKind(it.continueWatching, LAUNCHER_MOST), it.nextUp)
-                }
-            }
+            // at most 20 under way, then at most 20 next episodes (Silo's own Next Up row, else the ones in its
+            // Continue Watching row), each row with its own most: TV 1.2's checks (queue 2: 34, not 20)
+            val rows = async { rowCards(silo, LAUNCHER_MOST, LAUNCHER_MOST, rules, label = "The launcher") }
             val added = async { catalogCards(silo, catalog("type=video&sort=-added_at", LAUNCHER_MOST)) }
             val releases = async {
                 val today = LocalDate.now(ZoneOffset.UTC)
@@ -1125,12 +1225,6 @@ object SiloHome {
             )
             screened(silo, content, user.protection)
         }
-    }
-
-    /** TV 1.2.1: [cards] in their order, at most [most] of each kind (`item_source`: under way, next). */
-    internal fun eachKind(cards: List<SiloCard>, most: Int): List<SiloCard> {
-        val counts = HashMap<String?, Int>()
-        return cards.filter { card -> (counts.merge(card.itemSource, 1, Int::plus) ?: 0) <= most }
     }
 
     /**

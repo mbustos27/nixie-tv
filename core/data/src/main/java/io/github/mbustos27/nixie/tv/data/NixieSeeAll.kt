@@ -6,6 +6,7 @@ import io.github.glacier_jellyfin.androidtv.core.data.SessionManager
 import io.github.glacier_jellyfin.androidtv.core.data.media.AgeFilter
 import io.github.glacier_jellyfin.androidtv.core.data.media.MediaItem
 import io.github.glacier_jellyfin.androidtv.core.data.settings.SettingsRepository
+import io.github.mbustos27.nixie.tv.silo.SiloHome
 import io.github.mbustos27.nixie.tv.silo.SiloRowTitles
 import io.github.mbustos27.nixie.tv.silo.SiloRows
 import io.github.mbustos27.nixie.tv.silo.UpNextRules
@@ -44,6 +45,7 @@ class NixieSeeAll @Inject constructor(
                     continueMost = SiloRows.SEE_ALL_MOST,
                     nextUpMost = SiloRows.SEE_ALL_MOST,
                     label = "See all",
+                    combinedPages = SiloHome.SECTION_PAGES_MOST,
                 )
                 val rows = ContinueWatchingRules.rowsOf(titles.resume(), titles.nextUp(), home, now, titles::facts)
                 val (moreUnderWay, moreNext) = titles.nixieMore()
