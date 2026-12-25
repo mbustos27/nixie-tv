@@ -371,7 +371,7 @@ private fun CardButton(
                     },
                 )
                 .border(
-                    2.dp,
+                    nixieRest?.rule ?: 2.dp, // Nixie (TV 1.4.2)
                     if (focused) accent.main else nixieRest?.border ?: GlacierColors.GlassBorder2,
                     PillShape,
                 )

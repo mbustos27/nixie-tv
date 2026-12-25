@@ -109,7 +109,7 @@ fun PillButton(
                     if (!focused && !primary) Modifier.border(2.dp, GlacierColors.GlassBorder, PillShape) else Modifier,
                 )
                 // Nixie (TV 1.4.2): ruled in the accent at rest
-                .then(nixieRest?.let { Modifier.border(2.dp, it.border, PillShape) } ?: Modifier)
+                .then(nixieRest?.let { Modifier.border(it.rule, it.border, PillShape) } ?: Modifier)
                 .padding(
                     horizontal = if (fillWidth) {
                         30.dp

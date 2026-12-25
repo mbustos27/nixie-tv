@@ -63,10 +63,12 @@ fun ActionButton(
     }
     // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
     val foreground = nixieRest?.content ?: if (focused || primary) GlacierColors.OnAccent else GlacierColors.Ice
+    // Nixie (TV 1.4.2): a primary button at rest has a heavier rule than one that is turned on
+    val nixieRule = nixieRest?.rule?.value?.toInt() ?: 2
     Row(
         modifier = modifier
             .focusScale(focused)
-            .focusFrame(focused, PillShape, unfocusedBorder = border)
+            .focusFrame(focused, PillShape, unfocusedBorder = border, borderWidth = nixieRule)
             .height(62.dp)
             .defaultMinSize(minWidth = 62.dp)
             .clip(PillShape)

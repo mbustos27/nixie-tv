@@ -31,7 +31,7 @@ val DriveInTokens = NixieTokens(
     accentDeep = DriveInPalette.RoseLifted,
     radius = 8.dp,
     // TV 1.4.2: a primary button at rest (a dark sign with a neon rule, lit only under the focus); the focus is the only accent fill.
-    primaryRestWash = 0.22f,
+    primaryRestWash = 0.42f,
     pill = RoundedCornerShape(8.dp),
     focus = FocusLook(
         inner = DriveInPalette.NeonCore,

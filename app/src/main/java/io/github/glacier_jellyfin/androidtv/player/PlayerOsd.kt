@@ -540,7 +540,7 @@ internal fun LabelButton(
                     },
                 )
                 .border(
-                    2.dp,
+                    nixieRest?.rule ?: 2.dp, // Nixie (TV 1.4.2)
                     if (focused) {
                         accent.main
                     } else if (primary) {
