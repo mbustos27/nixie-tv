@@ -6,9 +6,15 @@ import android.app.Application
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -20,6 +26,9 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.lifecycle.SavedStateHandle
 import io.github.glacier_jellyfin.androidtv.R
 import io.github.glacier_jellyfin.androidtv.core.data.ParentalControl
@@ -73,7 +82,7 @@ import org.robolectric.annotation.GraphicsMode
  * again; OK on a crumb opens its page. A crumb the episode cannot point at is not drawn. The show's page a season
  * crumb opens puts the focus on the episode's card; the one a show crumb opens puts it on that season's chip.
  *
- * TV 1.5: a show's page keeps the focus on Play when its next episode comes after the page is drawn (the button was
+ * TV 1.4.2: a show's page keeps the focus on Play when its next episode comes after the page is drawn (the button was
  * replaced with its new words and the focus fell to Favorite); and in Drive-in no text of a show's page is laid over
  * the outdoor screen, while an episode's page has no screen to be laid over.
  */
@@ -92,6 +101,9 @@ class EpisodeTrailScreenTest {
     private val episodeId = UUID(9, 23)
     private val opened = mutableListOf<Any>()
 
+    /** The show as its episodes name it (the trail's show crumb). */
+    private var showName = "Harbor Lights"
+
     @After
     fun tearDown() {
         unmockkAll()
@@ -108,7 +120,7 @@ class EpisodeTrailScreenTest {
     ) = MediaItem(
         id = id, kind = kind, title = title, sortName = null, year = null,
         communityRating = null, officialRating = null, runtimeMinutes = 40, genres = emptyList(), overview = null,
-        parentTitle = "Harbor Lights".takeIf { kind == ItemKind.Episode },
+        parentTitle = showName.takeIf { kind == ItemKind.Episode },
         seriesId = show.takeIf { kind == ItemKind.Episode }, seasonNumber = season, episodeNumber = number,
         progress = null, remainingMinutes = null, unwatchedCount = null, isFavorite = false, played = false,
         childCount = null, quality = null, posterUrl = null, thumbUrl = null, backdropUrl = null,
@@ -194,17 +206,108 @@ class EpisodeTrailScreenTest {
         )
     }
 
-    private fun show(model: DetailViewModel) {
+    /** The page shown; set again, another page takes its place ([show] puts the first one up). */
+    private var shownModel by mutableStateOf<DetailViewModel?>(null)
+
+    private fun show(model: DetailViewModel, fontScale: Float = 1f) {
         // The page's motion never rests: the clock moves by hand, as in DetailTrailerDrawTest.
         compose.mainClock.autoAdvance = false
+        shownModel = model
         compose.setContent {
             CompositionLocalProvider(LocalInputModeManager provides DpadMode) {
                 GlacierTheme {
-                    DetailScreen(onNavigate = { opened += it.route }, onBack = {}, viewModel = model)
+                    // The TV's text scale (Settings' larger text), over the theme's own density.
+                    val density = Density(LocalDensity.current.density, fontScale = fontScale)
+                    CompositionLocalProvider(LocalDensity provides density) {
+                        shownModel?.let { page ->
+                            key(page) {
+                                DetailScreen(onNavigate = { opened += it.route }, onBack = {}, viewModel = page)
+                            }
+                        }
+                    }
                 }
             }
         }
         settle(2_000)
+    }
+
+    /** A text as it is drawn: its font size in sp and the height in pixels of the node that holds it. */
+    private fun drawnFontSp(node: SemanticsNode): Float {
+        val layouts = mutableListOf<TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+        return layouts.single().layoutInput.style.fontSize.value
+    }
+
+    /**
+     * The review of 1.4.2: "the trail is as large as the season chips" compared two constants, so it held whatever
+     * was drawn. Here both are drawn on the real pages and measured: the season's crumb on the episode's page, then a
+     * season's chip on the show's page.
+     */
+    @Test
+    fun `the trail's crumbs are drawn as large as the show page's season chips`() {
+        show(model(DetailRoute(episodeId.toString())))
+        val crumbHeight = compose.onNodeWithTag(EpisodeTrailTags.SEASON).fetchSemanticsNode().size.height
+        val crumbFont = drawnFontSp(
+            compose.onAllNodesWithText(app.getString(R.string.season_number, 2), useUnmergedTree = true)
+                .fetchSemanticsNodes().first(),
+        )
+        val episodeFont = drawnFontSp(
+            compose.onNodeWithTag(EpisodeTrailTags.EPISODE, useUnmergedTree = true).fetchSemanticsNode(),
+        )
+
+        shownModel = model(DetailRoute(showId.toString()))
+        settle(2_000)
+        assertTrue("the show's page is up", !shown(EpisodeTrailTags.SEASON))
+        val chipText = compose.onAllNodesWithText(season1.name, useUnmergedTree = true).fetchSemanticsNodes().first()
+        val chipFont = drawnFontSp(chipText)
+        val chipHeight = compose.onAllNodesWithText(season1.name).fetchSemanticsNodes()
+            .first { SemanticsActions.OnClick in it.config }.size.height
+
+        assertTrue("the crumb's words are $crumbFont sp, a season chip's $chipFont sp", crumbFont >= chipFont)
+        assertTrue("the episode's words are $episodeFont sp, a season chip's $chipFont sp", episodeFont >= chipFont)
+        assertTrue("the crumb is $crumbHeight px tall, a season chip $chipHeight px", crumbHeight >= chipHeight)
+        assertTrue("nothing was measured: $crumbHeight px, $chipHeight px", chipHeight > 0 && chipFont > 0f)
+    }
+
+    /**
+     * The review of 1.4.2: the trail's fit. A show name of 36 characters (the longest the crumb writes in full), in
+     * German, with the TV's text at 1.3: the season's crumb stays whole on the screen and takes the focus on Up. Only
+     * the show's crumb may give way, cut with an ellipsis.
+     */
+    @Test
+    @Config(qualifiers = "de-w960dp-h540dp-land-television-xhdpi")
+    fun `with a long show name, in German, at text scale 1_3, the season's crumb stays on screen and focusable`() {
+        assertEquals(36, LONG_SHOW.length)
+        showName = LONG_SHOW
+        val episode = episode(episodeId, 2, 3)
+        show(model(DetailRoute(episodeId.toString()), page(episode, seriesId = showId, seasonId = season2.id)), 1.3f)
+
+        val screen = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        val season = compose.onNodeWithTag(EpisodeTrailTags.SEASON).fetchSemanticsNode()
+        val at = season.boundsInRoot
+        assertTrue(
+            "the season's crumb at $at (${season.size} px) is not whole on the screen $screen",
+            at.left >= screen.left && at.right <= screen.right && at.width >= season.size.width - 1f,
+        )
+        val words = compose.onAllNodesWithText(app.getString(R.string.season_number, 2), useUnmergedTree = true)
+            .fetchSemanticsNodes().first()
+        val layouts = mutableListOf<TextLayoutResult>()
+        words.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+        assertTrue(
+            "the season's words are cut or wrapped",
+            !layouts.single().hasVisualOverflow && layouts.single().lineCount == 1,
+        )
+        val showCrumb = compose.onNodeWithTag(EpisodeTrailTags.SHOW).fetchSemanticsNode()
+        assertTrue(
+            "the show's crumb at ${showCrumb.boundsInRoot} is off the screen or over the season's",
+            showCrumb.boundsInRoot.left >= screen.left && showCrumb.boundsInRoot.right <= at.left,
+        )
+        assertEquals("the crumb is as tall as the season's", season.size.height, showCrumb.size.height)
+
+        press(KeyEvent.KEYCODE_DPAD_UP)
+        compose.onNodeWithTag(EpisodeTrailTags.SEASON).assertIsFocused()
+        press(KeyEvent.KEYCODE_DPAD_LEFT)
+        compose.onNodeWithTag(EpisodeTrailTags.SHOW).assertIsFocused()
     }
 
     private fun settle(ms: Long) {
@@ -444,6 +547,9 @@ class EpisodeTrailScreenTest {
 
         /** 44 characters: wider than the page at the title's size, in any of the app's languages. */
         const val LONG_TITLE = "The Lighthouse Keepers of the Northern Shoals"
+
+        /** 36 characters, an invented show: the longest name the trail's crumb writes in full. */
+        const val LONG_SHOW = "The Lighthouse Keepers of the Shoals"
     }
 
     private object DpadMode : InputModeManager {

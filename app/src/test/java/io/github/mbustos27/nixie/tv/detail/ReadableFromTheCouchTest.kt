@@ -11,9 +11,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * TV 1.5, from a walk on a TV: nothing is drawn too small to read or with nothing in it. A page's track chips are drawn
- * with room for their words or not at all (two stood as empty boxes after the quality chip); an episode's number is
- * one tube however many digits it has ("21" read as "2 1"); and the episode trail is as large as the season chips.
+ * TV 1.4.2, from a walk on a TV: nothing is drawn too small to read or with nothing in it. A page's track chips are
+ * drawn with room for their words or not at all (two stood as empty boxes after the quality chip); an episode's number
+ * is one tube however many digits it has ("21" read as "2 1"). That the episode trail is as large as the season chips
+ * is measured on the drawn pages, in EpisodeTrailScreenTest.
  */
 class ReadableFromTheCouchTest {
 
@@ -72,19 +73,8 @@ class ReadableFromTheCouchTest {
         }
     }
 
-    @Test
-    fun `the trail is as large as the page's season chips`() {
-        assertTrue("the crumbs' words are $CRUMB_FONT sp", CRUMB_FONT >= SEASON_CHIP_FONT)
-        assertTrue("the crumbs are $CRUMB_HEIGHT dp tall", CRUMB_HEIGHT >= SEASON_CHIP_HEIGHT)
-        assertTrue("the separator is $SEPARATOR_FONT sp", SEPARATOR_FONT > CRUMB_FONT)
-    }
-
     private companion object {
         const val GAP = 14
         const val LEAST = 120
-
-        /** DetailScreen's SeasonChips. */
-        const val SEASON_CHIP_FONT = 18
-        const val SEASON_CHIP_HEIGHT = 50
     }
 }
