@@ -23,9 +23,13 @@ if (-not $GatePrepare) {
     # Start-GateEmulator.ps1's -Dir (its status.txt and release.flag went to the folder this search ended on).
     $gateSearch = Split-Path -Parent $PSScriptRoot
     while ($gateSearch -and -not $GatePrepare) {
-        $gateCandidate = Join-Path (Split-Path -Parent $gateSearch) 'fluentfin-mpv\tools\ui-harness\offscreen\prepare.ps1'
-        if (Test-Path $gateCandidate) { $GatePrepare = $gateCandidate }
+        # A drive's root has no parent: the search ends there (a checkout on a drive with no desktop checkout on it
+        # stopped here with "Cannot bind argument to parameter 'Path'", before the message below could say why).
         $gateUp = Split-Path -Parent $gateSearch
+        if ($gateUp) {
+            $gateCandidate = Join-Path $gateUp 'fluentfin-mpv\tools\ui-harness\offscreen\prepare.ps1'
+            if (Test-Path $gateCandidate) { $GatePrepare = $gateCandidate }
+        }
         $gateSearch = if ($gateUp -and $gateUp -ne $gateSearch) { $gateUp } else { $null }
     }
     if (-not $GatePrepare) { $GatePrepare = 'fluentfin-mpv\tools\ui-harness\offscreen\prepare.ps1 (not found; set NIXIE_HARNESS_PREPARE)' }
