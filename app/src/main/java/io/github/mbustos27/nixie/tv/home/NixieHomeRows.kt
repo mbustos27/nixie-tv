@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 import io.github.glacier_jellyfin.androidtv.R
@@ -193,7 +194,7 @@ fun NixieRemoveSheetHost(
             onGoSeason = trail.season?.let { crumb -> { onGo?.invoke(crumb.route) } },
             goSeasonNumber = trail.season?.number,
             onGoShow = trail.show?.let { crumb -> { onGo?.invoke(crumb.route) } },
-            // TV 1.5: an episode's menu says which episode ("S8 E17"), as its card and its Play button do.
+            // TV 1.4.2: an episode's menu says which episode ("S8 E17"), as its card and its Play button do.
             episode = PlayLabels.code(it)?.let { code -> episodeCodeText(code) },
         )
     }
@@ -210,6 +211,9 @@ const val NIXIE_CARD_MENU_TAG = "nixie-card-menu"
 
 /** The test tag of the card menu's heading. */
 const val NIXIE_CARD_MENU_TITLE_TAG = "nixie-card-menu-title"
+
+/** The test tag of the episode's code under the card menu's heading ("S8 E17"). */
+const val NIXIE_CARD_MENU_EPISODE_TAG = "nixie-card-menu-episode"
 
 /** The test tag of the card menu's line about the focused button. */
 const val NIXIE_CARD_MENU_LINE_TAG = "nixie-card-menu-line"
@@ -280,14 +284,25 @@ fun NixieRemoveSheet(
         ) {
             if (onDetails != null) {
                 Text(
-                    // TV 1.5: the show's name alone did not say which episode the menu is about.
-                    if (episode != null) stringResource(R.string.nixie_card_menu_title, title, episode) else title,
+                    title,
                     style = GlacierText.display(28),
                     color = GlacierColors.Ice,
                     maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.testTag(NIXIE_CARD_MENU_TITLE_TAG),
                 )
+                // TV 1.4.2: the show's name alone did not say which episode the menu is about. The code has a line of
+                // its own: after the name on one line, a name longer than two lines cut it off.
+                if (episode != null) {
+                    Text(
+                        episode,
+                        style = GlacierText.body(22, FontWeight.SemiBold),
+                        color = GlacierColors.Ice,
+                        maxLines = 1,
+                        modifier = Modifier.testTag(NIXIE_CARD_MENU_EPISODE_TAG),
+                    )
+                }
             } else {
                 Text(
                     stringResource(R.string.nixie_cw_remove_title),
@@ -347,7 +362,7 @@ fun NixieRemoveSheet(
                     onClick = onCancel,
                     modifier = Modifier.focusRequester(cancelFocus).says(MenuLine.None) { said = it },
                 )
-                // TV 1.5: no button of the menu is filled in the accent at rest. Remove was (and Details where there is
+                // TV 1.4.2: no button of the menu is filled in the accent at rest. Remove was (and Details where there is
                 // no Remove), so with the focus on Cancel two buttons were orange and the one that takes something
                 // away looked like the one to press. The focus is the menu's only fill.
                 if (onDetails != null) {
@@ -376,7 +391,7 @@ fun NixieRemoveSheet(
                 }
             }
         }
-        // TV 1.5: one line under the buttons, for the button the focus is on. Two paragraphs stood over the buttons at
+        // TV 1.4.2: one line under the buttons, for the button the focus is on. Two paragraphs stood over the buttons at
         // all times; now Remove and Hide show each say what they do when the focus reaches them, before a press. The
         // line's room is kept, so the buttons do not move as the focus does.
         if (onDetails != null && (removable || hideable)) {

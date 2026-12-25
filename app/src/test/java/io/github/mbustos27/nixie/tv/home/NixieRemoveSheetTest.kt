@@ -25,21 +25,25 @@ import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyPress
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import io.github.glacier_jellyfin.androidtv.core.data.media.ItemKind
 import io.github.glacier_jellyfin.androidtv.core.data.media.MediaItem
 import io.github.glacier_jellyfin.androidtv.core.designsystem.GlacierTheme
 import java.util.UUID
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -57,7 +61,7 @@ class NixieRemoveSheetTest {
     private val item = MediaItem(
         id = UUID(3, 3),
         kind = ItemKind.Movie,
-        title = "Harbour Lights",
+        title = "Harbor Lights",
         sortName = null,
         year = null,
         communityRating = null,
@@ -211,7 +215,7 @@ class NixieRemoveSheetTest {
         compose.onNodeWithText("Hide show").assertExists()
         compose.onNodeWithText("Cancel").assertIsFocused()
         compose.onNodeWithText("Hide show").assertIsNotFocused()
-        // TV 1.5: the line is the focused button's. On Cancel there is none; on Remove, Remove's; on Hide show, its.
+        // TV 1.4.2: the line is the focused button's. On Cancel there is none; on Remove, Remove's; on Hide show, its.
         compose.onNodeWithTag(NIXIE_CARD_MENU_LINE_TAG).assertTextEquals("")
         repeat(2) { key(KEYCODE_DPAD_RIGHT) }
         compose.onNodeWithText("Remove").assertIsFocused()
@@ -271,23 +275,68 @@ class NixieRemoveSheetTest {
         compose.onNodeWithText("dropped the show", substring = true).assertDoesNotExist()
     }
 
+    private fun episodeOf(show: String) = item.copy(
+        kind = ItemKind.Episode,
+        title = "The Lamp Room",
+        parentTitle = show,
+        seasonNumber = 8,
+        episodeNumber = 17,
+    )
+
     @Test
-    fun `TV 1_5 - an episode's menu names its show and which episode`() {
-        val episode = item.copy(
-            kind = ItemKind.Episode,
-            title = "The Lamp Room",
-            parentTitle = "Harbour Lights",
-            seasonNumber = 8,
-            episodeNumber = 17,
-        )
-        sheet(menu = true, of = episode)
-        compose.onNodeWithTag(NIXIE_CARD_MENU_TITLE_TAG).assertTextEquals("Harbour Lights · S8 E17")
+    fun `TV 1_4_2 - an episode's menu names its show and, on a line of its own, which episode`() {
+        sheet(menu = true, of = episodeOf("Harbor Lights"))
+        compose.onNodeWithTag(NIXIE_CARD_MENU_TITLE_TAG).assertTextEquals("Harbor Lights")
+        compose.onNodeWithTag(NIXIE_CARD_MENU_EPISODE_TAG).assertTextEquals("S8 E17")
     }
 
     @Test
-    fun `TV 1_5 - a film's menu is headed by its title alone`() {
+    fun `TV 1_4_2 - a film's menu is headed by its title alone`() {
         sheet(menu = true)
-        compose.onNodeWithTag(NIXIE_CARD_MENU_TITLE_TAG).assertTextEquals("Harbour Lights")
+        compose.onNodeWithTag(NIXIE_CARD_MENU_TITLE_TAG).assertTextEquals("Harbor Lights")
+        compose.onNodeWithTag(NIXIE_CARD_MENU_EPISODE_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun `TV 1_4_2 - a very long show name does not cut the episode's code off`() = codeSurvives("S8 E17")
+
+    @Test
+    @Config(qualifiers = "de-w960dp-h540dp-land-television-xhdpi")
+    fun `TV 1_4_2 - a very long show name does not cut the episode's code off, in German`() = codeSurvives("S8 F17")
+
+    @Test
+    @Config(qualifiers = "es-w960dp-h540dp-land-television-xhdpi")
+    fun `TV 1_4_2 - a very long show name does not cut the episode's code off, in Spanish`() = codeSurvives("T8 E17")
+
+    /**
+     * The review of 1.4.2: the heading was "show · S8 E17" in two lines, so a name longer than two lines cut the code
+     * off. With a 60-character name the code is drawn whole, inside the menu, under a name of two lines at most.
+     */
+    private fun codeSurvives(code: String) {
+        assertEquals(60, LONG_SHOW.length)
+        sheet(menu = true, hideable = true, of = episodeOf(LONG_SHOW))
+        val menu = compose.onNodeWithTag(NIXIE_CARD_MENU_TAG).fetchSemanticsNode().boundsInRoot
+        val name = compose.onNodeWithTag(NIXIE_CARD_MENU_TITLE_TAG).fetchSemanticsNode()
+        val shown = compose.onNodeWithTag(NIXIE_CARD_MENU_EPISODE_TAG).assertTextEquals(code).fetchSemanticsNode()
+        val layouts = mutableListOf<TextLayoutResult>()
+        shown.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+        val drawn = layouts.single()
+        assertTrue("the code is cut: ${drawn.size} for '$code'", !drawn.hasVisualOverflow && drawn.lineCount == 1)
+        val at = shown.boundsInRoot
+        assertTrue("the code at $at is not inside the menu at $menu", at.width > 0f && menu.contains(at.center))
+        assertTrue("the code at $at is not under the name at ${name.boundsInRoot}", at.top >= name.boundsInRoot.bottom)
+        layouts.clear()
+        name.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+        assertTrue("the name takes ${layouts.single().lineCount} lines", layouts.single().lineCount <= 2)
+        // The longer heading pushed no button off the screen: the focused one (Cancel) is whole on it.
+        val screen = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        val focused = compose.onNode(isFocused()).fetchSemanticsNode().boundsInRoot
+        assertTrue("the focused button at $focused, the screen $screen", focused.bottom <= screen.bottom)
+    }
+
+    private companion object {
+        /** 60 characters, an invented show. */
+        const val LONG_SHOW = "The Remarkable Voyage of the Lighthouse Keepers of the North"
     }
 
     private object DpadMode : InputModeManager {
