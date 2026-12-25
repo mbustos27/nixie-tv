@@ -631,12 +631,12 @@ class SiloHomeTest {
 
             val seeAll = NixieSeeAll(manager, ages, settings)
             for (row in listOf(NixieRowIds.UP_NEXT, NixieRowIds.CONTINUE)) {
-                try {
-                    val short = seeAll.titles(row)
-                    fail("$row: ${short.items.size} titles shown as the whole row")
-                } catch (e: java.io.IOException) {
-                    // the page offers Retry, or keeps what it showed
-                }
+                // a read that failed: the page offers Retry, or keeps what it showed
+                val read = runCatching { seeAll.titles(row) }
+                assertTrue(
+                    "$row: ${read.getOrNull()?.items?.size} titles shown as the whole row",
+                    read.exceptionOrNull() is java.io.IOException,
+                )
             }
 
             // asked again once the pages can be read: the whole row
