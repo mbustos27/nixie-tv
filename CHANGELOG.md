@@ -41,12 +41,13 @@ versions, Glacier's release notes up to that version are kept as the base.
   "Go to show" in its menu, one Up from Cancel.
 
 ### Improved
-- The menu on a Continue watching or Up next card names the episode ("S8 E17") beside the show, and says what
+- The menu on a Continue watching or Up next card names the episode ("S8 E17") under the show, and says what
   Remove or Hide show does only while the focus is on that button. Remove is no longer filled in the accent: the
   focused button is the only filled one.
 - The episode trail is larger, and the episode you are on is written as brightly as the page's other text.
-- Only the button the focus is on is filled with the accent color. Play and the other main buttons keep an outline in
-  that color while the focus is elsewhere, so a page no longer shows two filled buttons.
+- Only the button the focus is on is filled with the accent color. Play and the other main buttons keep a tint and
+  a heavy outline in that color while the focus is elsewhere, so a page no longer shows two filled buttons, and Play
+  does not look like a Favorite or Watched button that is turned on.
 - An episode's number is written one way everywhere: "S3 E4". Up next cards and the top of Home wrote "S1 · E4".
 - On an episode's page, a small arrow at the end of the trail shows that Up leads there while Play has the focus.
 
@@ -70,6 +71,8 @@ versions, Glacier's release notes up to that version are kept as the base.
   covered its lower half.
 - Undo pressed right after Remove from Continue watching keeps the title in the row. It could disappear until Home
   was loaded again. Its place was not lost.
+- See all of Continue watching or Up next on Silo says so, with Retry, when part of the row could not be read. It
+  showed the part it had as if that were the whole row.
 
 ### Known issues
 - On Silo, Up next's one-year limit and the shows that "Shows you're watching again" adds apply only when Silo keeps
@@ -79,16 +82,23 @@ versions, Glacier's release notes up to that version are kept as the base.
 - A DTS-UHD track (DTS:X Profile 2, found in some streaming files, not on Blu-ray) may play without sound on a box
   that has no decoder for it; DTS and DTS-HD play through Nixie's own decoder
 - Silo seek previews are not tried on a real Silo server yet, only on the test server
+- Going from an episode to its show with the trail or the card's menu, and to an episode again, opens a new page
+  each time: Back then steps through every one of them, as "Go to show" did in 1.4.1
+- This build was not run on a real TV box. See "Checked before release"
 
 ### Checked before release
-- 2,167 unit tests pass, and the code checks are clean. New among them: every text drawn over a picture is measured
-  against a white and a black picture in each theme's four palettes, in English, German and Spanish
-- On the Android TV emulator, in Drive-in, Cinematic and Editorial: 115 of 117 checks passed. The first focus of
-  every page kind (4 per theme), the episode trail (5), fewer clicks (5), text and pictures (4), menus (4), Back (8)
-  and rows (9). Seven of them passed on a second run alone, after a first run on a busy computer
-- The two that did not pass are Continue watching's Remove and Undo, in Drive-in and Editorial: after Undo the
-  title is not back in the row. It fails the same way on 1.4.0 and 1.4.1, so it is not from this release
-- Not checked: this build on a real TV box, and Silo seek previews on a real Silo server
+- 2,162 unit tests pass, and the code checks are clean. New among them: every text drawn over a picture is measured
+  against a white and a black picture in each theme's four palettes, in English, German and Spanish, and Play at
+  rest is measured against a button that is turned on
+- Every check below ran on an Android TV emulator, not on a TV. Drive-in and Cinematic passed all 39 each: the
+  first focus of every page kind (4), the episode trail (5), fewer clicks (5), text and pictures (4), menus (4),
+  Back (8) and rows (9). Continue watching's Remove and Undo, which failed in 1.4.0 and 1.4.1, passes
+- Editorial: 11 of its 39 checks ran on the final build and passed (the 4 menus and 7 of Back's 8). The other 28
+  were not run on the final build: the test computer ran out of memory. They passed on the build before the last
+  fixes
+- On a real TV box: a test copy of an earlier build of this release was walked by hand in the three themes, its pages
+  and menus only. The final build was not installed on a box
+- Not checked: Silo seek previews on a real Silo server
 
 ## [1.4.1] - 2026-12-19
 
