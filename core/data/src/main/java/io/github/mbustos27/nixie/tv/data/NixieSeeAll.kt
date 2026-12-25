@@ -10,6 +10,7 @@ import io.github.mbustos27.nixie.tv.silo.SiloHome
 import io.github.mbustos27.nixie.tv.silo.SiloRowTitles
 import io.github.mbustos27.nixie.tv.silo.SiloRows
 import io.github.mbustos27.nixie.tv.silo.UpNextRules
+import java.io.IOException
 import java.time.LocalDateTime
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -49,6 +50,13 @@ class NixieSeeAll @Inject constructor(
                 )
                 val rows = ContinueWatchingRules.rowsOf(titles.resume(), titles.nextUp(), home, now, titles::facts)
                 val (moreUnderWay, moreNext) = titles.nixieMore()
+                // TV 1.4.2: a later page of the row's section failed. Home shows what was read; this page is asked
+                // for every title, and a short list shown as the whole row would hide the rest with no way to ask
+                // again. So it is a read that failed: the page offers Retry, or keeps what it showed.
+                val (shortUnderWay, shortNext) = titles.cutShort()
+                if (if (row == NixieRowIds.CONTINUE) shortUnderWay else shortNext) {
+                    throw IOException("A page of the row could not be read")
+                }
                 if (row == NixieRowIds.CONTINUE) {
                     NixieSeeAllTitles(titles.items(rows.continueWatching), moreUnderWay)
                 } else {

@@ -121,6 +121,12 @@ class SiloRowCards(
     val nextUp: List<SiloCard>,
     val moreContinue: Boolean = false,
     val moreNextUp: Boolean = false,
+    /**
+     * TV 1.4.2: a later page of the row's section could not be read, so the row may be short of titles Silo holds.
+     * Home shows what it has; See all, which is asked for all of them, takes it as a read that failed.
+     */
+    val continueCutShort: Boolean = false,
+    val nextUpCutShort: Boolean = false,
 )
 
 /**
@@ -170,6 +176,9 @@ class SiloRowTitles(
     override suspend fun nextUp(): List<SiloCard> = cards().nextUp
 
     override suspend fun nixieMore(): Pair<Boolean, Boolean> = cards().let { it.moreContinue to it.moreNextUp }
+
+    /** TV 1.4.2: whether a later page of Continue watching's (first) or Up next's (second) section failed. */
+    suspend fun cutShort(): Pair<Boolean, Boolean> = cards().let { it.continueCutShort to it.nextUpCutShort }
 
     override suspend fun items(titles: List<SiloCard>): List<MediaItem> = screen(titles.map(mapper::item))
 
@@ -352,12 +361,15 @@ object SiloHome {
             continuing.full && (taken == null || nextRow().full)
         }
         val next = nextRow()
+        // TV 1.4.2: a page of Up next's own section failed (the combined section's is Continue watching's read)
+        var nextFailed = taken != null && unreadContinue == null
         val moreNextUp = if (taken != null) {
             // what is left unread may hold next episodes too: See all reads on. Not beside an empty Up next (See all
             // may find none), and not for a page that failed
             next.cut || (unreadContinue == true && next.cards.isNotEmpty())
         } else {
             val unreadNext = readOn(silo, ids.nextUp, listed.nextUp, next, SECTION_PAGES_MOST) { next.full }
+            nextFailed = unreadNext == null
             next.cut || (unreadNext != false && next.full)
         }
         val cards = SiloRowCards(
@@ -365,6 +377,9 @@ object SiloHome {
             next.cards,
             moreContinue = continuing.cut || (unreadContinue != false && continuing.full),
             moreNextUp = moreNextUp,
+            // a row that is full has all it was asked for, whatever the page behind it did
+            continueCutShort = unreadContinue == null && !continuing.full,
+            nextUpCutShort = nextFailed && !next.full,
         )
         SiloHides.note(silo, cards.continueWatching) // TV 1.2 (B8): each card's progress_updated_at, for its hide
         // Settings' year and its added shows watched again only beside Silo's own Next Up row (they read the finished
@@ -453,8 +468,9 @@ object SiloHome {
         private fun otherRowHas(card: SiloCard) =
             elsewhere != null && (card.contentId in elsewhere || card.seriesId in elsewhere)
 
-        // a card Silo lists to watch next, with nothing to resume
-        private fun nextEpisode(card: SiloCard) =
+        // an episode Silo lists to watch next, with nothing to resume. TV 1.4.2: an episode only: a film with no
+        // position on a Silo that sends no item_source is no next episode, and stays in Continue watching (as in 1.4.1)
+        private fun nextEpisode(card: SiloCard) = SiloMapper.kindOf(card.type) == ItemKind.Episode &&
             (card.itemSource ?: source(card)) == NEXT_UP && SiloUserData.of(card).positionMs <= 0
 
         // the next episode of a show watched again: marked watched, with nothing to resume
@@ -820,6 +836,8 @@ object SiloHome {
             nextUp + again,
             cards.moreContinue,
             cards.moreNextUp,
+            cards.continueCutShort,
+            cards.nextUpCutShort,
         )
         return Ruled(ruled, cards.nextUp.size - nextUp.size, again.size)
     }

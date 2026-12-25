@@ -596,6 +596,55 @@ class SiloHomeTest {
         assertEquals(listOf("next_up"), cards.nextUp.map { it.itemSource })
     }
 
+    // TV 1.4.2 (the review's finding 3): only an episode is a next episode
+    @Test
+    fun `a film with no position on a Silo with no item_source is no next episode, and stays in Continue watching`() =
+        runBlocking {
+            silo.movie(1, position = 600.0)
+            silo.movie(2) // listed with nothing to resume
+            silo.episode(81189, 1, 3)
+            silo.nextUp += listOf("movie-tmdb-2", "episode-tvdb-81189-1-3")
+            silo.noItemSource = true // an older Silo
+
+            val cards = SiloHome.rowCards(session())
+            assertEquals(listOf("movie-tmdb-1", "movie-tmdb-2"), cards.continueWatching.map { it.contentId })
+            assertEquals("episodes only", listOf("episode-tvdb-81189-1-3"), cards.nextUp.map { it.contentId })
+        }
+
+    // TV 1.4.2 (the review's finding 4): a later page failing is a failed read for See all, and Home keeps what it read
+    @Test
+    fun `See all takes a later page that failed as a read that failed, never a short row shown as the whole`() =
+        runBlocking {
+            // the first read gives 5 films under way and 15 of 300 next episodes; every page after it fails
+            repeat(5) { silo.movie(it + 1, position = 60.0) }
+            repeat(300) { n ->
+                silo.episode(5000 + n, 1, 2)
+                silo.nextUp += "episode-tvdb-${5000 + n}-1-2"
+            }
+            silo.sectionCap = 20
+            silo.routes["GET /api/v2/catalog"] = { HomeSilo.problem(500, "internal") }
+
+            val home = SiloHome.rowCards(session())
+            assertEquals("Home shows what the first read gave", 15, home.nextUp.size)
+            assertEquals(5, home.continueWatching.size)
+            assertTrue("and knows both rows may be short", home.nextUpCutShort && home.continueCutShort)
+
+            val seeAll = NixieSeeAll(manager, ages, settings)
+            for (row in listOf(NixieRowIds.UP_NEXT, NixieRowIds.CONTINUE)) {
+                try {
+                    val short = seeAll.titles(row)
+                    fail("$row: ${short.items.size} titles shown as the whole row")
+                } catch (e: java.io.IOException) {
+                    // the page offers Retry, or keeps what it showed
+                }
+            }
+
+            // asked again once the pages can be read: the whole row
+            silo.routes.clear()
+            assertEquals(SiloRows.SEE_ALL_MOST, seeAll.titles(NixieRowIds.UP_NEXT).items.size)
+            assertFalse(SiloHome.rowCards(session()).nextUpCutShort)
+        }
+
     @Test
     fun `a row of titles under way only leaves Up next empty, and its line says none shown`() = runBlocking {
         val lines = java.util.concurrent.CopyOnWriteArrayList<String>()
