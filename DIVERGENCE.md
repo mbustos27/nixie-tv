@@ -1040,3 +1040,23 @@ Nixie's own: the season's chip as a landing in `detail/CardReturn.kt` (`NIXIE_LA
 | `app/.../detail/DetailScreen.kt` (`PlayButtons`, `SeasonChips`, `TrackChips`) | `PlayButtons` works its label out under `key(PLAY_LABEL_KEY)` before `ActionButton`; `SeasonChips` marks the landing season's chip with `cardReturn`; `TrackChips` measures with `nixieChipWidths` and places only the chips that fit (`nixieHasTrackChips`, `MIN_CHIP`) | Without a group of its own, the label's words coming from another branch (the next episode or the progress arriving after the page) took the Play button out and drew it anew, and the focus it held went to Favorite, or on an episode's page to the show's crumb; the landing as above; two track chips stood as empty boxes when the row had no room left |
 | `app/.../detail/DetailViewModel.kt` | `nixieLandOn` is the season's landing key when the route names a season and no episode; `nixieLandSeason` | The show crumb's landing |
 | `app/.../ui/Backdrop.kt` (`DetailBackdrop`) | `episode` parameter: `slots.item.episodeBackdrop`, else `backdrop` | As above |
+
+## One accent shape, the first-focus rule, one episode code, pictures whole (a second walk on a TV, 2026-12-24, TV 1.4.2)
+
+Nixie's own: `designsystem/NixiePrimaryRest.kt` (`NixiePrimary`, the token `NixieTokens.primaryRestWash`),
+`designsystem/NixiePictureRoom.kt` (`LocalNixieHeroRoom`, `NixiePictureMark`, the slot `ItemSlots.pictureAt`), the one
+episode code in `play/PlayLabelText.kt` (`episodeCodeText(season, episode)`), the trail's mark in
+`detail/EpisodeTrailLine.kt` (`trailHintFrom`, `EpisodeTrailTags.HINT`), and the fit of Drive-in's outdoor screen and
+Editorial's plate into Home's room over the rows (`DriveInScene.kt`, `EditorialSlots.kt`, `home/NixieHomePage.kt`).
+Checks: `FirstFocusGate`, `TextFitGate` (the mark, Home's picture over the first row), `TextOverPicturesTest`,
+`PrimaryRestTest`, `EpisodeCodeFormTest`, `EpisodeTrailScreenTest`.
+
+| File | Change | Why |
+|---|---|---|
+| `core/designsystem/.../ActionButton.kt`, `core/designsystem/.../Controls.kt` (`PillButton`) | A primary button that does not have the focus takes its fill, rule and words from `NixiePrimary.rest(accent)` when the theme gives a wash (`primaryRestWash`); the pill's badge follows. Glacier's own look (no wash) keeps its accent-deep fill | Play stayed filled in the accent while the focus was on a chip or a card, so a page showed two accent shapes and the eye could not tell which one OK would press. The focus is the only shape filled with the accent |
+| `app/.../player/PlayerOsd.kt` (`LabelButton`), `app/.../player/PlayerPrompts.kt` (`CardButton`) | The same for the player's "Play movie" and the cards' main choice | As above: the two other buttons that were filled at rest |
+| `app/.../detail/PersonScreen.kt` | The page's first focus (`favoriteFocus`) is on "Search library", with or without a person id; Favorite no longer holds it | The first-focus rule: no page opens on a control that changes something. A person's page opened on Favorite |
+| `app/.../detail/CollectionDetail.kt` | Favorite never holds the first focus: with nothing to play, the first title's card takes it once the titles are in (`nixieFirstCard`, `requestFocusWhenReady`), and none is given before | As above: a collection with nothing to play, and any collection while its titles loaded, opened on Favorite |
+| `app/.../ui/MediaFormat.kt` (`episodeText`), `app/.../detail/CollectionDetail.kt`, `app/.../favorites/FavoritesScreen.kt`, `app/.../home/HomeScreen.kt` (`continueSubtitle`) | `episodeCodeText(season, episode)` in place of `R.string.episode_short` | An episode's place was written three ways ("S3 E4 · 5 min left", "S1 · E4 · title", "S3 E4"). One form, the one the released app used most: "S3 E4" (German "S3 F4", Spanish "T3 E4"). Glacier's string stays in its file, unread |
+| `app/.../detail/DetailScreen.kt` (`EpisodeDetail`) | `.trailHintFrom(nixieTrailFocus)` on the button row | Nothing on screen said that Up from Play leads to the trail: while a button has the focus the line shows a small chevron up at its end (no words; its room is always kept) |
+| `app/.../detail/DetailScreen.kt` (`MediaDetail`) | `NixiePictureMark(MEDIA_BACKDROP, ...)` after the list, moved with the backdrop's scroll | The page's list lies over its backdrop, so a device leaves the theme's picture set apart out of what it reports and the gate could not hold the page's text clear of it. The mark is a node with a tag alone, at the picture's place (`ItemSlots.pictureAt`): it draws nothing and takes no key |

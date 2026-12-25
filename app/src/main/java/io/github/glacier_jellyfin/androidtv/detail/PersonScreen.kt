@@ -326,18 +326,15 @@ fun PersonScreen(onNavigate: (UiEvent.Navigate) -> Unit, viewModel: PersonViewMo
                                                 contentDescription = stringResource(
                                                     if (person.isFavorite) R.string.action_unfavorite else R.string.action_favorite,
                                                 ),
-                                                modifier = Modifier.focusRequester(favoriteFocus),
                                             )
                                         }
+                                        // Nixie (TV 1.4.2): the page opens on Search library, never on Favorite: a
+                                        // first OK must not change anything (the first-focus rule, FirstFocusGate).
                                         ActionButton(
                                             onClick = viewModel::searchLibrary,
                                             label = stringResource(R.string.person_search),
                                             icon = GlacierIcons.Search,
-                                            modifier = if (person.id == null) {
-                                                Modifier.focusRequester(favoriteFocus)
-                                            } else {
-                                                Modifier
-                                            },
+                                            modifier = Modifier.focusRequester(favoriteFocus),
                                         )
                                     }
                                 }

@@ -76,12 +76,21 @@ class TextFitGate {
     @Test fun text_isNeverLaidOverAPictureSetApart() {
         Pages.home()
         val over = mutableListOf<String>()
-        over += overThePicture("Home's top block", wanted = Gate.theme == Gate.DEFAULT_THEME)
+        // TV 1.4.2: Editorial's plate is a picture set apart too, and on Home neither may reach under the first row's
+        // cards (they covered the lower half of both).
+        over += overThePicture("Home's top block", wanted = Gate.theme in HOME_PICTURES)
+        Screen.tagged(PICTURE)?.let { picture ->
+            if (Bar.focused()) Keys.go { Keys.down() }
+            val card = focus().bounds
+            check(card != null && picture.bottom <= card.top) {
+                "Home's first row (its focused card at ${card?.toShortString()}) covers the top picture at ${picture.toShortString()}"
+            }
+        }
         Pages.library(Pages.SHOWS_ENTRY, Pages.SHOWS)
         Pages.openLongShow()
-        // A page's list lies over its backdrop, and the device then leaves the picture out of what it reports: measured
-        // here when it is reported, and on every run by EpisodeTrailScreenTest (the page itself, in three languages).
-        over += overThePicture("the long show's page", wanted = false)
+        // A page's list lies over its backdrop, and the device then leaves the picture out of what it reports: the page
+        // lays a mark at the picture's place over the list (TV 1.4.2, NixiePictureMark), which is reported.
+        over += overThePicture("the long show's page", wanted = Gate.theme == Gate.DEFAULT_THEME, tag = PICTURE_MARK)
         Pages.season(1)
         Remote.ok()
         check(waitUntil(PAGE_MS) { Screen.shows("Go to Season 1") }) { "OK on a season 1 episode did not open its page" }
@@ -91,11 +100,11 @@ class TextFitGate {
     }
 
     /** The texts drawn over the picture set apart on this screen; [wanted] when the run's theme has one here. */
-    private fun overThePicture(where: String, wanted: Boolean): List<String> {
+    private fun overThePicture(where: String, wanted: Boolean, tag: String = PICTURE): List<String> {
         var picture: Rect? = null
-        waitUntil(PICTURE_MS) { Screen.tagged(PICTURE).also { picture = it } != null || !wanted }
+        waitUntil(PICTURE_MS) { Screen.tagged(tag).also { picture = it } != null || !wanted }
         val at = picture ?: run {
-            check(!wanted) { "$where shows no picture set apart ('$PICTURE'): the check has nothing to measure" }
+            check(!wanted) { "$where shows no picture set apart ('$tag'): the check has nothing to measure" }
             return emptyList()
         }
         return TextFit.texts().filter { Rect.intersects(it.bounds, at) }
@@ -124,5 +133,11 @@ class TextFitGate {
 
         /** The app's tag on a theme's picture set apart from the text (NIXIE_SET_APART_PICTURE_TAG). */
         const val PICTURE = "nixie-set-apart-picture"
+
+        /** The mark at that picture's place on a page whose list lies over it (NIXIE_SET_APART_PICTURE_MARK_TAG). */
+        const val PICTURE_MARK = "nixie-set-apart-picture-mark"
+
+        /** The themes that stand a picture apart on Home: Drive-in's outdoor screen, Editorial's plate. */
+        val HOME_PICTURES = setOf("DriveIn", "Editorial")
     }
 }

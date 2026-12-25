@@ -52,6 +52,7 @@ import io.github.glacier_jellyfin.androidtv.ui.PageEdge
 import io.github.glacier_jellyfin.androidtv.ui.PosterCard
 import io.github.glacier_jellyfin.androidtv.ui.UiEvent
 import io.github.glacier_jellyfin.androidtv.ui.yearText
+import io.github.mbustos27.nixie.tv.play.episodeCodeText
 
 /** Everything marked with the heart: a row per kind, empty kinds left out. */
 @OptIn(ExperimentalComposeUiApi::class)
@@ -238,7 +239,7 @@ private fun episodeLine(item: MediaItem): String {
     val season = item.seasonNumber
     val episode = item.episodeNumber
     val number = if (season != null && episode != null) {
-        stringResource(R.string.episode_short, season, episode)
+        episodeCodeText(season, episode) // Nixie (TV 1.4.2): one form everywhere
     } else {
         null
     }

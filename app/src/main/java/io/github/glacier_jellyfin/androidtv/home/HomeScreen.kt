@@ -73,6 +73,7 @@ import io.github.mbustos27.nixie.tv.home.rememberFocusHandoff
 import io.github.mbustos27.nixie.tv.home.rememberReturns
 import io.github.mbustos27.nixie.tv.home.requestFocusHeld
 import io.github.mbustos27.nixie.tv.home.requestFocusWhenReady
+import io.github.mbustos27.nixie.tv.play.episodeCodeText
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -456,7 +457,8 @@ internal fun continueSubtitle(item: MediaItem): String { // Nixie (tv-home-two-r
             stringResource(R.string.nixie_next_episode_line, season, episode)
 
         item.kind == ItemKind.Episode && season != null && episode != null ->
-            listOfNotNull(stringResource(R.string.episode_short, season, episode), item.title).joinToString(" · ")
+            // Nixie (TV 1.4.2): one form everywhere
+            listOfNotNull(episodeCodeText(season, episode), item.title).joinToString(" · ")
 
         left != null -> stringResource(R.string.minutes_left, left)
 

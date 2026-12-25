@@ -67,6 +67,7 @@ import io.github.glacier_jellyfin.androidtv.core.designsystem.LeftToRight
 import io.github.glacier_jellyfin.androidtv.core.designsystem.LocalAccent
 import io.github.glacier_jellyfin.androidtv.core.designsystem.PillShape
 import io.github.glacier_jellyfin.androidtv.ui.seasonLabel
+import io.github.mbustos27.nixie.tv.designsystem.NixiePrimary
 import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
 import io.github.mbustos27.nixie.tv.designsystem.asAccentText
 import io.github.mbustos27.nixie.tv.play.rememberEndsAtClock
@@ -523,6 +524,8 @@ internal fun LabelButton(
         modifier = modifier,
         contentAlignment = Alignment.Center,
     ) { focused ->
+        // Nixie (TV 1.4.2): at rest a primary button is not filled with the accent (NixiePrimary); the focus alone is.
+        val nixieRest = NixiePrimary.rest(accent.main).takeIf { primary && !focused }
         Row(
             Modifier
                 .height(62.dp)
@@ -531,7 +534,7 @@ internal fun LabelButton(
                     if (focused) {
                         accent.main
                     } else if (primary) {
-                        accent.deep
+                        nixieRest?.fill ?: accent.deep
                     } else {
                         OsdGlass
                     },
@@ -541,7 +544,7 @@ internal fun LabelButton(
                     if (focused) {
                         accent.main
                     } else if (primary) {
-                        accent.deep
+                        nixieRest?.border ?: accent.deep
                     } else {
                         GlacierColors.GlassBorder2
                     },
@@ -552,7 +555,7 @@ internal fun LabelButton(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
-            val color = if (focused || primary) GlacierColors.OnAccent else GlacierColors.Ice
+            val color = nixieRest?.content ?: if (focused || primary) GlacierColors.OnAccent else GlacierColors.Ice
             Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(23.dp))
             Text(label, style = GlacierText.body(19, FontWeight.SemiBold), color = color)
         }

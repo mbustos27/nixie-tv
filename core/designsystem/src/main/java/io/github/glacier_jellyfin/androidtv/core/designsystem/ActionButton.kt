@@ -24,6 +24,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
+import io.github.mbustos27.nixie.tv.designsystem.NixiePrimary
 
 /**
  * Action button on detail and spotlight surfaces (`actBtn()` in the design):
@@ -46,20 +47,22 @@ fun ActionButton(
     val accent = LocalAccent.current
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
+    // Nixie (TV 1.4.2): at rest a primary button is not filled with the accent (NixiePrimary); the focus alone is.
+    val nixieRest = NixiePrimary.rest(accent.main).takeIf { primary && !focused }
     val background = when {
         focused -> accent.main
-        primary -> accent.deep
+        primary -> nixieRest?.fill ?: accent.deep
         on -> accent.main.copy(alpha = 0.26f)
         else -> accent.main.copy(alpha = 0.12f)
     }
     val border = when {
         focused -> accent.main
-        primary -> accent.deep
+        primary -> nixieRest?.border ?: accent.deep
         on -> accent.main
         else -> accent.main.copy(alpha = 0.4f)
     }
     // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
-    val foreground = if (focused || primary) GlacierColors.OnAccent else GlacierColors.Ice
+    val foreground = nixieRest?.content ?: if (focused || primary) GlacierColors.OnAccent else GlacierColors.Ice
     Row(
         modifier = modifier
             .focusScale(focused)

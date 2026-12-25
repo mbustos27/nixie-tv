@@ -29,6 +29,8 @@ val EditorialTokens = NixieTokens(
     accentMain = EditorialPalette.Pink,
     accentDeep = EditorialPalette.AccentDeep,
     radius = 8.dp,
+    // TV 1.4.2: a primary button at rest (a ruled box with a flat tint, as the theme's chips); the focus is the only accent fill.
+    primaryRestWash = 0.16f,
     pill = EditorialShape,
     focus = FocusLook(
         inner = EditorialPalette.Paper,

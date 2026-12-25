@@ -136,7 +136,8 @@ class EditorialScreensTest {
         assertTrue("a paper rule on the focused button", paperAt >= 0)
         assertTrue("a pink band outside it", focused.take(paperAt).any(::isPink))
 
-        val rest = (370 until 432).map { shot.getPixel(240, it) }
+        // Left of the label: at rest a primary button's words are the theme's light ink (TV 1.4.2), not a rule.
+        val rest = (370 until 432).map { shot.getPixel(210, it) }
         assertTrue("no paper around the button at rest", rest.none(::isPaper))
     }
 

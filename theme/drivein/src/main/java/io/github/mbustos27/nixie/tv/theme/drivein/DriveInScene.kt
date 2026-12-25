@@ -29,6 +29,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import io.github.mbustos27.nixie.tv.designsystem.NIXIE_SET_APART_PICTURE_TAG
+import io.github.mbustos27.nixie.tv.designsystem.NixieHeroRoom
+import io.github.mbustos27.nixie.tv.designsystem.NixiePictureAt
 import io.github.mbustos27.nixie.tv.designsystem.nixieStill
 import kotlin.random.Random
 
@@ -184,6 +186,18 @@ private object Screen {
     /** The frame round the screen, and the clear ground kept between it and the page's text. */
     const val FRAME = 12
     const val TEXT_GAP = 28
+
+    /** TV 1.4.2, Home: the screen starts under the top bar and keeps this clear above the first row. */
+    const val ROOM_TOP = 120
+    const val ROOM_GAP = 22
+}
+
+/** TV 1.4.2: where the outdoor screen's picture stands on an item page with a [height] dp backdrop (ItemSlots.pictureAt). */
+internal fun driveInPictureAt(height: Int): NixiePictureAt {
+    val k = height / Screen.HERO_HEIGHT.toFloat()
+    val h = Screen.HEIGHT * k
+    val w = h * 16f / 9f
+    return NixiePictureAt(Screen.RIGHT - w, Screen.TOP * k, w, h)
 }
 
 /**
@@ -215,13 +229,24 @@ internal fun BoxScope.DriveInHero(
      * beside its still: the dusk alone, shaded all the way across.
      */
     screen: Boolean = true,
+    /**
+     * TV 1.4.2: Home's room for the screen (LocalNixieHeroRoom). The screen is fitted into it, whole, with the lot's
+     * horizon drawn up under it; while the room is not known the lot is drawn without the screen. Null: the grid's
+     * own size (the item pages).
+     */
+    room: NixieHeroRoom? = null,
 ) {
-    val k = height / Screen.HERO_HEIGHT.toFloat()
+    val fitted = room?.pictureHeight(Screen.ROOM_TOP, Screen.ROOM_GAP, most = Screen.HEIGHT)
+    // The screen stands: not on an episode's page, and on Home only once its room is known and holds it.
+    val stands = screen && (room == null || fitted != null)
+    val k = fitted?.let { it / Screen.HEIGHT.toFloat() } ?: (height / Screen.HERO_HEIGHT.toFloat())
+    // The grid's rows, moved so a fitted screen starts right under the top bar.
+    val shift = if (fitted != null) Screen.ROOM_TOP - Screen.TOP * k else 0f
     val screenHeight = Screen.HEIGHT * k
     val screenWidth = screenHeight * 16f / 9f
     val screenLeft = Screen.RIGHT - screenWidth
-    val screenTop = Screen.TOP * k
-    val horizonAt = Screen.HORIZON * k
+    val screenTop = Screen.TOP * k + shift
+    val horizonAt = Screen.HORIZON * k + shift
     // TV 1.4 (speed): the scene is still, so it is drawn once into a layer of its own, not on every frame.
     Canvas(Modifier.matchParentSize().nixieStill()) {
         val horizon = horizonAt.dp.toPx()
@@ -240,6 +265,18 @@ internal fun BoxScope.DriveInHero(
                     0f to Dusk.night.copy(alpha = 0.86f),
                     0.32f to Dusk.night.copy(alpha = 0.72f),
                     1f to Dusk.night.copy(alpha = 0.6f),
+                ),
+            )
+            if (fadeFoot) fadeFoot(horizon)
+            return@Canvas
+        }
+        if (!stands) {
+            // Home, its room not known yet (or too small for a screen): the lot and the text's shade, no screen.
+            drawRect(
+                Brush.horizontalGradient(
+                    0f to Dusk.night.copy(alpha = 0.86f),
+                    0.32f to Dusk.night.copy(alpha = 0.6f),
+                    0.52f to Color.Transparent,
                 ),
             )
             if (fadeFoot) fadeFoot(horizon)
@@ -285,7 +322,7 @@ internal fun BoxScope.DriveInHero(
         )
         if (fadeFoot) fadeFoot(horizon)
     }
-    if (!screen) return
+    if (!stands) return
     Box(
         Modifier
             .offset(screenLeft.dp, screenTop.dp)

@@ -35,6 +35,8 @@ val CinematicTokens = NixieTokens(
     accentMain = CinematicPalette.Pink,
     accentDeep = CinematicPalette.DeepRose,
     radius = CinematicRadius,
+    // TV 1.4.2: a primary button at rest (lit glass, tinted); the focus is the only accent fill.
+    primaryRestWash = 0.28f,
     pill = CinematicShape,
     focus = FocusLook(
         inner = CinematicPalette.Rim,

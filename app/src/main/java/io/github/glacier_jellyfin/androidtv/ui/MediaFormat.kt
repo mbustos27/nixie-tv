@@ -7,6 +7,7 @@ import io.github.glacier_jellyfin.androidtv.core.data.media.HdrFormat
 import io.github.glacier_jellyfin.androidtv.core.data.media.ItemKind
 import io.github.glacier_jellyfin.androidtv.core.data.media.MediaItem
 import io.github.glacier_jellyfin.androidtv.core.data.media.VideoQuality
+import io.github.mbustos27.nixie.tv.play.episodeCodeText
 import java.util.Locale
 
 /** "2 h 8 min" / "2 Std. 8 Min.", or minutes only below an hour. */
@@ -57,12 +58,12 @@ fun yearText(item: MediaItem): String? {
     }
 }
 
-/** "S2 · F4" for episodes, null otherwise. */
+/** "S2 E4" for episodes, null otherwise. Nixie (TV 1.4.2): written the one way, by [episodeCodeText]. */
 @Composable
 fun episodeText(item: MediaItem): String? {
     val season = item.seasonNumber ?: return null
     val episode = item.episodeNumber ?: return null
-    return stringResource(R.string.episode_short, season, episode)
+    return episodeCodeText(season, episode) // Nixie (TV 1.4.2): one form everywhere, not "S2 · E4"
 }
 
 /** "Season 2"; season 0 holds a show's specials and is named so. */

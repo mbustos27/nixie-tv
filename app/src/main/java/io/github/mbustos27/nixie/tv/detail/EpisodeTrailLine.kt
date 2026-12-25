@@ -3,15 +3,22 @@
 package io.github.mbustos27.nixie.tv.detail
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -19,9 +26,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import io.github.glacier_jellyfin.androidtv.R
 import io.github.glacier_jellyfin.androidtv.core.designsystem.GlacierColors
+import io.github.glacier_jellyfin.androidtv.core.designsystem.GlacierIcons
 import io.github.glacier_jellyfin.androidtv.core.designsystem.GlacierText
 import io.github.glacier_jellyfin.androidtv.navigation.DetailRoute
 import io.github.glacier_jellyfin.androidtv.ui.FilterChip
@@ -45,11 +54,21 @@ object EpisodeTrailTags {
     const val SHOW = "nixie-trail-show"
     const val SEASON = "nixie-trail-season"
     const val EPISODE = "nixie-trail-episode"
+
+    /** TV 1.4.2: the mark that says Up leads here, drawn while the page's buttons have the focus. */
+    const val HINT = "nixie-trail-hint"
 }
 
 /** The trail's focus: each crumb's requester, which also takes the focus back when Back returns from its page. */
 @Stable
 class EpisodeTrailFocus internal constructor(val show: ReturnFocus, val season: ReturnFocus) {
+    /**
+     * TV 1.4.2: the page's buttons have the focus ([trailHintFrom]); the line then shows its mark, a small chevron up
+     * at its end. Nothing on screen said that Up from Play leads to the trail.
+     */
+    var buttonsFocused by mutableStateOf(false)
+        internal set
+
     /** Where Up from the page's buttons lands: the season, else the show; null when [trail] has no step. */
     fun entry(trail: EpisodeTrail): FocusRequester? = when {
         trail.season != null -> season.requester
@@ -64,6 +83,9 @@ fun rememberEpisodeTrailFocus(): EpisodeTrailFocus {
     val season = rememberReturnFocus()
     return remember(show, season) { EpisodeTrailFocus(show, season) }
 }
+
+/** TV 1.4.2: on the page's button row, tells [focus] whether a button has the focus (the trail's mark). */
+fun Modifier.trailHintFrom(focus: EpisodeTrailFocus): Modifier = onFocusChanged { focus.buttonsFocused = it.hasFocus }
 
 /** What a season's crumb shows: "Season 3", "Specials" for season 0, "Season" when it has no number. */
 @Composable
@@ -141,6 +163,17 @@ fun EpisodeTrailLine(
                 modifier = Modifier.testTag(EpisodeTrailTags.EPISODE),
             )
         }
+        // TV 1.4.2: its room is always kept, so the line does not move when the mark comes and goes; no words.
+        Box(Modifier.size(HINT_SIZE.dp), contentAlignment = Alignment.Center) {
+            if (focus.buttonsFocused) {
+                Icon(
+                    GlacierIcons.ChevronDown,
+                    contentDescription = null,
+                    tint = GlacierColors.Mist,
+                    modifier = Modifier.size(HINT_SIZE.dp).rotate(HALF_TURN).testTag(EpisodeTrailTags.HINT),
+                )
+            }
+        }
     }
 }
 
@@ -187,3 +220,5 @@ internal const val CRUMB_HEIGHT = 50
 internal const val CRUMB_FONT = 19
 internal const val SEPARATOR_FONT = 24
 private const val CRUMB_GAP = 14
+private const val HINT_SIZE = 22
+private const val HALF_TURN = 180f

@@ -52,6 +52,12 @@ data class NixieTokens(
     val displayFont: FontFamily? = null,
     /** How much a focused element grows (Glacier's 1.07); NaN keeps Glacier's. Added 2026-11-21 for Cinematic's 1.1. */
     val focusZoom: Float = Float.NaN,
+    /**
+     * TV 1.4.2: how much of the accent washes a primary button at rest, 0 to 1 over the page's ground
+     * ([NixiePrimary]); NaN keeps Glacier's fill in the accent's deep shade. With it the focus is the only shape
+     * filled with the accent.
+     */
+    val primaryRestWash: Float = Float.NaN,
 ) {
     /** Whether the theme brings its own accent, so the profile's accent choice does not show. */
     val ownAccent: Boolean get() = accentMain != Color.Unspecified

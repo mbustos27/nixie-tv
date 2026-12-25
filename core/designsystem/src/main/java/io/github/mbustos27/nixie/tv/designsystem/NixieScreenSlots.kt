@@ -112,6 +112,12 @@ class ItemSlots(
     val episodeBackdrop: (
         @Composable BoxScope.(imageUrl: String?, height: Int, artwork: Artwork) -> Unit
     )? = null,
+
+    /**
+     * TV 1.4.2: where [backdrop] stands its picture set apart on a movie's or show's page, for a [height] dp backdrop
+     * (NixiePictureMark, which lets the gate hold the page's text clear of it); null: no picture set apart.
+     */
+    val pictureAt: ((height: Int) -> NixiePictureAt)? = null,
 )
 
 /**

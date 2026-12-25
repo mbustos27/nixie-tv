@@ -55,6 +55,7 @@ import io.github.glacier_jellyfin.androidtv.core.designsystem.GlacierText
 import io.github.glacier_jellyfin.androidtv.core.designsystem.LocalAccent
 import io.github.glacier_jellyfin.androidtv.core.designsystem.PillShape
 import io.github.glacier_jellyfin.androidtv.ui.Artwork
+import io.github.mbustos27.nixie.tv.designsystem.NixiePrimary
 import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
 import io.github.mbustos27.nixie.tv.designsystem.asAccentText
 import io.github.mbustos27.nixie.tv.designsystem.nixiePanelChrome
@@ -354,6 +355,8 @@ private fun CardButton(
 ) {
     val accent = LocalAccent.current
     GlacierClickable(onClick = onClick, shape = PillShape, modifier = modifier) { focused ->
+        // Nixie (TV 1.4.2): at rest a primary button is not filled with the accent (NixiePrimary); the focus alone is.
+        val nixieRest = NixiePrimary.rest(accent.main).takeIf { primary && !focused }
         Box(
             Modifier
                 .height(56.dp)
@@ -362,12 +365,16 @@ private fun CardButton(
                     if (focused) {
                         accent.main
                     } else if (primary) {
-                        accent.deep
+                        nixieRest?.fill ?: accent.deep
                     } else {
                         Color.Transparent
                     },
                 )
-                .border(2.dp, if (focused) accent.main else GlacierColors.GlassBorder2, PillShape)
+                .border(
+                    2.dp,
+                    if (focused) accent.main else nixieRest?.border ?: GlacierColors.GlassBorder2,
+                    PillShape,
+                )
                 .padding(horizontal = 24.dp),
             contentAlignment = Alignment.Center,
         ) {
@@ -375,7 +382,7 @@ private fun CardButton(
                 text,
                 style = GlacierText.body(19, FontWeight.SemiBold),
                 // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
-                color = if (focused || primary) GlacierColors.OnAccent else GlacierColors.Ice,
+                color = nixieRest?.content ?: if (focused || primary) GlacierColors.OnAccent else GlacierColors.Ice,
                 maxLines = 1,
             )
         }

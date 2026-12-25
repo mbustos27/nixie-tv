@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.mbustos27.nixie.tv.theme.drivein
 
+import io.github.mbustos27.nixie.tv.designsystem.LocalNixieHeroRoom
 import io.github.mbustos27.nixie.tv.designsystem.NixieSlots
 
 /**
@@ -14,7 +15,8 @@ val DriveInSlots = NixieSlots(
     topBarChrome = { driveInBar() },
     topBarEntry = ::driveInEntry,
     rowHeader = { title, subtitle, modifier -> DriveInRowHeader(title, subtitle, modifier) },
-    heroBackdrop = { imageUrl, artwork -> DriveInHero(imageUrl, artwork) },
+    // TV 1.4.2: on Home the screen is fitted into the room over the rows (LocalNixieHeroRoom).
+    heroBackdrop = { imageUrl, artwork -> DriveInHero(imageUrl, artwork, room = LocalNixieHeroRoom.current) },
     quickConnectCode = { code, length -> DriveInQuickConnectCode(code, length) },
     setupBackdrop = { DriveInLot() },
     browse = DriveInBrowse,

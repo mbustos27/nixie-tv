@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -31,14 +32,18 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.tv.material3.Text
+import io.github.mbustos27.nixie.tv.designsystem.LocalNixieHeroRoom
+import io.github.mbustos27.nixie.tv.designsystem.NIXIE_SET_APART_PICTURE_TAG
 import io.github.mbustos27.nixie.tv.designsystem.NavEntryLook
 import io.github.mbustos27.nixie.tv.designsystem.NixieSlots
 
@@ -63,6 +68,9 @@ object EditorialHero {
 
     /** The sunset rule across the plate's top edge. */
     const val RULE_HEIGHT = 6
+
+    /** TV 1.4.2, Home: the plate keeps this clear above the first row (LocalNixieHeroRoom). */
+    const val ROOM_GAP = 22
 }
 
 /** The ground: ink darkening towards the bottom, under the sunset rule along the top edge. */
@@ -173,19 +181,34 @@ fun EditorialKicker(text: String) {
     )
 }
 
-/** Home's hero: ink where the text stands, the picture in a framed plate (see [EditorialHero]). */
+/**
+ * Home's hero: ink where the text stands, the picture in a framed plate (see [EditorialHero]). TV 1.4.2: on Home the
+ * plate is fitted, whole, into the room over the rows (LocalNixieHeroRoom; the first row covered its lower half), and
+ * is not drawn until that room is known.
+ */
+@OptIn(ExperimentalComposeUiApi::class) // testTagsAsResourceId
 private val EditorialHeroBackdrop: @Composable BoxScope.(
     String?,
     @Composable (String?, Modifier) -> Unit,
-) -> Unit = { imageUrl, artwork ->
+) -> Unit = plate@{ imageUrl, artwork ->
     Box(Modifier.matchParentSize().background(EditorialPalette.Ink))
+    val room = LocalNixieHeroRoom.current
+    val plateHeight = if (room == null) {
+        EditorialHero.PLATE_HEIGHT
+    } else {
+        room.pictureHeight(EditorialHero.PLATE_TOP, EditorialHero.ROOM_GAP, most = EditorialHero.PLATE_HEIGHT)
+            ?: return@plate
+    }
     Box(
         Modifier
             .align(Alignment.TopEnd)
             .padding(top = EditorialHero.PLATE_TOP.dp, end = EditorialHero.PLATE_END.dp)
-            .size(EditorialHero.PLATE_WIDTH.dp, EditorialHero.PLATE_HEIGHT.dp)
+            .size((plateHeight * 16f / 9f).dp, plateHeight.dp)
             .clip(EditorialShape)
-            .background(EditorialPalette.Panel),
+            .background(EditorialPalette.Panel)
+            // TV 1.4.2: the gate holds every text clear of this picture, as of Drive-in's screen.
+            .semantics { testTagsAsResourceId = true }
+            .testTag(NIXIE_SET_APART_PICTURE_TAG),
     ) {
         // The plate clips Glacier's slow zoom, so the picture moves inside a still frame.
         artwork(imageUrl, Modifier.fillMaxSize())

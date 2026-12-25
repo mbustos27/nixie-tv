@@ -43,6 +43,7 @@ import io.github.glacier_jellyfin.androidtv.music.MusicController
 import io.github.glacier_jellyfin.androidtv.navigation.DetailRoute
 import io.github.glacier_jellyfin.androidtv.player.VersionChooser
 import io.github.mbustos27.nixie.tv.data.WatchedServer
+import io.github.mbustos27.nixie.tv.designsystem.NIXIE_SET_APART_PICTURE_MARK_TAG
 import io.github.mbustos27.nixie.tv.designsystem.NIXIE_SET_APART_PICTURE_TAG
 import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
 import io.github.mbustos27.nixie.tv.designsystem.NixieThemeId
@@ -362,6 +363,60 @@ class EpisodeTrailScreenTest {
         assertTrue(shown(EpisodeTrailTags.EPISODE))
         val pictures = compose.onAllNodesWithTag(NIXIE_SET_APART_PICTURE_TAG, useUnmergedTree = true)
         assertTrue("the outdoor screen is drawn on the episode's page", pictures.fetchSemanticsNodes().isEmpty())
+    }
+
+    /**
+     * TV 1.4.2: the gate's mark of the picture set apart (NixiePictureMark). On a device the page's list hides the
+     * picture from what is reported; the mark, laid over the list, stands exactly where the picture does, so what the
+     * gate measures against it is the picture's place. An episode's page, with no such picture, has no mark.
+     */
+    @Test
+    @Config(qualifiers = TV_GRID)
+    fun `the mark the gate reads stands exactly on the show page's outdoor screen`() {
+        NixieTheme.register(DriveInTheme)
+        NixieTheme.use(NixieThemeId.DriveIn)
+        show(model(DetailRoute(showId.toString()), showTitle = LONG_TITLE))
+
+        val picture = compose.onNodeWithTag(NIXIE_SET_APART_PICTURE_TAG, useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        val mark = compose.onNodeWithTag(NIXIE_SET_APART_PICTURE_MARK_TAG, useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        val apart = listOf(
+            mark.left - picture.left,
+            mark.top - picture.top,
+            mark.right - picture.right,
+            mark.bottom - picture.bottom,
+        )
+        assertTrue("the mark at $mark, the picture at $picture", apart.all { it > -1f && it < 1f })
+    }
+
+    @Test
+    @Config(qualifiers = TV_GRID)
+    fun `an episode's page has no mark of a picture set apart`() {
+        NixieTheme.register(DriveInTheme)
+        NixieTheme.use(NixieThemeId.DriveIn)
+        show(model(DetailRoute(episodeId.toString())))
+        assertTrue(!shown(NIXIE_SET_APART_PICTURE_MARK_TAG))
+    }
+
+    /**
+     * TV 1.4.2: nothing on screen said that Up leads to the trail. While a button of the page has the focus the line
+     * shows a small chevron up at its end; on a crumb it is gone (the focus is there), and it has no words.
+     */
+    @Test
+    fun `the trail shows its way up while Play has the focus, and not while a crumb has it`() {
+        show(model(DetailRoute(episodeId.toString())))
+        assertTrue("no mark with the focus on Play ('${focusedWords()}')", shown(EpisodeTrailTags.HINT))
+        val line = compose.onNodeWithTag(EpisodeTrailTags.EPISODE).fetchSemanticsNode().boundsInRoot
+
+        press(KeyEvent.KEYCODE_DPAD_UP)
+        compose.onNodeWithTag(EpisodeTrailTags.SEASON).assertIsFocused()
+        assertTrue("the mark stays with the focus on a crumb", !shown(EpisodeTrailTags.HINT))
+        // Its room is kept: the line does not move when the mark goes.
+        assertEquals(line, compose.onNodeWithTag(EpisodeTrailTags.EPISODE).fetchSemanticsNode().boundsInRoot)
+
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertTrue("no mark back on Play", shown(EpisodeTrailTags.HINT))
     }
 
     /** A show with a long title (the page's widest text) in Drive-in: every text is clear of the outdoor screen. */

@@ -79,7 +79,7 @@ internal fun upNextSubtitle(item: MediaItem): String {
     val season = item.seasonNumber
     val episode = item.episodeNumber
     return if (item.kind == ItemKind.Episode && season != null && episode != null) {
-        listOfNotNull(stringResource(R.string.episode_short, season, episode), item.title).joinToString(" · ")
+        listOfNotNull(episodeCodeText(season, episode), item.title).joinToString(" · ")
     } else {
         yearText(item).orEmpty()
     }

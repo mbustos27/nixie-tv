@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
+import io.github.mbustos27.nixie.tv.designsystem.NixiePrimary
 import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
 
 // Nixie: a theme without oblong pills (Drive-in) gives its own shape.
@@ -89,13 +90,15 @@ fun PillButton(
             .alpha(if (enabled) 1f else 0.5f),
         enabled = enabled,
     ) { focused ->
+        // Nixie (TV 1.4.2): at rest a primary button is not filled with the accent (NixiePrimary); the focus alone is.
+        val nixieRest = NixiePrimary.rest(accent.main).takeIf { primary && !focused }
         val background = when {
             focused -> accent.main
-            primary -> accent.deep
+            primary -> nixieRest?.fill ?: accent.deep
             else -> GlacierColors.GlassFill
         }
         // Nixie: black or white on an accent picked in Settings (GlacierColors.OnAccent).
-        val foreground = if (focused || primary) GlacierColors.OnAccent else GlacierColors.Ice
+        val foreground = nixieRest?.content ?: if (focused || primary) GlacierColors.OnAccent else GlacierColors.Ice
         Row(
             modifier = Modifier
                 .then(if (fillWidth || width != null) Modifier.fillMaxWidth() else Modifier)
@@ -105,6 +108,8 @@ fun PillButton(
                 .then(
                     if (!focused && !primary) Modifier.border(2.dp, GlacierColors.GlassBorder, PillShape) else Modifier,
                 )
+                // Nixie (TV 1.4.2): ruled in the accent at rest
+                .then(nixieRest?.let { Modifier.border(2.dp, it.border, PillShape) } ?: Modifier)
                 .padding(
                     horizontal = if (fillWidth) {
                         30.dp
@@ -152,7 +157,8 @@ fun PillButton(
                         .height(30.dp)
                         .clip(PillShape)
                         .background(
-                            if (focused || primary) {
+                            // Nixie (TV 1.4.2): at rest as a plain button's
+                            if ((focused || primary) && nixieRest == null) {
                                 GlacierColors.OnAccentTint.copy(alpha = 0.12f)
                             } else {
                                 GlacierColors.GlassFill2
@@ -160,7 +166,7 @@ fun PillButton(
                         )
                         .border(
                             1.dp,
-                            if (focused || primary) {
+                            if ((focused || primary) && nixieRest == null) { // Nixie (TV 1.4.2)
                                 GlacierColors.OnAccentTint.copy(alpha = 0.3f)
                             } else {
                                 GlacierColors.GlassBorder
@@ -173,7 +179,9 @@ fun PillButton(
                     Text(
                         badge,
                         style = GlacierText.body(15, FontWeight.SemiBold),
-                        color = if (focused || primary) GlacierColors.OnAccent else GlacierColors.Mist,
+                        // Nixie (TV 1.4.2): on a primary button at rest, the button's own words' color.
+                        color = nixieRest?.content
+                            ?: if (focused || primary) GlacierColors.OnAccent else GlacierColors.Mist,
                         maxLines = 1,
                     )
                 }

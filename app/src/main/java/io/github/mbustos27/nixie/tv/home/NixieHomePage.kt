@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -37,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -69,6 +71,8 @@ import io.github.glacier_jellyfin.androidtv.ui.runtimeText
 import io.github.glacier_jellyfin.androidtv.ui.yearText
 import io.github.mbustos27.nixie.tv.data.NixieHomeExtras
 import io.github.mbustos27.nixie.tv.data.NixieRowIds
+import io.github.mbustos27.nixie.tv.designsystem.LocalNixieHeroRoom
+import io.github.mbustos27.nixie.tv.designsystem.NixieHeroRoom
 import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
 import java.util.UUID
 import kotlinx.coroutines.delay
@@ -158,7 +162,11 @@ fun NixieHomePage(
     NixieFocusedCardInView(upNextRow, upNext.map { it.id }, { focusedId }, { rowsFocus.has(NixieRow.UpNext) })
     Box(modifier.fillMaxSize().background(ImagePageGround)) {
         if (heroItem != null) {
-            NixieHeroArt(heroItem, Modifier.fillMaxWidth().height(SpotlightHeight.dp))
+            // TV 1.4.2: a theme's picture set apart is fitted into the room over the rows, never under their cards.
+            val room = with(LocalDensity.current) { rowsTop.takeUnless { it.isNaN() }?.toDp()?.value?.toInt() }
+            CompositionLocalProvider(LocalNixieHeroRoom provides NixieHeroRoom(room)) {
+                NixieHeroArt(heroItem, Modifier.fillMaxWidth().height(SpotlightHeight.dp))
+            }
             val ground = ImagePageGround
             Canvas(Modifier.fillMaxSize()) {
                 val top = rowsTop.takeUnless { it.isNaN() } ?: return@Canvas
@@ -364,7 +372,7 @@ private const val CROSSFADE_MS = 600
  * found or read twice.
  */
 @Composable
-private fun NixieHeroInfo(item: MediaItem, modifier: Modifier) {
+internal fun NixieHeroInfo(item: MediaItem, modifier: Modifier) { // internal for TextOverPicturesTest
     val isEpisode = item.kind == ItemKind.Episode
     val title = cardTitle(item)
     val episode = if (isEpisode) listOfNotNull(episodeText(item), item.title).joinToString(" · ") else null

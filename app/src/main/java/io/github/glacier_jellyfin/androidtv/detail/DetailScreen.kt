@@ -110,6 +110,7 @@ import io.github.glacier_jellyfin.androidtv.ui.qualityText
 import io.github.glacier_jellyfin.androidtv.ui.runtimeText
 import io.github.glacier_jellyfin.androidtv.ui.seasonLabel
 import io.github.glacier_jellyfin.androidtv.ui.yearText
+import io.github.mbustos27.nixie.tv.designsystem.NixiePictureMark
 import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
 import io.github.mbustos27.nixie.tv.designsystem.asAccentText
 import io.github.mbustos27.nixie.tv.designsystem.nixiePlayArea
@@ -121,6 +122,7 @@ import io.github.mbustos27.nixie.tv.detail.cardReturn
 import io.github.mbustos27.nixie.tv.detail.cardReturnPage
 import io.github.mbustos27.nixie.tv.detail.rememberCardReturn
 import io.github.mbustos27.nixie.tv.detail.rememberEpisodeTrailFocus
+import io.github.mbustos27.nixie.tv.detail.trailHintFrom
 import io.github.mbustos27.nixie.tv.play.playLabelText
 import io.github.mbustos27.nixie.tv.play.rememberEndsAtClock
 import io.github.mbustos27.nixie.tv.trailer.NixieTrailerWarmup
@@ -252,6 +254,7 @@ private fun MediaDetail(
     Box(Modifier.fillMaxSize().background(ImagePageGround).cardReturnPage(cardReturn)) {
         ScrollingBackdrop(item.backdropUrl, MEDIA_BACKDROP, listState)
         CompositionLocalProvider(LocalBringIntoViewSpec provides rememberRowPivotSpec(listState, HEADER_REGION)) {
+            // Nixie (TV 1.4.2): NixiePictureMark after the list (the gate's place of the theme's picture set apart).
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
                 item(key = "header") {
                     // Nixie (TV 1.5, text clear of pictures): a theme whose backdrop stands its picture at the right
@@ -404,6 +407,17 @@ private fun MediaDetail(
                 }
             }
         }
+        // Nixie (TV 1.4.2): where the theme's picture set apart stands, for the gate; it scrolls with the backdrop.
+        NixiePictureMark(
+            MEDIA_BACKDROP,
+            Modifier.graphicsLayer {
+                translationY = if (listState.firstVisibleItemIndex == 0) {
+                    -listState.firstVisibleItemScrollOffset.toFloat()
+                } else {
+                    -MEDIA_BACKDROP.dp.toPx()
+                }
+            },
+        )
     }
 }
 
@@ -493,6 +507,8 @@ private fun EpisodeDetail(
                                 Modifier
                                     .padding(top = 6.dp)
                                     .upTo(nixieTrailFocus.entry(nixieTrail) ?: LocalMiniPlayerFocus.current)
+                                    // Nixie (TV 1.4.2): the trail's mark, "Up leads here"
+                                    .trailHintFrom(nixieTrailFocus)
                                     .nixiePlayArea(),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(14.dp),

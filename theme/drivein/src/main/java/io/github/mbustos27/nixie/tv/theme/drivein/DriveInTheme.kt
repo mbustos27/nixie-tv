@@ -30,6 +30,8 @@ val DriveInTokens = NixieTokens(
     // Glacier writes Night on the deep accent (primary buttons): Rose lifted to 5.1:1, where Crimson gave 3.0:1.
     accentDeep = DriveInPalette.RoseLifted,
     radius = 8.dp,
+    // TV 1.4.2: a primary button at rest (a dark sign with a neon rule, lit only under the focus); the focus is the only accent fill.
+    primaryRestWash = 0.22f,
     pill = RoundedCornerShape(8.dp),
     focus = FocusLook(
         inner = DriveInPalette.NeonCore,

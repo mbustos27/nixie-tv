@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -48,6 +49,7 @@ import io.github.mbustos27.nixie.tv.designsystem.Artwork
 import io.github.mbustos27.nixie.tv.designsystem.BrowseSlots
 import io.github.mbustos27.nixie.tv.designsystem.ItemSlots
 import io.github.mbustos27.nixie.tv.designsystem.LocalArtworkGround
+import io.github.mbustos27.nixie.tv.designsystem.NIXIE_STILL_RUNTIME_TAG
 import io.github.mbustos27.nixie.tv.designsystem.NavEntryLook
 import io.github.mbustos27.nixie.tv.designsystem.NixieCounter
 import io.github.mbustos27.nixie.tv.designsystem.NixieGlyphs
@@ -257,7 +259,8 @@ private fun BoxScope.EpisodeStill(
                 .align(Alignment.TopEnd)
                 .padding(10.dp)
                 .background(DriveInPalette.Night.copy(alpha = RUNTIME_GROUND), RoundedCornerShape(4.dp))
-                .padding(horizontal = 6.dp, vertical = 2.dp),
+                .padding(horizontal = 6.dp, vertical = 2.dp)
+                .testTag(NIXIE_STILL_RUNTIME_TAG),
         )
     }
     if (played) {
@@ -300,6 +303,7 @@ internal val DriveInItem = ItemSlots(
     backdrop = { imageUrl, height, artwork -> DriveInHero(imageUrl, artwork, height, fadeFoot = true) },
     // TV 1.5 (text clear of pictures): the text ends before the outdoor screen; an episode's page has none.
     textEnd = ::driveInTextEnd,
+    pictureAt = ::driveInPictureAt, // TV 1.4.2: the screen's place, for the gate's mark
     episodeBackdrop = { imageUrl, height, artwork ->
         DriveInHero(imageUrl, artwork, height, fadeFoot = true, screen = false)
     },

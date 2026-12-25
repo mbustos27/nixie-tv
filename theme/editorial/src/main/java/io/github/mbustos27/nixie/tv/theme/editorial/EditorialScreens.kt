@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
@@ -48,6 +49,7 @@ import io.github.mbustos27.nixie.tv.designsystem.Artwork
 import io.github.mbustos27.nixie.tv.designsystem.BrowseSlots
 import io.github.mbustos27.nixie.tv.designsystem.ItemSlots
 import io.github.mbustos27.nixie.tv.designsystem.LocalArtworkGround
+import io.github.mbustos27.nixie.tv.designsystem.NIXIE_STILL_RUNTIME_TAG
 import io.github.mbustos27.nixie.tv.designsystem.NavEntryLook
 import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
 import io.github.mbustos27.nixie.tv.designsystem.PlayerSlots
@@ -302,7 +304,7 @@ fun BoxScope.EditorialEpisodeStill(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(end = 16.dp, bottom = 18.dp)
-                .clearAndSetSemantics { },
+                .clearAndSetSemantics { testTag = NIXIE_STILL_RUNTIME_TAG },
         )
     }
     if (played) {

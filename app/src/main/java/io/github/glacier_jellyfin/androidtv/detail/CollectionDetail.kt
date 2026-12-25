@@ -82,6 +82,8 @@ import io.github.mbustos27.nixie.tv.designsystem.asAccentText
 import io.github.mbustos27.nixie.tv.detail.cardReturn
 import io.github.mbustos27.nixie.tv.detail.cardReturnPage
 import io.github.mbustos27.nixie.tv.detail.rememberCardReturn
+import io.github.mbustos27.nixie.tv.home.requestFocusWhenReady
+import io.github.mbustos27.nixie.tv.play.episodeCodeText
 
 private const val COLLECTION_BACKDROP = 740
 private const val TITLE_CLAMP = 22
@@ -105,6 +107,8 @@ fun CollectionDetail(
     val playable = next != null || music
     val listState = rememberLazyListState()
     val playFocus = remember { FocusRequester() }
+    // Nixie (TV 1.4.2): the first title's card
+    val nixieFirstCard = remember { FocusRequester() }
     // Held outside the list: the header leaves the composition when scrolled away and must not take focus again on its way back.
     val focusedFor = rememberSaveable(collection.id) { mutableStateOf<Boolean?>(null) }
     val cardReturn = rememberCardReturn() // Nixie (tv-gate-b)
@@ -257,7 +261,8 @@ fun CollectionDetail(
                                     contentDescription = stringResource(
                                         if (collection.isFavorite) R.string.action_unfavorite else R.string.action_favorite,
                                     ),
-                                    modifier = if (playable) Modifier else Modifier.focusRequester(playFocus),
+                                    // Nixie (TV 1.4.2): never the page's first focus (it was, with nothing to play and
+                                    // while the titles loaded): a first OK must not change anything.
                                 )
                                 if (watchable.isNotEmpty()) {
                                     val allSeen = seen == watchable.size
@@ -279,10 +284,19 @@ fun CollectionDetail(
                         )
                     }
                     // The play button only comes with the titles: focus moves on to it once they are loaded.
-                    LaunchedEffect(collection.id, playable) {
+                    // Nixie (TV 1.4.2): also when the titles come. With nothing to play the first title's card takes
+                    // the first focus, and none is given while there is no card (the titles loading, an empty one).
+                    LaunchedEffect(collection.id, playable, rows.isNotEmpty()) {
                         if (focusedFor.value == playable) return@LaunchedEffect
+                        if (!playable && rows.isEmpty()) return@LaunchedEffect
                         withFrameNanos { }
-                        if (!keyPressed) runCatching { playFocus.requestFocus() }
+                        if (!keyPressed) {
+                            if (playable) {
+                                runCatching { playFocus.requestFocus() }
+                            } else {
+                                requestFocusWhenReady({ nixieFirstCard })
+                            }
+                        }
                         focusedFor.value = playable
                     }
                 }
@@ -297,7 +311,15 @@ fun CollectionDetail(
                             items(rowItems, key = { it.id }) { item ->
                                 // Nixie (tv-gate-b): Back from the title opened focuses its card again.
                                 Box(
-                                    Modifier.cardReturn(cardReturn, item.id.toString()),
+                                    Modifier.cardReturn(cardReturn, item.id.toString())
+                                        // Nixie (TV 1.4.2): the first focus of a collection with nothing to play
+                                        .then(
+                                            if (index == 0 && item.id == rowItems.first().id) {
+                                                Modifier.focusRequester(nixieFirstCard)
+                                            } else {
+                                                Modifier
+                                            },
+                                        ),
                                 ) { CollectionCard(item, viewModel) }
                             }
                         }
@@ -421,7 +443,7 @@ private fun CollectionCard(item: MediaItem, viewModel: DetailViewModel) {
             val season = item.seasonNumber
             val episode = item.episodeNumber
             val number = if (item.kind == ItemKind.Episode && season != null && episode != null) {
-                stringResource(R.string.episode_short, season, episode)
+                episodeCodeText(season, episode) // Nixie (TV 1.4.2): one form everywhere
             } else {
                 null
             }
