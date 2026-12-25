@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
@@ -23,7 +24,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
+import io.github.mbustos27.nixie.tv.designsystem.NIXIE_SET_APART_PICTURE_TAG
 import io.github.mbustos27.nixie.tv.designsystem.nixieStill
 import kotlin.random.Random
 
@@ -175,6 +180,21 @@ private object Screen {
     const val TOP = 136
     const val HEIGHT = 414
     const val HORIZON = 600
+
+    /** The frame round the screen, and the clear ground kept between it and the page's text. */
+    const val FRAME = 12
+    const val TEXT_GAP = 28
+}
+
+/**
+ * TV 1.5 (text clear of pictures): where the text of a page with a [height] dp backdrop ends, in dp from the left edge:
+ * the outdoor screen's frame less a gap. The item pages' text was as wide as on a page with no picture set apart, so a
+ * long title, the overview's right part and the buttons were laid over the screen.
+ */
+internal fun driveInTextEnd(height: Int): Int {
+    val k = height / Screen.HERO_HEIGHT.toFloat()
+    val screenLeft = Screen.RIGHT - Screen.HEIGHT * k * 16f / 9f
+    return (screenLeft - Screen.FRAME * k - Screen.TEXT_GAP).toInt()
 }
 
 /**
@@ -182,6 +202,7 @@ private object Screen {
  * right, and the text over the dark sky at the left. [height] is the region's height in dp (Home's hero is 680); the
  * screen scales with it. The projector's beam is a faint wedge, never a blur.
  */
+@OptIn(ExperimentalComposeUiApi::class) // testTagsAsResourceId
 @Composable
 internal fun BoxScope.DriveInHero(
     imageUrl: String?,
@@ -189,6 +210,11 @@ internal fun BoxScope.DriveInHero(
     height: Int = Screen.HERO_HEIGHT,
     /** Fade the foot into the page (the item pages; Home's hero has Glacier's own fade). */
     fadeFoot: Boolean = false,
+    /**
+     * TV 1.5: the outdoor screen stands in the lot. False on an episode's page, whose text takes the page's width
+     * beside its still: the dusk alone, shaded all the way across.
+     */
+    screen: Boolean = true,
 ) {
     val k = height / Screen.HERO_HEIGHT.toFloat()
     val screenHeight = Screen.HEIGHT * k
@@ -207,13 +233,25 @@ internal fun BoxScope.DriveInHero(
         val top = screenTop.dp.toPx()
         val w = screenWidth.dp.toPx()
         val h = screenHeight.dp.toPx()
+        if (!screen) {
+            // The text runs to the page's right edge: shade the whole sky, so it reads at 4.5:1 or better over it.
+            drawRect(
+                Brush.horizontalGradient(
+                    0f to Dusk.night.copy(alpha = 0.86f),
+                    0.32f to Dusk.night.copy(alpha = 0.72f),
+                    1f to Dusk.night.copy(alpha = 0.6f),
+                ),
+            )
+            if (fadeFoot) fadeFoot(horizon)
+            return@Canvas
+        }
         // The posts and the frame.
         val post = 18.dp.toPx() * k
         val steel = DriveInPalette.inAccentHue(Color(0xFF1C0810))
         listOf(left + w * 0.2f, left + w * 0.8f - post).forEach { x ->
             drawRect(steel, Offset(x, top + h), Size(post, horizon - top - h + 6.dp.toPx()))
         }
-        val frame = 12.dp.toPx() * k
+        val frame = Screen.FRAME.dp.toPx() * k
         drawRoundRect(
             Brush.verticalGradient(
                 listOf(DriveInPalette.inAccentHue(Color(0xFF3A1824)), DriveInPalette.inAccentHue(Color(0xFF1C0810))),
@@ -245,24 +283,17 @@ internal fun BoxScope.DriveInHero(
                 0.52f to Color.Transparent,
             ),
         )
-        if (fadeFoot) {
-            drawRect(
-                Brush.verticalGradient(
-                    0f to Color.Transparent,
-                    1f to Dusk.night,
-                    startY = horizon,
-                    endY = size.height,
-                ),
-                Offset(0f, horizon),
-                Size(size.width, size.height - horizon),
-            )
-        }
+        if (fadeFoot) fadeFoot(horizon)
     }
+    if (!screen) return
     Box(
         Modifier
             .offset(screenLeft.dp, screenTop.dp)
             .size(screenWidth.dp, screenHeight.dp)
-            .clip(RoundedCornerShape(2.dp)),
+            .clip(RoundedCornerShape(2.dp))
+            // TV 1.5: the gate holds every text clear of this picture.
+            .semantics { testTagsAsResourceId = true }
+            .testTag(NIXIE_SET_APART_PICTURE_TAG),
     ) {
         artwork(imageUrl, Modifier.fillMaxSize())
     }
@@ -274,6 +305,20 @@ internal fun BoxScope.DriveInHero(
     ) {
         drawRect(DriveInPalette.inAccentHue(Color(0x8CFFF4EE)), style = Stroke(1.dp.toPx()))
     }
+}
+
+/** The page's night rising over the scene's foot, from the [horizon] down. */
+private fun DrawScope.fadeFoot(horizon: Float) {
+    drawRect(
+        Brush.verticalGradient(
+            0f to Color.Transparent,
+            1f to Dusk.night,
+            startY = horizon,
+            endY = size.height,
+        ),
+        Offset(0f, horizon),
+        Size(size.width, size.height - horizon),
+    )
 }
 
 /** Behind the setup and sign-in screens: the lot at dusk, low along the bottom. */

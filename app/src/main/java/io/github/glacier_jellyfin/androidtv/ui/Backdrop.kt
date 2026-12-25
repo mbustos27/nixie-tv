@@ -87,10 +87,13 @@ fun DetailBackdrop(
     url: String?,
     height: Int,
     modifier: Modifier = Modifier,
+    // Nixie (TV 1.5): an episode's page, whose text takes the page's width (NixieSlots.item.episodeBackdrop).
+    episode: Boolean = false,
 ) {
     Box(modifier.fillMaxWidth().height(height.dp).clipToBounds()) {
         // Nixie: a theme's item backdrop (NixieSlots.item.backdrop), with Glacier's slow zoom on the picture.
-        NixieTheme.slots.item.backdrop?.let { backdrop ->
+        val nixieSlot = NixieTheme.slots.item.episodeBackdrop.takeIf { episode } ?: NixieTheme.slots.item.backdrop
+        nixieSlot?.let { backdrop ->
             backdrop(url, height) { art, m -> KenBurns { Artwork(art, m) } }
             return@Box
         }

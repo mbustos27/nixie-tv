@@ -68,6 +68,40 @@ class TextFitGate {
         check(cuts.isEmpty()) { "long titles and names cut with no ellipsis: ${cuts.take(MAX_LISTED).joinToString("; ")}" }
     }
 
+    /**
+     * TV 1.5: no text is laid over a picture a theme sets apart (Drive-in's outdoor screen, at the right of Home's top
+     * block and of a show's page). On a TV the show's long title ran under the screen's edge, and an episode's page had
+     * the screen across its text and buttons: an episode's page has no such picture now.
+     */
+    @Test fun text_isNeverLaidOverAPictureSetApart() {
+        Pages.home()
+        val over = mutableListOf<String>()
+        over += overThePicture("Home's top block", wanted = Gate.theme == Gate.DEFAULT_THEME)
+        Pages.library(Pages.SHOWS_ENTRY, Pages.SHOWS)
+        Pages.openLongShow()
+        // A page's list lies over its backdrop, and the device then leaves the picture out of what it reports: measured
+        // here when it is reported, and on every run by EpisodeTrailScreenTest (the page itself, in three languages).
+        over += overThePicture("the long show's page", wanted = false)
+        Pages.season(1)
+        Remote.ok()
+        check(waitUntil(PAGE_MS) { Screen.shows("Go to Season 1") }) { "OK on a season 1 episode did not open its page" }
+        check(Screen.tagged(PICTURE) == null) { "the episode's page stands a picture apart at ${Screen.tagged(PICTURE)}, under its text" }
+        Remote.back()
+        check(over.isEmpty()) { "text laid over a picture: ${over.take(MAX_LISTED).joinToString("; ")}" }
+    }
+
+    /** The texts drawn over the picture set apart on this screen; [wanted] when the run's theme has one here. */
+    private fun overThePicture(where: String, wanted: Boolean): List<String> {
+        var picture: Rect? = null
+        waitUntil(PICTURE_MS) { Screen.tagged(PICTURE).also { picture = it } != null || !wanted }
+        val at = picture ?: run {
+            check(!wanted) { "$where shows no picture set apart ('$PICTURE'): the check has nothing to measure" }
+            return emptyList()
+        }
+        return TextFit.texts().filter { Rect.intersects(it.bounds, at) }
+            .map { "$where: '${it.text.take(MAX_WORDS)}' at ${it.bounds.toShortString()} over the picture at ${at.toShortString()}" }
+    }
+
     /** The cut texts on screen, leaving out the focused card (its title scrolls as a marquee), named by [where]. */
     private fun onScreen(where: String): List<String> {
         val skip = focus().bounds
@@ -85,5 +119,10 @@ class TextFitGate {
         const val PAGE_MS = 20_000L
         const val MAX_LISTED = 4
         const val MIN_NAMES = 8
+        const val PICTURE_MS = 8_000L
+        const val MAX_WORDS = 40
+
+        /** The app's tag on a theme's picture set apart from the text (NIXIE_SET_APART_PICTURE_TAG). */
+        const val PICTURE = "nixie-set-apart-picture"
     }
 }

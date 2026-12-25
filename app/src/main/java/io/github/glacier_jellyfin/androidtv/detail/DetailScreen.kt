@@ -116,6 +116,7 @@ import io.github.mbustos27.nixie.tv.designsystem.nixiePlayArea
 import io.github.mbustos27.nixie.tv.detail.CardReturn
 import io.github.mbustos27.nixie.tv.detail.EpisodeTrail
 import io.github.mbustos27.nixie.tv.detail.EpisodeTrailLine
+import io.github.mbustos27.nixie.tv.detail.NIXIE_LAND_ON_SEASON
 import io.github.mbustos27.nixie.tv.detail.cardReturn
 import io.github.mbustos27.nixie.tv.detail.cardReturnPage
 import io.github.mbustos27.nixie.tv.detail.rememberCardReturn
@@ -253,8 +254,17 @@ private fun MediaDetail(
         CompositionLocalProvider(LocalBringIntoViewSpec provides rememberRowPivotSpec(listState, HEADER_REGION)) {
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
                 item(key = "header") {
+                    // Nixie (TV 1.5, text clear of pictures): a theme whose backdrop stands its picture at the right
+                    // says where the text ends (NixieSlots.item.textEnd); the column stops there, buttons and all.
+                    val nixieTextEnd = NixieTheme.slots.item.textEnd?.invoke(MEDIA_BACKDROP)
                     Column(
-                        Modifier.padding(start = PageEdge.dp, end = PageEdge.dp, top = 130.dp),
+                        Modifier
+                            .then(if (nixieTextEnd != null) Modifier.widthIn(max = nixieTextEnd.dp) else Modifier)
+                            .padding(
+                                start = PageEdge.dp,
+                                end = if (nixieTextEnd != null) 0.dp else PageEdge.dp,
+                                top = 130.dp,
+                            ),
                         verticalArrangement = Arrangement.spacedBy(22.dp),
                     ) {
                         Crumb(
@@ -302,8 +312,20 @@ private fun MediaDetail(
                                         .nixieWarmTrailerOnFocus(details),
                                 )
                             }
-                            if (item.kind == ItemKind.Movie || item.kind == ItemKind.MusicVideo) {
+                            if (nixieTextEnd == null &&
+                                (item.kind == ItemKind.Movie || item.kind == ItemKind.MusicVideo)
+                            ) {
                                 TrackChips(state, details, viewModel)
+                            }
+                        }
+                        // Nixie (TV 1.5): in the shorter column the track chips have a line of their own under the
+                        // buttons, one Down from Play (beside them they were laid over the picture).
+                        if (nixieTextEnd != null && nixieHasTrackChips(details)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                TrackChips(state, details, viewModel, divider = false)
                             }
                         }
                     }
@@ -316,7 +338,14 @@ private fun MediaDetail(
                 }
                 if (item.kind == ItemKind.Series && state.seasons.isNotEmpty()) {
                     item(key = "seasons") {
-                        SeasonChips(state, viewModel)
+                        // Nixie (TV 1.5): a show opened from an episode's trail lands on that season's chip.
+                        SeasonChips(
+                            state,
+                            viewModel,
+                            landing = cardReturn,
+                            landSeason = viewModel.nixieLandSeason,
+                            end = NixieTheme.slots.item.textEnd?.invoke(MEDIA_BACKDROP),
+                        )
                     }
                     item(key = "episodes") {
                         EpisodeRow(
@@ -396,7 +425,7 @@ private fun EpisodeDetail(
     val nixieTrailFocus = rememberEpisodeTrailFocus()
 
     Box(Modifier.fillMaxSize().background(ImagePageGround)) {
-        ScrollingBackdrop(episode.backdropUrl, EPISODE_BACKDROP, listState)
+        ScrollingBackdrop(episode.backdropUrl, EPISODE_BACKDROP, listState, episode = true) // Nixie (TV 1.5)
         CompositionLocalProvider(LocalBringIntoViewSpec provides rememberRowPivotSpec(listState, HEADER_REGION)) {
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
                 item(key = "header") {
@@ -419,18 +448,20 @@ private fun EpisodeDetail(
                                     up = LocalMiniPlayerFocus.current,
                                 )
                             }
-                            if (nixieTrail.isEmpty) Crumb(
-                                if (season != null && number != null) {
-                                    stringResource(
-                                        R.string.episode_crumb,
-                                        episode.parentTitle.orEmpty(),
-                                        season,
-                                        number,
-                                    )
-                                } else {
-                                    episode.parentTitle.orEmpty()
-                                },
-                            )
+                            if (nixieTrail.isEmpty) {
+                                Crumb(
+                                    if (season != null && number != null) {
+                                        stringResource(
+                                            R.string.episode_crumb,
+                                            episode.parentTitle.orEmpty(),
+                                            season,
+                                            number,
+                                        )
+                                    } else {
+                                        episode.parentTitle.orEmpty()
+                                    },
+                                )
+                            }
                             Title(episode.title, size = 64, maxWidth = 1000)
                             val aired = details.premiereDate?.format(
                                 DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale),
@@ -538,10 +569,13 @@ internal fun ScrollingBackdrop(
     url: String?,
     height: Int,
     listState: LazyListState,
+    // Nixie (TV 1.5): an episode's page (NixieSlots.item.episodeBackdrop).
+    episode: Boolean = false,
 ) {
     DetailBackdrop(
         url = url,
         height = height,
+        episode = episode,
         modifier = Modifier.graphicsLayer {
             translationY =
                 if (listState.firstVisibleItemIndex == 0) {
@@ -618,10 +652,14 @@ private fun PlayButtons(
     // A show resumes its next episode.
     val target = if (item.kind == ItemKind.Series) state.nextEpisode else item
     val left = target?.remainingMinutes?.takeIf { target.progress != null }
-    ActionButton(
-        onClick = { viewModel.play() },
+    // Nixie (TV 1.5): the label is worked out under a key of its own, before the button. Its words come from one
+    // branch or another, and a change of branch after the page opened (a show's next episode arriving, a film's or
+    // an episode's progress) took the button that follows out and drew it anew: the focus it held went to the next
+    // thing that could take it, Favorite on a show's page. (EpisodeTrailScreenTest: Play keeps the focus when the next
+    // episode comes late; without the key it fails, as a plain `val` and among the button's arguments.)
+    val label = key(PLAY_LABEL_KEY) {
         // Nixie: "Resume S1 E4", "Play S2 E1" for an episode or a show's next one; Glacier's label for a film.
-        label = playLabelText(target) ?: when {
+        playLabelText(target) ?: when {
             // The episode page already shows "x % watched · y min left" above the buttons.
             left != null && episodeLabel -> stringResource(R.string.hero_resume)
 
@@ -630,7 +668,11 @@ private fun PlayButtons(
             episodeLabel -> stringResource(R.string.episode_play)
 
             else -> stringResource(R.string.hero_play)
-        },
+        }
+    }
+    ActionButton(
+        onClick = { viewModel.play() },
+        label = label,
         icon = GlacierIcons.Play,
         primary = true,
         modifier = Modifier.focusRequester(focus),
@@ -643,6 +685,8 @@ private fun PlayButtons(
         )
     }
 }
+
+private const val PLAY_LABEL_KEY = "play-label"
 
 @Composable
 internal fun SeenButton(played: Boolean, onClick: () -> Unit) {
@@ -662,10 +706,12 @@ private fun RowScope.TrackChips(
     state: DetailState,
     details: ItemDetails,
     viewModel: DetailViewModel,
+    // Nixie (TV 1.5): no divider when the chips have a line of their own.
+    divider: Boolean = true,
 ) {
     val tracks = details.tracks
     val versions = details.versions
-    if (tracks == null && versions.isEmpty()) return
+    if (!nixieHasTrackChips(details)) return
     val versionFocus = remember { FocusRequester() }
     val audioFocus = remember { FocusRequester() }
     val subtitleFocus = remember { FocusRequester() }
@@ -688,7 +734,7 @@ private fun RowScope.TrackChips(
         }
         runCatching { focus.requestFocus() }
     }
-    ActionDivider()
+    if (divider) ActionDivider()
     val theatrical = stringResource(R.string.version_theatrical)
     val labels = remember(versions, theatrical) { versionLabels(versions, theatrical) }
     val version = state.selection?.versionId?.let { labels[it] }
@@ -734,29 +780,69 @@ private fun RowScope.TrackChips(
         },
         modifier = Modifier.weight(1f, fill = false),
     ) { chips, constraints ->
-        val gap = CHIP_GAP.roundToPx() * (chips.size - 1)
         val natural = chips.map { it.maxIntrinsicWidth(constraints.maxHeight) }
         val versionMax = if (cutNames) VERSION_CHIP_MAX.roundToPx() else Int.MAX_VALUE
-        val fixed = if (version != null) natural.first().coerceAtMost(versionMax) else 0
-        val shared = if (version != null) natural.drop(1) else natural
-        val room = (constraints.maxWidth - gap - fixed).coerceAtLeast(0)
-        // Too wide together: a chip under an equal share keeps its width, the wider one gets what is left.
-        val share = room / shared.size.coerceAtLeast(1)
-        val small = shared.filter { it <= share }
-        val rest = (room - small.sum()) / (shared.size - small.size).coerceAtLeast(1)
-        val sharedWidths = if (shared.sum() <= room) shared else shared.map { if (it <= share) it else rest }
-        val widths = if (version != null) listOf(fixed) + sharedWidths else sharedWidths
-        val placeables = chips.mapIndexed { i, chip -> chip.measure(Constraints.fixedWidth(widths[i])) }
-        val height = placeables.maxOf { it.height }
-        layout(placeables.sumOf { it.width } + gap, height) {
+        // Nixie (TV 1.5): a chip is drawn only with room for its words. In a row with no room left the chips stood
+        // as empty boxes; now the last ones give way (subtitles, then audio) until the rest fit.
+        val widths = nixieChipWidths(
+            natural = natural,
+            hasVersion = version != null,
+            versionMax = versionMax,
+            maxWidth = constraints.maxWidth,
+            gap = CHIP_GAP.roundToPx(),
+            least = MIN_CHIP.roundToPx(),
+        )
+        val placeables = chips.mapIndexed { i, chip -> chip.measure(Constraints.fixedWidth(widths.getOrElse(i) { 0 })) }
+        val drawn = placeables.take(widths.size)
+        val height = placeables.maxOfOrNull { it.height } ?: 0
+        val gap = CHIP_GAP.roundToPx() * (drawn.size - 1).coerceAtLeast(0)
+        layout(drawn.sumOf { it.width } + gap, height) {
             var x = 0
-            placeables.forEach { chip ->
+            // A chip that gave way is not placed: it is not drawn, read or focused.
+            drawn.forEach { chip ->
                 chip.placeRelative(x, (height - chip.height) / 2)
                 x += chip.width + CHIP_GAP.roundToPx()
             }
         }
     }
 }
+
+/** Nixie (TV 1.5): the page has track chips to draw (a version, an audio track or subtitles to pick). */
+internal fun nixieHasTrackChips(details: ItemDetails): Boolean = details.tracks != null || details.versions.isNotEmpty()
+
+/**
+ * Nixie (TV 1.5): the widths of the track chips that fit [maxWidth], first ones first; chips left out of the list are
+ * not drawn. Glacier's sharing (the version chip keeps its width up to [versionMax]; of the others, a chip under an
+ * equal share keeps its width and the wider one gets what is left), for as many chips as get [least] each: with less
+ * room a chip was a box with no words.
+ */
+internal fun nixieChipWidths(
+    natural: List<Int>,
+    hasVersion: Boolean,
+    versionMax: Int,
+    maxWidth: Int,
+    gap: Int,
+    least: Int,
+): List<Int> {
+    for (count in natural.size downTo 1) {
+        val gaps = gap * (count - 1)
+        val fixed = if (hasVersion) natural.first().coerceAtMost(versionMax) else 0
+        val shared = (if (hasVersion) natural.drop(1) else natural).take(count - if (hasVersion) 1 else 0)
+        val room = (maxWidth - gaps - fixed).coerceAtLeast(0)
+        // Too wide together: a chip under an equal share keeps its width, the wider one gets what is left.
+        val share = room / shared.size.coerceAtLeast(1)
+        val small = shared.filter { it <= share }
+        val rest = (room - small.sum()) / (shared.size - small.size).coerceAtLeast(1)
+        val sharedWidths = if (shared.sum() <= room) shared else shared.map { if (it <= share) it else rest }
+        val widths = if (hasVersion) listOf(fixed) + sharedWidths else sharedWidths
+        val fits = widths.sum() + gaps <= maxWidth
+        if (fits && widths.indices.all { i -> widths[i] >= minOf(least, natural[i]) }) return widths
+    }
+    return emptyList()
+}
+
+/** Nixie (TV 1.5): the least width a track chip is drawn at: its icon and a few letters before the ellipsis. */
+private val MIN_CHIP = 120.dp
 
 /** The widest a version chip with a cut's name gets ("Director's Cut" fits). */
 private val VERSION_CHIP_MAX = 240.dp
@@ -855,6 +941,12 @@ private fun SeasonChips(
     onPick: (Season) -> Unit = viewModel::selectSeason,
     onOptions: ((Season) -> Unit)? = viewModel::openSeasonOptions,
     top: Int = 54,
+    // Nixie (TV 1.5): the page opened from an episode's show crumb lands on the chip of season [landSeason].
+    landing: CardReturn? = null,
+    landSeason: Int? = null,
+    // Nixie (TV 1.5): where the row ends when a theme stands a picture at the right (NixieSlots.item.textEnd); the
+    // chips of a show with many seasons scroll inside it, not over the picture.
+    end: Int? = null,
 ) {
     // One requester per chip: Right/Left entering the row lands on the selected one, and closing the options sheet on the one it was for.
     val chips = remember { mutableMapOf<UUID, FocusRequester>() }
@@ -889,6 +981,7 @@ private fun SeasonChips(
     CompositionLocalProvider(LocalBringIntoViewSpec provides rememberEdgeSpec(PageEdge)) {
         Row(
             Modifier
+                .then(if (end != null) Modifier.widthIn(max = end.dp) else Modifier) // Nixie (TV 1.5)
                 .padding(top = top.dp, bottom = 20.dp)
                 .focusProperties {
                     onEnter =
@@ -924,6 +1017,14 @@ private fun SeasonChips(
                                         activeBounds =
                                             (it.positionInParent().x.toInt() + edge).let { x -> x..x + it.size.width }
                                     }
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            // Nixie (TV 1.5): the season a trail's show crumb came from, once it is the one listed.
+                            .then(
+                                if (landing != null && selected && season.number == landSeason) {
+                                    Modifier.cardReturn(landing, NIXIE_LAND_ON_SEASON)
                                 } else {
                                     Modifier
                                 },

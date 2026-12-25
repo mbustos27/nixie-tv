@@ -82,7 +82,7 @@ class EpisodeTrailTest {
 
         assertEquals("Harbor Lights", trail.show?.title)
         assertEquals(
-            "the show, on the episode's season, the focus left to the page (Play)",
+            "the show, on the episode's season (the page puts the focus on that season's chip)",
             DetailRoute(
                 showId.toString(),
                 themeArea = showId.toString(),

@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
@@ -132,8 +133,9 @@ fun EpisodeTrailLine(
             Separator()
             Text(
                 stringResource(R.string.nixie_trail_episode, number),
-                style = GlacierText.body(CRUMB_FONT),
-                color = GlacierColors.Mist,
+                // TV 1.5: the page's own place reads as text does (it was the dimmest thing on the line).
+                style = GlacierText.body(CRUMB_FONT, FontWeight.SemiBold),
+                color = GlacierColors.Ice,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.testTag(EpisodeTrailTags.EPISODE),
@@ -174,9 +176,14 @@ private fun Crumb(
 
 @Composable
 private fun Separator() {
-    Text("›", style = GlacierText.body(CRUMB_FONT), color = GlacierColors.Mist)
+    Text("›", style = GlacierText.body(SEPARATOR_FONT, FontWeight.SemiBold), color = GlacierColors.Mist)
 }
 
-private const val CRUMB_HEIGHT = 44
-private const val CRUMB_FONT = 17
-private const val CRUMB_GAP = 12
+/**
+ * TV 1.5: the trail at the size of the page's season chips and facts line. At 17 sp in a 44 dp chip it was the smallest
+ * text on the page, hard to read from the couch.
+ */
+internal const val CRUMB_HEIGHT = 50
+internal const val CRUMB_FONT = 19
+internal const val SEPARATOR_FONT = 24
+private const val CRUMB_GAP = 14

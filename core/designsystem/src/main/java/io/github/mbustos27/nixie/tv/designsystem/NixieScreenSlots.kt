@@ -95,7 +95,30 @@ class ItemSlots(
             artwork: Artwork,
         ) -> Unit
     )? = null,
+
+    /**
+     * TV 1.5 (text clear of pictures): where a movie's or show's text column ends, in dp from the page's left edge, for
+     * a [backdrop] [height] dp tall. A theme whose backdrop stands its picture at the right (Drive-in's outdoor screen)
+     * names the picture's left edge less a gap, so no title, line or button is laid over it; null: the page's own
+     * widths.
+     */
+    val textEnd: ((height: Int) -> Int)? = null,
+
+    /**
+     * TV 1.5: an episode's page, in place of [backdrop]. Its picture is the still beside the text, which takes the
+     * page's whole width: a theme whose [backdrop] stands a picture where that text is draws the page's ground here
+     * without it. Null: [backdrop].
+     */
+    val episodeBackdrop: (
+        @Composable BoxScope.(imageUrl: String?, height: Int, artwork: Artwork) -> Unit
+    )? = null,
 )
+
+/**
+ * The test tag of a theme's picture set apart from the text (Drive-in's outdoor screen), on Home's top block and the
+ * item pages: the basics gate holds every text clear of it. Shown to the gate as the node's resource id.
+ */
+const val NIXIE_SET_APART_PICTURE_TAG = "nixie-set-apart-picture"
 
 /** Phase 2: the player's chrome (`PlayerOsd`, `PlayerScreen`'s scrims, `SkipButton`, `UpNextCard`, `OptionsPanel`). */
 @Immutable

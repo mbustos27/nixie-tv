@@ -213,7 +213,7 @@ class EpisodeTrailPagesTest {
     }
 
     @Test
-    fun `the show crumb opens the show on the episode's season, the focus left to the page`() {
+    fun `the show crumb opens the show on the episode's season, the focus on that season's chip`() {
         val episodePage = model(DetailRoute(episodeId.toString()))
         episodePage.loaded()
         val crumb = trailOf(episodePage).show!!
@@ -221,7 +221,8 @@ class EpisodeTrailPagesTest {
         val show = model(crumb.route)
         show.loaded()
         assertEquals(season2, show.state.value.season)
-        assertNull("no card takes the first focus: Play keeps it", show.nixieLandOn)
+        assertEquals("the season's chip takes the first focus, no card", NIXIE_LAND_ON_SEASON, show.nixieLandOn)
+        assertEquals(2, show.nixieLandSeason)
         assertEquals(
             "the row waits on the first unwatched episode, as the page does by itself",
             0,

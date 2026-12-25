@@ -64,11 +64,53 @@ class EpisodeTrailGate {
         check(focus().text == crumb.text) { "Left from the show's crumb left the line for ${focus()}" }
         Remote.ok()
         check(waitUntil(PAGE_MS) { onShowsSeason(2) }) { "the show's crumb did not open the show on season 2: ${Screen.summary()}" }
+        // TV 1.5: on the season's chip, never on a button that changes something (on a TV it was Favorite).
+        check(waitUntil(LAND_MS) { onSeasonChip(2) }) {
+            "the show's page put the focus on ${focus()}, not on season 2's chip"
+        }
+        Thread.sleep(STAY_MS)
+        check(onSeasonChip(2)) { "the focus left season 2's chip for ${focus()}" }
 
         Keys.back()
         Screen.waitFor(GO_TO_SHOW, PAGE_MS, "the episode's page again after Back from the show")
         check(waitUntil(BACK_MS) { focus().text == crumb.text }) {
             "Back from the show put the focus on ${focus()}, not the show's crumb"
+        }
+    }
+
+    /**
+     * TV 1.5: a page opens on its Play button and stays there. A show's Play gets its words a moment after the page
+     * ("Play S1 E1" once the next episode is known), and with them the focus fell to Favorite.
+     */
+    @Test fun pages_openOnPlay_andStayThere() {
+        Pages.home()
+        Pages.longShow()
+        check(waitUntil(PAGE_MS) { focus().text.contains(PLAY) || focus().text.contains(RESUME) }) {
+            "the show's page opened on ${focus()}, not on Play"
+        }
+        Thread.sleep(STAY_MS)
+        check(focus().text.contains(PLAY) || focus().text.contains(RESUME)) { "the focus left the show's Play for ${focus()}" }
+
+        Pages.season(2)
+        Remote.ok()
+        Screen.waitFor(GO_TO_SHOW, PAGE_MS, "a season 2 episode's page")
+        Thread.sleep(STAY_MS)
+        check(focus().text.contains(PLAY) || focus().text.contains(RESUME)) { "the episode's page opened on ${focus()}, not on Play" }
+        // Up to the trail, into the show and back twice, then the same episode again: Play again, not the crumb.
+        Keys.go { Keys.up() }
+        Keys.go { Keys.left() }
+        Remote.ok()
+        check(waitUntil(PAGE_MS) { onShowsSeason(2) }) { "the show's crumb did not open the show: ${Screen.summary()}" }
+        Keys.back()
+        Screen.waitFor(GO_TO_SHOW, PAGE_MS, "the episode's page again after Back from the show")
+        Keys.back()
+        check(waitUntil(PAGE_MS) { onShowsSeason(2) }) { "Back from the episode's page did not show the show: ${Screen.summary()}" }
+        check(waitUntil(BACK_MS) { focus().text.contains("of season 2") }) { "Back put the focus on ${focus()}, not the episode's card" }
+        Remote.ok()
+        Screen.waitFor(GO_TO_SHOW, PAGE_MS, "the episode's page, opened again")
+        Thread.sleep(STAY_MS)
+        check(focus().text.contains(PLAY) || focus().text.contains(RESUME)) {
+            "the episode's page, opened again, has the focus on ${focus()}, not on Play"
         }
     }
 
@@ -110,6 +152,9 @@ class EpisodeTrailGate {
         }
     }
 
+    /** The focus is on [season]'s chip in the show's season row (not a crumb, not an episode's card). */
+    private fun onSeasonChip(season: Int): Boolean = focus().text.let { it.contains("Season $season") && !it.contains(GO_TO_SEASON) }
+
     /** The show's page (no Go to show button), listing [season]'s episodes. */
     private fun onShowsSeason(season: Int): Boolean =
         !Screen.shows(GO_TO_SHOW) && Screen.texts().any { "of season $season," in it }
@@ -139,6 +184,10 @@ class EpisodeTrailGate {
         const val MAX_DOWNS = 4
         const val UP_NEXT_LIMIT = 24
         const val SHOW_PREFIX = 20
+        /** Long enough for a page's late words (the next episode, the progress) to have come. */
+        const val STAY_MS = 2_500L
+        const val PLAY = "Play"
+        const val RESUME = "Resume"
         const val GO_TO_SHOW = "Go to show"
         const val GO_TO_SEASON = "Go to Season"
         const val DETAILS = "Details"

@@ -9,8 +9,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.isFocused
@@ -41,11 +43,16 @@ import io.github.glacier_jellyfin.androidtv.music.MusicController
 import io.github.glacier_jellyfin.androidtv.navigation.DetailRoute
 import io.github.glacier_jellyfin.androidtv.player.VersionChooser
 import io.github.mbustos27.nixie.tv.data.WatchedServer
+import io.github.mbustos27.nixie.tv.designsystem.NIXIE_SET_APART_PICTURE_TAG
+import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
+import io.github.mbustos27.nixie.tv.designsystem.NixieThemeId
+import io.github.mbustos27.nixie.tv.theme.drivein.DriveInTheme
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.unmockkAll
 import java.util.UUID
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
@@ -57,14 +64,20 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * The episode trail on the real pages (Glacier's DetailScreen and DetailViewModel, the server faked), with the remote's
  * keys: the episode's page opens with the focus on Play; one Up is the season crumb, Left the show crumb, Down Play
  * again; OK on a crumb opens its page. A crumb the episode cannot point at is not drawn. The show's page a season
- * crumb opens puts the focus on the episode's card; the one a show crumb opens leaves it on Play.
+ * crumb opens puts the focus on the episode's card; the one a show crumb opens puts it on that season's chip.
+ *
+ * TV 1.5: a show's page keeps the focus on Play when its next episode comes after the page is drawn (the button was
+ * replaced with its new words and the focus fell to Favorite); and in Drive-in no text of a show's page is laid over
+ * the outdoor screen, while an episode's page has no screen to be laid over.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE) // real text widths: the page's text against a theme's picture
 @Config(sdk = [34], qualifiers = "w960dp-h540dp-land-television-xhdpi", application = Application::class)
 class EpisodeTrailScreenTest {
 
@@ -79,7 +92,10 @@ class EpisodeTrailScreenTest {
     private val opened = mutableListOf<Any>()
 
     @After
-    fun tearDown() = unmockkAll()
+    fun tearDown() {
+        unmockkAll()
+        NixieTheme.use(NixieThemeId.Glacier)
+    }
 
     private fun item(
         id: UUID,
@@ -125,15 +141,18 @@ class EpisodeTrailScreenTest {
     private fun model(
         route: DetailRoute,
         episodePage: ItemDetails = page(secondSeason[2], seriesId = showId, seasonId = season2.id),
+        // The show's next episode, when the test lets it come (a server slower than the page).
+        next: CompletableDeferred<MediaItem>? = null,
+        showTitle: String = "Harbor Lights",
     ): DetailViewModel {
         val repository = mockk<DetailRepository>(relaxed = true)
-        coEvery { repository.details(showId) } returns page(item(showId, ItemKind.Series, "Harbor Lights"))
+        coEvery { repository.details(showId) } returns page(item(showId, ItemKind.Series, showTitle))
         coEvery { repository.details(episodeId) } returns episodePage
         coEvery { repository.similar(any()) } returns emptyList()
         coEvery { repository.episodes(showId, season1.id) } returns firstSeason
         coEvery { repository.episodes(showId, season2.id) } returns secondSeason
         coEvery { repository.seasons(showId) } returns listOf(season1, season2)
-        coEvery { repository.nextEpisode(showId) } returns firstSeason[0]
+        coEvery { repository.nextEpisode(showId) } coAnswers { next?.await() ?: firstSeason[0] }
         every { repository.playedChanged } returns MutableSharedFlow()
         every { repository.favoriteChanged } returns MutableSharedFlow()
         val playback = mockk<PlaybackRepository>(relaxed = true)
@@ -293,13 +312,83 @@ class EpisodeTrailScreenTest {
     }
 
     @Test
-    fun `the show's page a show crumb opens leaves the focus on Play, on the episode's season`() {
+    fun `the show's page a show crumb opens puts the focus on the episode's season's chip`() {
         val route = EpisodeTrail.of(secondSeason[2], seasonId = season2.id).show!!.route
         val model = model(route)
         show(model)
 
         assertEquals(season2, model.state.value.season)
-        assertTrue("focus on '${focusedWords()}'", !focusedWords().contains("Chapter"))
+        // Not Play, and never a button that changes something (it was Favorite on a TV). The chip is read aloud by its
+        // hint; its words are its text.
+        val chip = compose.onAllNodes(isFocused()).fetchSemanticsNodes().joinToString(transform = ::wordsOf)
+        assertEquals(season2.name, chip)
+    }
+
+    @Test
+    fun `a show's page keeps the focus on Play when its next episode comes after the page`() {
+        val next = CompletableDeferred<MediaItem>()
+        val model = model(DetailRoute(showId.toString()), next = next)
+        show(model)
+        assertEquals("the page opens on Play", app.getString(R.string.hero_play), focusedWords())
+        val button = compose.onNode(isFocused()).fetchSemanticsNode().id
+
+        next.complete(firstSeason[0])
+        settle(1_000)
+        val words = focusedWords()
+        assertTrue("the focus left Play for '$words'", words.contains("S1") && words.contains("E1"))
+        // The same button with new words: taken out and drawn anew, it loses the focus on a TV (to Favorite).
+        assertEquals("Play was drawn anew", button, compose.onNode(isFocused()).fetchSemanticsNode().id)
+    }
+
+    @Test
+    @Config(qualifiers = TV_GRID)
+    fun `in Drive-in no text of a show's page is laid over the outdoor screen`() = clearOfThePicture()
+
+    @Test
+    @Config(qualifiers = "de-$TV_GRID")
+    fun `in Drive-in no text of a show's page is laid over the outdoor screen, in German`() = clearOfThePicture()
+
+    @Test
+    @Config(qualifiers = "es-$TV_GRID")
+    fun `in Drive-in no text of a show's page is laid over the outdoor screen, in Spanish`() = clearOfThePicture()
+
+    @Test
+    @Config(qualifiers = TV_GRID)
+    fun `in Drive-in an episode's page has no outdoor screen under its text`() {
+        NixieTheme.register(DriveInTheme)
+        NixieTheme.use(NixieThemeId.DriveIn)
+        show(model(DetailRoute(episodeId.toString())))
+
+        assertTrue(shown(EpisodeTrailTags.EPISODE))
+        val pictures = compose.onAllNodesWithTag(NIXIE_SET_APART_PICTURE_TAG, useUnmergedTree = true)
+        assertTrue("the outdoor screen is drawn on the episode's page", pictures.fetchSemanticsNodes().isEmpty())
+    }
+
+    /** A show with a long title (the page's widest text) in Drive-in: every text is clear of the outdoor screen. */
+    private fun clearOfThePicture() {
+        NixieTheme.register(DriveInTheme)
+        NixieTheme.use(NixieThemeId.DriveIn)
+        show(model(DetailRoute(showId.toString()), showTitle = LONG_TITLE))
+
+        val picture = compose.onNodeWithTag(NIXIE_SET_APART_PICTURE_TAG, useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        val hasText = SemanticsMatcher("has text") { SemanticsProperties.Text in it.config }
+        val texts = compose.onAllNodes(hasText, useUnmergedTree = true).fetchSemanticsNodes()
+        assertTrue("the page's title is drawn", texts.any { LONG_TITLE in wordsOf(it) })
+        val over = texts.filter { it.boundsInRoot.overlaps(picture) }
+            .map { "'${wordsOf(it).take(40)}' ${it.boundsInRoot}" }
+        assertTrue("laid over the outdoor screen at $picture: $over", over.isEmpty())
+    }
+
+    private fun wordsOf(node: SemanticsNode): String =
+        node.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }.orEmpty()
+
+    private companion object {
+        /** The TV's 1920 dp grid, on which a theme stands its picture. */
+        const val TV_GRID = "w1920dp-h1080dp-land-television-mdpi"
+
+        /** 44 characters: wider than the page at the title's size, in any of the app's languages. */
+        const val LONG_TITLE = "The Lighthouse Keepers of the Northern Shoals"
     }
 
     private object DpadMode : InputModeManager {

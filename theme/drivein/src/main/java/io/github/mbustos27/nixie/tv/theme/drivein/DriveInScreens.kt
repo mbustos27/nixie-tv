@@ -49,6 +49,7 @@ import io.github.mbustos27.nixie.tv.designsystem.BrowseSlots
 import io.github.mbustos27.nixie.tv.designsystem.ItemSlots
 import io.github.mbustos27.nixie.tv.designsystem.LocalArtworkGround
 import io.github.mbustos27.nixie.tv.designsystem.NavEntryLook
+import io.github.mbustos27.nixie.tv.designsystem.NixieCounter
 import io.github.mbustos27.nixie.tv.designsystem.NixieGlyphs
 import io.github.mbustos27.nixie.tv.designsystem.NixieReadout
 import io.github.mbustos27.nixie.tv.designsystem.PlayerSlots
@@ -75,7 +76,7 @@ private fun LibraryHeader(
         val number = line.trim().takeWhile { it.isDigit() || it == ',' || it == '.' }
         val count = number.filter(Char::isDigit)
         if (count.isNotEmpty() && count.all(NixieGlyphs::canShow)) {
-            NixieReadout(count, height = 46.dp, spokenAs = line)
+            NixieCounter(count, height = 46.dp, spokenAs = line) // TV 1.5: one number, one tube
             // what follows the number: "titles", or "+ titles" past a count that was cut off (TV 1.2's See all)
             Text(
                 line.trim().drop(number.length).trimStart(),
@@ -238,7 +239,8 @@ private fun BoxScope.EpisodeStill(
     )
     if (played) Box(Modifier.matchParentSize().background(DriveInPalette.Night.copy(alpha = 0.5f)))
     number?.let {
-        NixieReadout(
+        // TV 1.5: one tube for the whole number ("21", not "2" and "1" in a glass each).
+        NixieCounter(
             it.toString(),
             height = 34.dp,
             modifier = Modifier.align(Alignment.TopStart).padding(12.dp),
@@ -250,7 +252,12 @@ private fun BoxScope.EpisodeStill(
             "$it min",
             style = GlacierText.body(15, FontWeight.SemiBold),
             color = DriveInPalette.Kicker,
-            modifier = Modifier.align(Alignment.TopEnd).padding(14.dp),
+            // TV 1.5: on a ground of its own; over a bright still the peach words did not read.
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(10.dp)
+                .background(DriveInPalette.Night.copy(alpha = RUNTIME_GROUND), RoundedCornerShape(4.dp))
+                .padding(horizontal = 6.dp, vertical = 2.dp),
         )
     }
     if (played) {
@@ -268,6 +275,9 @@ private fun BoxScope.EpisodeStill(
         Bar(progress, Modifier.align(Alignment.BottomCenter).padding(start = 14.dp, end = 14.dp, bottom = 14.dp))
     }
 }
+
+/** How dark the ground behind a still's runtime is: the words read at 4.5:1 or better over a white picture. */
+internal const val RUNTIME_GROUND = 0.78f
 
 /** A thin progress bar, square-ended (no pills): pink over the dark tile. */
 @Composable
@@ -288,6 +298,11 @@ private fun Bar(
 
 internal val DriveInItem = ItemSlots(
     backdrop = { imageUrl, height, artwork -> DriveInHero(imageUrl, artwork, height, fadeFoot = true) },
+    // TV 1.5 (text clear of pictures): the text ends before the outdoor screen; an episode's page has none.
+    textEnd = ::driveInTextEnd,
+    episodeBackdrop = { imageUrl, height, artwork ->
+        DriveInHero(imageUrl, artwork, height, fadeFoot = true, screen = false)
+    },
     crumb = { Crumb(it) },
     title = { text, size, maxWidth -> Title(text, size, maxWidth) },
     facts = { rating, ageRating, facts, tech -> Facts(rating, ageRating, facts, tech) },

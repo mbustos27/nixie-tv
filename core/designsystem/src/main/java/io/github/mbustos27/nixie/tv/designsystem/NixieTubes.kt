@@ -144,6 +144,40 @@ fun NixieReadout(
     }
 }
 
+/** A digit's share of a tube's width in a [NixieCounter]: its wires stand closer than tubes do, as one number. */
+const val NIXIE_COUNTER_CELL = 0.8f
+
+/** The width of a [NixieCounter] of [digits] digits, [height] tall. */
+fun nixieCounterWidth(digits: Int, height: Dp): Dp =
+    nixieTubeWidth(height) * (1f + NIXIE_COUNTER_CELL * (digits - 1).coerceAtLeast(0))
+
+/**
+ * TV 1.5: a number as one small tube, its digits side by side in one glass (an episode's number on its still). As a row
+ * of tubes ([NixieReadout]) a two-digit number at badge size read as two numbers, "2 1", each in its own glass with
+ * a rim between them. Read aloud as [spokenAs]; characters the tubes cannot show are skipped.
+ */
+@Composable
+fun NixieCounter(
+    text: String,
+    height: Dp,
+    modifier: Modifier = Modifier,
+    lit: Boolean = true,
+    spokenAs: String = text,
+) {
+    val shown = text.filter(NixieGlyphs::canShow)
+    Canvas(
+        modifier
+            .size(nixieCounterWidth(shown.length, height), height)
+            .clearAndSetSemantics { contentDescription = spokenAs },
+    ) {
+        drawNixieGlass(NixieTubeInk.Own)
+        val cell = size.height * 0.66f
+        shown.forEachIndexed { i, c ->
+            drawNixieWires(c, lit, NixieTubeInk.Own, left = i * cell * NIXIE_COUNTER_CELL, width = cell)
+        }
+    }
+}
+
 /**
  * Draws a tube filling this scope: glass body, rim, anode mesh, the unlit cathodes, then [char]'s wire, in [ink]
  * (TV 1.3: the tube as drawn, or the brand's tube glowing in the accent, [NixieTubeInk.glowingIn]).
@@ -153,6 +187,12 @@ fun DrawScope.drawNixieTube(
     lit: Boolean,
     ink: NixieTubeInk = NixieTubeInk.Own,
 ) {
+    drawNixieGlass(ink)
+    drawNixieWires(char, lit, ink, left = 0f, width = size.width)
+}
+
+/** The tube's glass filling this scope: its body, its rim and, on a tall one, the anode's mesh. */
+private fun DrawScope.drawNixieGlass(ink: NixieTubeInk) {
     val h = size.height
     val w = size.width
     val radius = when {
@@ -176,10 +216,20 @@ fun DrawScope.drawNixieTube(
         style = Stroke(1.dp.toPx()),
     )
     if (h >= 48.dp.toPx()) drawMesh(w, h, ink.mesh)
+}
 
+/** The unlit cathodes and [char]'s wire, centred in the [width] wide part of the glass that starts at [left]. */
+private fun DrawScope.drawNixieWires(
+    char: Char,
+    lit: Boolean,
+    ink: NixieTubeInk,
+    left: Float,
+    width: Float,
+) {
+    val h = size.height
     val glyphHeight = h * 0.58f
     val k = glyphHeight / NixieGlyphs.BOX_HEIGHT
-    val x = (w - NixieGlyphs.BOX_WIDTH * k) / 2
+    val x = left + (width - NixieGlyphs.BOX_WIDTH * k) / 2
     val y = (h - glyphHeight) / 2
     val core = h * 0.07f
     val ghost = ink.ghost.copy(alpha = if (lit) 0.11f else 0.05f)

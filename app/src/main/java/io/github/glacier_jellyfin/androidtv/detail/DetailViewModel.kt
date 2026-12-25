@@ -53,6 +53,7 @@ import io.github.mbustos27.nixie.tv.data.play.keepsSubtitles
 import io.github.mbustos27.nixie.tv.data.play.subtitleIn
 import io.github.mbustos27.nixie.tv.detail.EpisodeTrail
 import io.github.mbustos27.nixie.tv.detail.MarkFailed
+import io.github.mbustos27.nixie.tv.detail.NIXIE_LAND_ON_SEASON
 import io.github.mbustos27.nixie.tv.detail.TrailLanding
 import java.util.UUID
 import javax.inject.Inject
@@ -137,6 +138,11 @@ class DetailViewModel @Inject constructor(
 
     /** Nixie (episode trail): the episode whose card takes the show's page's first focus (CardReturn's landing). */
     val nixieLandOn: String? get() = nixieLanding.episodeId?.toString()
+        // Nixie (TV 1.5): a show crumb names the season alone: the page lands on that season's chip.
+        ?: NIXIE_LAND_ON_SEASON.takeIf { nixieLanding.seasonNumber != null }
+
+    /** Nixie (TV 1.5): the season a trail's route asks for, by its number. */
+    val nixieLandSeason: Int? get() = nixieLanding.seasonNumber
 
     /** Settings › Appearance: a collection's movies and shows in one row. */
     val collectionMoviesWithShows: Boolean get() = settings.settings.value.appearance.collectionMoviesWithShows

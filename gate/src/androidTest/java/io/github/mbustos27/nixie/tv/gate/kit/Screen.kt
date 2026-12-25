@@ -105,6 +105,20 @@ object Screen {
         return out
     }
 
+    /**
+     * Where the element with the app's test tag [tag] is drawn (a tag the app gives out as a resource id, such as a
+     * theme's picture set apart from the text), or null when the screen has none.
+     */
+    fun tagged(tag: String): Rect? {
+        var found: Rect? = null
+        walkAll { node ->
+            if (found == null && node.viewIdResourceName?.substringAfterLast('/') == tag) {
+                found = Rect().also { node.getBoundsInScreen(it) }
+            }
+        }
+        return found
+    }
+
     /** A child, fetched with its subtree in as few calls as the system allows (Android 13 on). */
     private fun child(node: AccessibilityNodeInfo, index: Int): AccessibilityNodeInfo? =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
