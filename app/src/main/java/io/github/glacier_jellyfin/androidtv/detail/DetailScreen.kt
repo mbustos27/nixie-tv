@@ -257,7 +257,7 @@ private fun MediaDetail(
             // Nixie (TV 1.4.2): NixiePictureMark after the list (the gate's place of the theme's picture set apart).
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
                 item(key = "header") {
-                    // Nixie (TV 1.5, text clear of pictures): a theme whose backdrop stands its picture at the right
+                    // Nixie (TV 1.4.2, text clear of pictures): a theme whose backdrop stands its picture at the right
                     // says where the text ends (NixieSlots.item.textEnd); the column stops there, buttons and all.
                     val nixieTextEnd = NixieTheme.slots.item.textEnd?.invoke(MEDIA_BACKDROP)
                     Column(
@@ -321,7 +321,7 @@ private fun MediaDetail(
                                 TrackChips(state, details, viewModel)
                             }
                         }
-                        // Nixie (TV 1.5): in the shorter column the track chips have a line of their own under the
+                        // Nixie (TV 1.4.2): in the shorter column the track chips have a line of their own under the
                         // buttons, one Down from Play (beside them they were laid over the picture).
                         if (nixieTextEnd != null && nixieHasTrackChips(details)) {
                             Row(
@@ -341,7 +341,7 @@ private fun MediaDetail(
                 }
                 if (item.kind == ItemKind.Series && state.seasons.isNotEmpty()) {
                     item(key = "seasons") {
-                        // Nixie (TV 1.5): a show opened from an episode's trail lands on that season's chip.
+                        // Nixie (TV 1.4.2): a show opened from an episode's trail lands on that season's chip.
                         SeasonChips(
                             state,
                             viewModel,
@@ -439,7 +439,7 @@ private fun EpisodeDetail(
     val nixieTrailFocus = rememberEpisodeTrailFocus()
 
     Box(Modifier.fillMaxSize().background(ImagePageGround)) {
-        ScrollingBackdrop(episode.backdropUrl, EPISODE_BACKDROP, listState, episode = true) // Nixie (TV 1.5)
+        ScrollingBackdrop(episode.backdropUrl, EPISODE_BACKDROP, listState, episode = true) // Nixie (TV 1.4.2)
         CompositionLocalProvider(LocalBringIntoViewSpec provides rememberRowPivotSpec(listState, HEADER_REGION)) {
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
                 item(key = "header") {
@@ -585,7 +585,7 @@ internal fun ScrollingBackdrop(
     url: String?,
     height: Int,
     listState: LazyListState,
-    // Nixie (TV 1.5): an episode's page (NixieSlots.item.episodeBackdrop).
+    // Nixie (TV 1.4.2): an episode's page (NixieSlots.item.episodeBackdrop).
     episode: Boolean = false,
 ) {
     DetailBackdrop(
@@ -668,7 +668,7 @@ private fun PlayButtons(
     // A show resumes its next episode.
     val target = if (item.kind == ItemKind.Series) state.nextEpisode else item
     val left = target?.remainingMinutes?.takeIf { target.progress != null }
-    // Nixie (TV 1.5): the label is worked out under a key of its own, before the button. Its words come from one
+    // Nixie (TV 1.4.2): the label is worked out under a key of its own, before the button. Its words come from one
     // branch or another, and a change of branch after the page opened (a show's next episode arriving, a film's or
     // an episode's progress) took the button that follows out and drew it anew: the focus it held went to the next
     // thing that could take it, Favorite on a show's page. (EpisodeTrailScreenTest: Play keeps the focus when the next
@@ -722,7 +722,7 @@ private fun RowScope.TrackChips(
     state: DetailState,
     details: ItemDetails,
     viewModel: DetailViewModel,
-    // Nixie (TV 1.5): no divider when the chips have a line of their own.
+    // Nixie (TV 1.4.2): no divider when the chips have a line of their own.
     divider: Boolean = true,
 ) {
     val tracks = details.tracks
@@ -798,7 +798,7 @@ private fun RowScope.TrackChips(
     ) { chips, constraints ->
         val natural = chips.map { it.maxIntrinsicWidth(constraints.maxHeight) }
         val versionMax = if (cutNames) VERSION_CHIP_MAX.roundToPx() else Int.MAX_VALUE
-        // Nixie (TV 1.5): a chip is drawn only with room for its words. In a row with no room left the chips stood
+        // Nixie (TV 1.4.2): a chip is drawn only with room for its words. In a row with no room left the chips stood
         // as empty boxes; now the last ones give way (subtitles, then audio) until the rest fit.
         val widths = nixieChipWidths(
             natural = natural,
@@ -823,11 +823,11 @@ private fun RowScope.TrackChips(
     }
 }
 
-/** Nixie (TV 1.5): the page has track chips to draw (a version, an audio track or subtitles to pick). */
+/** Nixie (TV 1.4.2): the page has track chips to draw (a version, an audio track or subtitles to pick). */
 internal fun nixieHasTrackChips(details: ItemDetails): Boolean = details.tracks != null || details.versions.isNotEmpty()
 
 /**
- * Nixie (TV 1.5): the widths of the track chips that fit [maxWidth], first ones first; chips left out of the list are
+ * Nixie (TV 1.4.2): the widths of the track chips that fit [maxWidth], first ones first; chips left out of the list are
  * not drawn. Glacier's sharing (the version chip keeps its width up to [versionMax]; of the others, a chip under an
  * equal share keeps its width and the wider one gets what is left), for as many chips as get [least] each: with less
  * room a chip was a box with no words.
@@ -857,7 +857,7 @@ internal fun nixieChipWidths(
     return emptyList()
 }
 
-/** Nixie (TV 1.5): the least width a track chip is drawn at: its icon and a few letters before the ellipsis. */
+/** Nixie (TV 1.4.2): the least width a track chip is drawn at: its icon and a few letters before the ellipsis. */
 private val MIN_CHIP = 120.dp
 
 /** The widest a version chip with a cut's name gets ("Director's Cut" fits). */
@@ -957,10 +957,10 @@ private fun SeasonChips(
     onPick: (Season) -> Unit = viewModel::selectSeason,
     onOptions: ((Season) -> Unit)? = viewModel::openSeasonOptions,
     top: Int = 54,
-    // Nixie (TV 1.5): the page opened from an episode's show crumb lands on the chip of season [landSeason].
+    // Nixie (TV 1.4.2): the page opened from an episode's show crumb lands on the chip of season [landSeason].
     landing: CardReturn? = null,
     landSeason: Int? = null,
-    // Nixie (TV 1.5): where the row ends when a theme stands a picture at the right (NixieSlots.item.textEnd); the
+    // Nixie (TV 1.4.2): where the row ends when a theme stands a picture at the right (NixieSlots.item.textEnd); the
     // chips of a show with many seasons scroll inside it, not over the picture.
     end: Int? = null,
 ) {
@@ -997,7 +997,7 @@ private fun SeasonChips(
     CompositionLocalProvider(LocalBringIntoViewSpec provides rememberEdgeSpec(PageEdge)) {
         Row(
             Modifier
-                .then(if (end != null) Modifier.widthIn(max = end.dp) else Modifier) // Nixie (TV 1.5)
+                .then(if (end != null) Modifier.widthIn(max = end.dp) else Modifier) // Nixie (TV 1.4.2)
                 .padding(top = top.dp, bottom = 20.dp)
                 .focusProperties {
                     onEnter =
@@ -1037,7 +1037,7 @@ private fun SeasonChips(
                                     Modifier
                                 },
                             )
-                            // Nixie (TV 1.5): the season a trail's show crumb came from, once it is the one listed.
+                            // Nixie (TV 1.4.2): the season a trail's show crumb came from, once it is the one listed.
                             .then(
                                 if (landing != null && selected && season.number == landSeason) {
                                     Modifier.cardReturn(landing, NIXIE_LAND_ON_SEASON)

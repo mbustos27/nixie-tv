@@ -201,7 +201,7 @@ internal fun driveInPictureAt(height: Int): NixiePictureAt {
 }
 
 /**
- * TV 1.5 (text clear of pictures): where the text of a page with a [height] dp backdrop ends, in dp from the left edge:
+ * TV 1.4.2 (text clear of pictures): where the text of a page with a [height] dp backdrop ends, in dp from the left edge:
  * the outdoor screen's frame less a gap. The item pages' text was as wide as on a page with no picture set apart, so a
  * long title, the overview's right part and the buttons were laid over the screen.
  */
@@ -225,7 +225,7 @@ internal fun BoxScope.DriveInHero(
     /** Fade the foot into the page (the item pages; Home's hero has Glacier's own fade). */
     fadeFoot: Boolean = false,
     /**
-     * TV 1.5: the outdoor screen stands in the lot. False on an episode's page, whose text takes the page's width
+     * TV 1.4.2: the outdoor screen stands in the lot. False on an episode's page, whose text takes the page's width
      * beside its still: the dusk alone, shaded all the way across.
      */
     screen: Boolean = true,
@@ -328,7 +328,7 @@ internal fun BoxScope.DriveInHero(
             .offset(screenLeft.dp, screenTop.dp)
             .size(screenWidth.dp, screenHeight.dp)
             .clip(RoundedCornerShape(2.dp))
-            // TV 1.5: the gate holds every text clear of this picture.
+            // TV 1.4.2: the gate holds every text clear of this picture.
             .semantics { testTagsAsResourceId = true }
             .testTag(NIXIE_SET_APART_PICTURE_TAG),
     ) {

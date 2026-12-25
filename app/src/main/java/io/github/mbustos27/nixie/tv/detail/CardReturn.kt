@@ -147,7 +147,7 @@ fun Modifier.cardReturn(memory: CardReturn?, key: String): Modifier {
 }
 
 /**
- * TV 1.5: the landing key of a show's page opened from an episode's show crumb or "Go to show": the chip of the season
+ * TV 1.4.2: the landing key of a show's page opened from an episode's show crumb or "Go to show": the chip of the season
  * the episode is in (the page's season row), not a button that changes or plays something.
  */
 const val NIXIE_LAND_ON_SEASON = "nixie-land-on-season"

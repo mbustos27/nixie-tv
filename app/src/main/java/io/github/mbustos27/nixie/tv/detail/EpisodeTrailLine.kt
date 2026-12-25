@@ -155,7 +155,7 @@ fun EpisodeTrailLine(
             Separator()
             Text(
                 stringResource(R.string.nixie_trail_episode, number),
-                // TV 1.5: the page's own place reads as text does (it was the dimmest thing on the line).
+                // TV 1.4.2: the page's own place reads as text does (it was the dimmest thing on the line).
                 style = GlacierText.body(CRUMB_FONT, FontWeight.SemiBold),
                 color = GlacierColors.Ice,
                 maxLines = 1,
@@ -213,7 +213,7 @@ private fun Separator() {
 }
 
 /**
- * TV 1.5: the trail at the size of the page's season chips and facts line. At 17 sp in a 44 dp chip it was the smallest
+ * TV 1.4.2: the trail at the size of the page's season chips and facts line. At 17 sp in a 44 dp chip it was the smallest
  * text on the page, hard to read from the couch.
  */
 internal const val CRUMB_HEIGHT = 50

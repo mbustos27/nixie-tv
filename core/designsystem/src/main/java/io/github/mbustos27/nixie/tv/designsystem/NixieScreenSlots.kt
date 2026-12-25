@@ -97,7 +97,7 @@ class ItemSlots(
     )? = null,
 
     /**
-     * TV 1.5 (text clear of pictures): where a movie's or show's text column ends, in dp from the page's left edge, for
+     * TV 1.4.2 (text clear of pictures): where a movie's or show's text column ends, in dp from the page's left edge, for
      * a [backdrop] [height] dp tall. A theme whose backdrop stands its picture at the right (Drive-in's outdoor screen)
      * names the picture's left edge less a gap, so no title, line or button is laid over it; null: the page's own
      * widths.
@@ -105,7 +105,7 @@ class ItemSlots(
     val textEnd: ((height: Int) -> Int)? = null,
 
     /**
-     * TV 1.5: an episode's page, in place of [backdrop]. Its picture is the still beside the text, which takes the
+     * TV 1.4.2: an episode's page, in place of [backdrop]. Its picture is the still beside the text, which takes the
      * page's whole width: a theme whose [backdrop] stands a picture where that text is draws the page's ground here
      * without it. Null: [backdrop].
      */

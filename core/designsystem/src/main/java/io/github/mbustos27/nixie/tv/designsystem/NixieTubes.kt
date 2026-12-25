@@ -152,7 +152,7 @@ fun nixieCounterWidth(digits: Int, height: Dp): Dp =
     nixieTubeWidth(height) * (1f + NIXIE_COUNTER_CELL * (digits - 1).coerceAtLeast(0))
 
 /**
- * TV 1.5: a number as one small tube, its digits side by side in one glass (an episode's number on its still). As a row
+ * TV 1.4.2: a number as one small tube, its digits side by side in one glass (an episode's number on its still). As a row
  * of tubes ([NixieReadout]) a two-digit number at badge size read as two numbers, "2 1", each in its own glass with
  * a rim between them. Read aloud as [spokenAs]; characters the tubes cannot show are skipped.
  */

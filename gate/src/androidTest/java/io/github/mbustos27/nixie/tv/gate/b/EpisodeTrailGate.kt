@@ -64,7 +64,7 @@ class EpisodeTrailGate {
         check(focus().text == crumb.text) { "Left from the show's crumb left the line for ${focus()}" }
         Remote.ok()
         check(waitUntil(PAGE_MS) { onShowsSeason(2) }) { "the show's crumb did not open the show on season 2: ${Screen.summary()}" }
-        // TV 1.5: on the season's chip, never on a button that changes something (on a TV it was Favorite).
+        // TV 1.4.2: on the season's chip, never on a button that changes something (on a TV it was Favorite).
         check(waitUntil(LAND_MS) { onSeasonChip(2) }) {
             "the show's page put the focus on ${focus()}, not on season 2's chip"
         }
@@ -79,7 +79,7 @@ class EpisodeTrailGate {
     }
 
     /**
-     * TV 1.5: a page opens on its Play button and stays there. A show's Play gets its words a moment after the page
+     * TV 1.4.2: a page opens on its Play button and stays there. A show's Play gets its words a moment after the page
      * ("Play S1 E1" once the next episode is known), and with them the focus fell to Favorite.
      */
     @Test fun pages_openOnPlay_andStayThere() {

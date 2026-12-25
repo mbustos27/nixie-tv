@@ -50,7 +50,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * TV 1.5.1: Undo pressed within a second of Remove. Jellyfin tells of each change about 0.75 s late, so the removal's
+ * TV 1.4.2: Undo pressed within a second of Remove. Jellyfin tells of each change about 0.75 s late, so the removal's
  * "position 0" comes once the Undo is through and the row asked again; the card then left the row for about 3 s and the
  * focus went to the next one (the gate's continueWatchingMenu, 2026-12-19 and 12-22). The real HomeViewModel.
  */

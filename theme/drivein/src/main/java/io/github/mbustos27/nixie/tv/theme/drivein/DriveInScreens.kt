@@ -78,7 +78,7 @@ private fun LibraryHeader(
         val number = line.trim().takeWhile { it.isDigit() || it == ',' || it == '.' }
         val count = number.filter(Char::isDigit)
         if (count.isNotEmpty() && count.all(NixieGlyphs::canShow)) {
-            NixieCounter(count, height = 46.dp, spokenAs = line) // TV 1.5: one number, one tube
+            NixieCounter(count, height = 46.dp, spokenAs = line) // TV 1.4.2: one number, one tube
             // what follows the number: "titles", or "+ titles" past a count that was cut off (TV 1.2's See all)
             Text(
                 line.trim().drop(number.length).trimStart(),
@@ -241,7 +241,7 @@ private fun BoxScope.EpisodeStill(
     )
     if (played) Box(Modifier.matchParentSize().background(DriveInPalette.Night.copy(alpha = 0.5f)))
     number?.let {
-        // TV 1.5: one tube for the whole number ("21", not "2" and "1" in a glass each).
+        // TV 1.4.2: one tube for the whole number ("21", not "2" and "1" in a glass each).
         NixieCounter(
             it.toString(),
             height = 34.dp,
@@ -254,7 +254,7 @@ private fun BoxScope.EpisodeStill(
             "$it min",
             style = GlacierText.body(15, FontWeight.SemiBold),
             color = DriveInPalette.Kicker,
-            // TV 1.5: on a ground of its own; over a bright still the peach words did not read.
+            // TV 1.4.2: on a ground of its own; over a bright still the peach words did not read.
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(10.dp)
@@ -301,7 +301,7 @@ private fun Bar(
 
 internal val DriveInItem = ItemSlots(
     backdrop = { imageUrl, height, artwork -> DriveInHero(imageUrl, artwork, height, fadeFoot = true) },
-    // TV 1.5 (text clear of pictures): the text ends before the outdoor screen; an episode's page has none.
+    // TV 1.4.2 (text clear of pictures): the text ends before the outdoor screen; an episode's page has none.
     textEnd = ::driveInTextEnd,
     pictureAt = ::driveInPictureAt, // TV 1.4.2: the screen's place, for the gate's mark
     episodeBackdrop = { imageUrl, height, artwork ->

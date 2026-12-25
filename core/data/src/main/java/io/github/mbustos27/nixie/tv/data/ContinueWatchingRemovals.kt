@@ -221,7 +221,7 @@ class ContinueWatchingRemovals(
     }
 
     /**
-     * TV 1.5.1: whether [change] is a removal's own echo (position 0, the watched mark and the last play as they were)
+     * TV 1.4.2: whether [change] is a removal's own echo (position 0, the watched mark and the last play as they were)
      * come after the Undo that put the item back: Jellyfin sends its changes about 0.75 s late, so an Undo pressed within a second is ahead of it.
      * Taken at its word it dropped the card that had just come back until the next answer (the gate, 2026-12-22). Only
      * until the item's next change (the Undo's own echo, with the resume point), a new removal, or [ECHO_MS]. Silo needs

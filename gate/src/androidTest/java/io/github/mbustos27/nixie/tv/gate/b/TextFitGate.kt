@@ -69,7 +69,7 @@ class TextFitGate {
     }
 
     /**
-     * TV 1.5: no text is laid over a picture a theme sets apart (Drive-in's outdoor screen, at the right of Home's top
+     * TV 1.4.2: no text is laid over a picture a theme sets apart (Drive-in's outdoor screen, at the right of Home's top
      * block and of a show's page). On a TV the show's long title ran under the screen's edge, and an episode's page had
      * the screen across its text and buttons: an episode's page has no such picture now.
      */

@@ -138,10 +138,10 @@ class DetailViewModel @Inject constructor(
 
     /** Nixie (episode trail): the episode whose card takes the show's page's first focus (CardReturn's landing). */
     val nixieLandOn: String? get() = nixieLanding.episodeId?.toString()
-        // Nixie (TV 1.5): a show crumb names the season alone: the page lands on that season's chip.
+        // Nixie (TV 1.4.2): a show crumb names the season alone: the page lands on that season's chip.
         ?: NIXIE_LAND_ON_SEASON.takeIf { nixieLanding.seasonNumber != null }
 
-    /** Nixie (TV 1.5): the season a trail's route asks for, by its number. */
+    /** Nixie (TV 1.4.2): the season a trail's route asks for, by its number. */
     val nixieLandSeason: Int? get() = nixieLanding.seasonNumber
 
     /** Settings › Appearance: a collection's movies and shows in one row. */

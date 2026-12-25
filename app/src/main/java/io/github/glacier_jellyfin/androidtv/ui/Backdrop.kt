@@ -87,7 +87,7 @@ fun DetailBackdrop(
     url: String?,
     height: Int,
     modifier: Modifier = Modifier,
-    // Nixie (TV 1.5): an episode's page, whose text takes the page's width (NixieSlots.item.episodeBackdrop).
+    // Nixie (TV 1.4.2): an episode's page, whose text takes the page's width (NixieSlots.item.episodeBackdrop).
     episode: Boolean = false,
 ) {
     Box(modifier.fillMaxWidth().height(height.dp).clipToBounds()) {
