@@ -1026,3 +1026,17 @@ in `detail/CardReturn.kt`, the two entries in the card's menu (`home/NixieHomeRo
 | `app/.../detail/DetailViewModel.kt` | `nixieLanding` read from the route; `loadSeries` takes the season by its number after its id (`nixieLanding.seasonOf`) and gives the row the episode to land on (of two seasons with one number, the one that holds the episode: `nixieEpisodesOf`); `nixieGoToShow` opens the trail's show route (`EpisodeTrail.of`); `nixieOpenTrail`, `nixieLandOn` | As above; "Go to show" and the show crumb open the same page |
 | `app/.../detail/DetailScreen.kt` | `EpisodeDetail`: `EpisodeTrailLine` in place of the plain `Crumb` when the episode has a step up, and Up from the buttons goes to it (`upTo`); `MediaDetail`: `rememberCardReturn(landOn = viewModel.nixieLandOn)`. Glacier's `Crumb(...)` lines are as they were, behind a one-line `if` (`@Suppress("MultiLineIfElse")` on `EpisodeDetail`) | The show and the season one press each, one Up from Play; the season's page lands on the episode |
 | `app/.../home/HomeViewModel.kt`, `HomeScreen.kt` | `nixieMenuGo(route)` closes the card's menu and opens the route; passed to `NixieRemoveSheetHost` as `onGo` | "Go to season" and "Go to show" in an episode's card menu |
+
+## Text clear of pictures, the first focus, the card's menu (a walk on a TV, 2026-12-24)
+
+Nixie's own: the season's chip as a landing in `detail/CardReturn.kt` (`NIXIE_LAND_ON_SEASON`), two theme slots (`ItemSlots.textEnd`,
+`ItemSlots.episodeBackdrop`) and the tag of a picture a theme sets apart (`NIXIE_SET_APART_PICTURE_TAG`),
+`NixieCounter` in `NixieTubes.kt`, the card menu's heading and its one line in `home/NixieHomeRows.kt`.
+
+| File | Change | Why |
+|---|---|---|
+| `app/.../detail/DetailScreen.kt` (`MediaDetail`) | The header's column ends at `NixieTheme.slots.item.textEnd` when the theme gives one, and a film's track chips then get a row of their own under the buttons (`TrackChips(divider = false)`); `SeasonChips(landing, landSeason, end)` (the season row scrolls inside the same width) | Drive-in stands its picture at the right: a long title, the overview, the buttons and a long row of seasons ran under it. A show opened from an episode's show crumb lands on that season's chip |
+| `app/.../detail/DetailScreen.kt` (`EpisodeDetail`) | `ScrollingBackdrop(episode = true)` | An episode's text takes the page's width beside its still: a theme draws that page's backdrop without a picture set apart (`episodeBackdrop`) |
+| `app/.../detail/DetailScreen.kt` (`PlayButtons`, `SeasonChips`, `TrackChips`) | `PlayButtons` works its label out under `key(PLAY_LABEL_KEY)` before `ActionButton`; `SeasonChips` marks the landing season's chip with `cardReturn`; `TrackChips` measures with `nixieChipWidths` and places only the chips that fit (`nixieHasTrackChips`, `MIN_CHIP`) | Without a group of its own, the label's words coming from another branch (the next episode or the progress arriving after the page) took the Play button out and drew it anew, and the focus it held went to Favorite, or on an episode's page to the show's crumb; the landing as above; two track chips stood as empty boxes when the row had no room left |
+| `app/.../detail/DetailViewModel.kt` | `nixieLandOn` is the season's landing key when the route names a season and no episode; `nixieLandSeason` | The show crumb's landing |
+| `app/.../ui/Backdrop.kt` (`DetailBackdrop`) | `episode` parameter: `slots.item.episodeBackdrop`, else `backdrop` | As above |

@@ -30,6 +30,27 @@ versions, Glacier's release notes up to that version are kept as the base.
 - Holding OK on an episode in Continue watching or Up next, on Home and in See all, has "Go to Season 2" and
   "Go to show" in its menu, one Up from Cancel.
 
+### Improved
+- The menu on a Continue watching or Up next card names the episode ("S8 E17") beside the show, and says what
+  Remove or Hide show does only while the focus is on that button. Remove is no longer filled in the accent: the
+  focused button is the only filled one.
+- The episode trail is larger, and the episode you are on is written as brightly as the page's other text.
+
+### Fixed
+- A show's or film's page keeps the focus on Play when it opens. It could move to Favorite a moment later, and an
+  episode's page opened a second time could start on its show's crumb.
+- "Go to show" from an episode lands on that season's tab on the show's page, not on a button.
+- Drive-in: text and buttons no longer run under the outdoor screen. A show's or film's text ends before the
+  screen, and an episode's page has no screen behind its text.
+- Drive-in: an episode's number is one tube ("21", not "2 1"), and an episode's length is readable over a bright
+  picture.
+- A page no longer draws empty boxes after the quality badge when its audio and subtitle chips have no room.
+- Up next works on Silo profiles that mix next episodes into Continue watching: Home shows those episodes in Up
+  next, and Continue watching keeps only what you are part-way through. This reverses 1.2's rule for such profiles.
+- With "shows you're watching again" off, Up next on Silo leaves out the next episode of a show you're watching
+  again.
+- The TV's home screen row lists what you are part-way through first, then next episodes.
+
 ## [1.4.1] - 2026-12-19
 
 ### Install
