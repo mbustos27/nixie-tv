@@ -128,7 +128,9 @@ object Rows {
             key()
             val after = moved(before, waitMs) ?: return Walk(visited, null)
             if (!sameRow(start, after)) return Walk(visited, after)
-            visited += after
+            // A focused long title is drawn again as a moving line and is not reported for a moment: the same card
+            // read twice (the same words, one line more), not a step along the row.
+            if (sameCard(before, after)) visited[visited.lastIndex] = after else visited += after
         }
         fail("$keyName x$max from ${start} never reached the row's end; focus on ${visited.last()}")
     }
@@ -189,6 +191,11 @@ object Rows {
             if (began - pressed >= waitMs) return null
             Thread.sleep(POLL_MS)
         }
+    }
+
+    private fun sameCard(a: Focus, b: Focus): Boolean {
+        val (less, more) = listOf(a.text.split(" | "), b.text.split(" | ")).sortedBy { it.size }
+        return less.size < more.size && less.first() == more.first() && more.containsAll(less)
     }
 
     /** [b] is a card in the same row as [a]: about the same height on screen, and not the A–Z rail. */

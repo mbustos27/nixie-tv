@@ -24,6 +24,16 @@ versions, Glacier's release notes up to that version are kept as the base.
 
 ## [Unreleased]
 
+## [1.4.2] - 2026-12-24
+
+### Install
+- On the TV: type `is.gd/nixietv` into Downloader or a similar downloader app, or enter the code `6673217` in
+  Downloader. Either way you get the newest release. Nixie 1.1.0 and newer also offer this update by themselves when
+  you come back to them, unless their update check is off in Settings › System
+- Or download `Nixie-TV-1.4.2.apk` below and install it over 1.4.1 or an older Nixie with a file manager on the box,
+  or from a computer with `adb install -r Nixie-TV-1.4.2.apk`. `Nixie-TV-1.4.2.apk.sha256` is its checksum
+  (SECURITY.md shows how to compare). Your sign-ins and settings stay
+
 ### New
 - An episode's page shows where it sits, over its title: the show, the season, the episode. The show and the season
   are one press each, one Up from Play. The season opens the show on that season with the episode already focused.
@@ -35,6 +45,10 @@ versions, Glacier's release notes up to that version are kept as the base.
   Remove or Hide show does only while the focus is on that button. Remove is no longer filled in the accent: the
   focused button is the only filled one.
 - The episode trail is larger, and the episode you are on is written as brightly as the page's other text.
+- Only the button the focus is on is filled with the accent color. Play and the other main buttons keep an outline in
+  that color while the focus is elsewhere, so a page no longer shows two filled buttons.
+- An episode's number is written one way everywhere: "S3 E4". Up next cards and the top of Home wrote "S1 · E4".
+- On an episode's page, a small arrow at the end of the trail shows that Up leads there while Play has the focus.
 
 ### Fixed
 - A show's or film's page keeps the focus on Play when it opens. It could move to Favorite a moment later, and an
@@ -50,6 +64,29 @@ versions, Glacier's release notes up to that version are kept as the base.
 - With "shows you're watching again" off, Up next on Silo leaves out the next episode of a show you're watching
   again.
 - The TV's home screen row lists what you are part-way through first, then next episodes.
+- A person's page opens on "Search library", and a collection with nothing to play opens on its first title. Both
+  could open on Favorite, where a first press of OK changed something.
+- Drive-in and Editorial: the picture at the top of Home is shown whole, above the first row. The row's cards
+  covered its lower half.
+
+### Known issues
+- On Silo, Up next's one-year limit and the shows that "Shows you're watching again" adds apply only when Silo keeps
+  Next Up as a row of its own; otherwise Up next holds the next episodes Silo lists in its Continue watching
+- On Silo there is no theme music, no Seerr requests, no music, live TV or home videos, and no log upload: Silo has
+  none of them
+- A DTS-UHD track (DTS:X Profile 2, found in some streaming files, not on Blu-ray) may play without sound on a box
+  that has no decoder for it; DTS and DTS-HD play through Nixie's own decoder
+- Silo seek previews are not tried on a real Silo server yet, only on the test server
+
+### Checked before release
+- 2,167 unit tests pass, and the code checks are clean. New among them: every text drawn over a picture is measured
+  against a white and a black picture in each theme's four palettes, in English, German and Spanish
+- On the Android TV emulator, in Drive-in, Cinematic and Editorial: 115 of 117 checks passed. The first focus of
+  every page kind (4 per theme), the episode trail (5), fewer clicks (5), text and pictures (4), menus (4), Back (8)
+  and rows (9). Seven of them passed on a second run alone, after a first run on a busy computer
+- The two that did not pass are Continue watching's Remove and Undo, in Drive-in and Editorial: after Undo the
+  title is not back in the row. It fails the same way on 1.4.0 and 1.4.1, so it is not from this release
+- Not checked: this build on a real TV box, and Silo seek previews on a real Silo server
 
 ## [1.4.1] - 2026-12-19
 

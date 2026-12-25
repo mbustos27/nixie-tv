@@ -183,7 +183,10 @@ class RowsGate {
         }
         check(walk.last.text.contains(title)) { "E$last of season $season shows ${walk.last}, not '$title'" }
         seenAndStays(walk, "E$last")
-        check(walk.visited.size == last) { "season $season's row showed ${walk.visited.size} episodes on the way to E$last" }
+        check(walk.visited.size == last) {
+            val seen = walk.visited.joinToString(" / ") { it.text.take(SEEN_WORDS) }
+            "season $season's row showed ${walk.visited.size} episodes on the way to E$last: $seen"
+        }
     }
 
     private fun seenAndStays(walk: Walk, what: String) {
@@ -199,6 +202,7 @@ class RowsGate {
     }
 
     private companion object {
+        const val SEEN_WORDS = 28
         /** Home's rows ask for 16 titles (HomeRepository.ROW_LIMIT). */
         const val HOME_ROW_LIMIT = 16
         const val VISIBLE_CARDS = 5
