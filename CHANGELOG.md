@@ -90,12 +90,10 @@ versions, Glacier's release notes up to that version are kept as the base.
 - 2,162 unit tests pass, and the code checks are clean. New among them: every text drawn over a picture is measured
   against a white and a black picture in each theme's four palettes, in English, German and Spanish, and Play at
   rest is measured against a button that is turned on
-- Every check below ran on an Android TV emulator, not on a TV. Drive-in and Cinematic passed all 39 each: the
-  first focus of every page kind (4), the episode trail (5), fewer clicks (5), text and pictures (4), menus (4),
-  Back (8) and rows (9). Continue watching's Remove and Undo, which failed in 1.4.0 and 1.4.1, passes
-- Editorial: 11 of its 39 checks ran on the final build and passed (the 4 menus and 7 of Back's 8). The other 28
-  were not run on the final build: the test computer ran out of memory. They passed on the build before the last
-  fixes
+- Every check below ran on an Android TV emulator, not on a TV. Drive-in, Cinematic and Editorial passed all 39
+  each, 117 in all: the first focus of every page kind (4), the episode trail (5), fewer clicks (5), text and
+  pictures (4), menus (4), Back (8) and rows (9). Continue watching's Remove and Undo, which failed in 1.4.0 and
+  1.4.1, passes
 - On a real TV box: a test copy of an earlier build of this release was walked by hand in the three themes, its pages
   and menus only. The final build was not installed on a box
 - Not checked: Silo seek previews on a real Silo server
