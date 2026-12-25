@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.mbustos27.nixie.tv.gate.a
 
+import android.graphics.Color
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import io.github.mbustos27.nixie.tv.gate.kit.Fixture
 import io.github.mbustos27.nixie.tv.gate.kit.Gate
 import io.github.mbustos27.nixie.tv.gate.kit.GateRule
@@ -44,6 +46,16 @@ class MenusGate {
         check(
             Screen.focusedText().contains(CANCEL),
         ) { "the card's menu opened with the focus on '${Screen.focusedText()}', not Cancel" }
+        // TV 1.5: the focus is the menu's only filled button. Remove was filled in the accent too, so with the focus
+        // on Cancel two buttons were orange and the one that takes something away looked like the one to press.
+        val fills = listOf(CANCEL, CW_SHEET, REMOVE).associateWith { fillOf(it) }
+        check(apart(fills.getValue(REMOVE), fills.getValue(CW_SHEET)) < SAME_FILL) {
+            "Remove is filled unlike Details with the focus on Cancel: $fills"
+        }
+        check(apart(fills.getValue(CANCEL), fills.getValue(CW_SHEET)) > OTHER_FILL) {
+            "the focused Cancel is not filled apart from the other buttons: $fills"
+        }
+        check(!Screen.shows(CW_LINE)) { "the menu's line about Remove shows with the focus on Cancel" }
         // TV 1.2 (B8): Hide show is Silo's (its home dismissals); a Jellyfin server's menu has none.
         check(!Screen.shows(HIDE_SHOW)) { "the card's menu on Jellyfin offers '$HIDE_SHOW'" }
         Remote.back()
@@ -75,6 +87,8 @@ class MenusGate {
             Remote.menu()
             Screen.waitFor(CW_SHEET)
             Remote.focusOn(REMOVE, { Remote.right() }, max = 3, keyName = "Right")
+            // TV 1.5: with the focus on Remove the menu says what Remove does, before the press.
+            check(waitUntil(SHEET_MS) { Screen.shows(CW_LINE) }) { "on Remove the menu does not say what it does: ${Screen.summary()}" }
             Remote.ok()
             // The Undo card stands in its place; themes that write on their cards (Cinematic) give it no caption.
             check(Screen.waitFocus(Screen.WAIT_MS) { it.contains(UNDO) }) {
@@ -232,6 +246,21 @@ class MenusGate {
         check(Screen.shows(QUIT_TITLE)) { "Back from Home never asked '$QUIT_TITLE': ${Screen.summary()}" }
     }
 
+    /** The fill of the menu button whose words are exactly [label]: its color just inside its left end, as R, G, B. */
+    private fun fillOf(label: String): List<Int> {
+        val seen = Screen.seen().firstOrNull { it.text == label || it.description == label }
+        val words = checkNotNull(seen) { "the menu shows no '$label' button: ${Screen.summary()}" }.bounds
+        val shot = checkNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()) { "no screenshot" }
+        // The node is the button, or its words inside it: either way this point is on the button's fill, clear of
+        // the words and of a rounded end.
+        val x = if (words.height() >= BUTTON_MIN_PX) words.left + FILL_INSET_PX else words.left - FILL_INSET_PX / 2
+        val pixel = shot.getPixel(x.coerceIn(0, shot.width - 1), words.centerY().coerceIn(0, shot.height - 1))
+        return listOf(Color.red(pixel), Color.green(pixel), Color.blue(pixel))
+    }
+
+    /** How far apart two fills are: the largest difference of a channel. */
+    private fun apart(a: List<Int>, b: List<Int>): Int = a.indices.maxOf { kotlin.math.abs(a[it] - b[it]) }
+
     private fun openRemoveProfile() {
         Settings.openAccount()
         Settings.controlOf(REMOVE_ROW)
@@ -242,8 +271,10 @@ class MenusGate {
     }
 
     private companion object {
-        // TV 1.1.1 (F1): the card's menu (Cancel, Details, Remove), its line about Remove
-        const val CW_SHEET = "Remove takes it out of Continue watching"
+        // TV 1.1.1 (F1): the card's menu (Cancel, Details, Remove). TV 1.5: known by its Details button, which no
+        // other screen of these checks shows (its line about Remove is there only while the focus is on Remove).
+        const val CW_SHEET = "Details"
+        const val CW_LINE = "Remove takes it out of Continue watching"
         const val CONTINUE_ROW = "Continue watching"
         const val CANCEL = "Cancel"
         const val REMOVE = "Remove"
@@ -253,6 +284,10 @@ class MenusGate {
         const val QUIT = "Quit"
         const val REMOVE_ROW = "Remove from this device"
         const val SHEET_MS = 5_000L
+        const val BUTTON_MIN_PX = 44
+        const val FILL_INSET_PX = 16
+        const val SAME_FILL = 14
+        const val OTHER_FILL = 40
         const val TAKE_OVER_MS = 60_000L
         const val MAX_BACKS = 3
         const val HOLD_HINT = "Hold OK"

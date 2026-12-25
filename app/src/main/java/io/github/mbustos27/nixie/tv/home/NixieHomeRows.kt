@@ -34,6 +34,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -59,10 +60,12 @@ import io.github.glacier_jellyfin.androidtv.ui.ProgressBar
 import io.github.glacier_jellyfin.androidtv.ui.yearText
 import io.github.mbustos27.nixie.tv.data.ContinueWatchingRemovals
 import io.github.mbustos27.nixie.tv.data.NixieRowIds
+import io.github.mbustos27.nixie.tv.data.play.PlayLabels
 import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
 import io.github.mbustos27.nixie.tv.designsystem.asAccentText
 import io.github.mbustos27.nixie.tv.detail.EpisodeTrail
 import io.github.mbustos27.nixie.tv.detail.goToSeasonLabel
+import io.github.mbustos27.nixie.tv.play.episodeCodeText
 import java.util.UUID
 
 /*
@@ -190,6 +193,8 @@ fun NixieRemoveSheetHost(
             onGoSeason = trail.season?.let { crumb -> { onGo?.invoke(crumb.route) } },
             goSeasonNumber = trail.season?.number,
             onGoShow = trail.show?.let { crumb -> { onGo?.invoke(crumb.route) } },
+            // TV 1.5: an episode's menu says which episode ("S8 E17"), as its card and its Play button do.
+            episode = PlayLabels.code(it)?.let { code -> episodeCodeText(code) },
         )
     }
     LaunchedEffect(back) {
@@ -202,6 +207,22 @@ fun NixieRemoveSheetHost(
 
 /** The test tag of the card's menu (TV 1.1.1). */
 const val NIXIE_CARD_MENU_TAG = "nixie-card-menu"
+
+/** The test tag of the card menu's heading. */
+const val NIXIE_CARD_MENU_TITLE_TAG = "nixie-card-menu-title"
+
+/** The test tag of the card menu's line about the focused button. */
+const val NIXIE_CARD_MENU_LINE_TAG = "nixie-card-menu-line"
+
+/** What the card menu's line is about: the button the focus is on, when it takes something away. */
+private enum class MenuLine { None, Remove, Hide }
+
+/** On each menu button: the focus coming to it shows its [line] (none for a button that takes nothing away). */
+private fun Modifier.says(line: MenuLine, show: (MenuLine) -> Unit): Modifier =
+    onFocusChanged { if (it.isFocused) show(line) }
+
+/** Room kept for the line: two lines (Remove's in the narrower menus, Hide show's in English and Spanish). */
+private const val MENU_LINES = 2
 
 /**
  * The card's menu's width: Glacier's sheet, and TV 1.2's with Hide show (up to four buttons: Cancel, Details, Remove,
@@ -240,6 +261,7 @@ fun NixieRemoveSheet(
     onGoSeason: (() -> Unit)? = null,
     onGoShow: (() -> Unit)? = null,
     goSeasonNumber: Int? = null,
+    episode: String? = null,
 ) {
     // TV 1.2 (B8): Hide show needs a wider sheet (Remove was cut short beside two buttons in 1.1.1).
     val wide = onDetails != null && hideable
@@ -249,6 +271,7 @@ fun NixieRemoveSheet(
         goes -> GO_SHEET
         else -> NARROW_SHEET
     }
+    var said by remember { mutableStateOf(MenuLine.None) }
     ModalSheet(onDismiss = onCancel, width = width) {
         Column(
             Modifier.testTag(NIXIE_CARD_MENU_TAG),
@@ -256,22 +279,15 @@ fun NixieRemoveSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (onDetails != null) {
-                Text(title, style = GlacierText.display(28), color = GlacierColors.Ice, maxLines = 2)
-                if (removable) {
-                    Text(
-                        stringResource(R.string.nixie_cw_menu_body),
-                        style = GlacierText.body(19),
-                        color = GlacierColors.Mist,
-                    )
-                }
-                if (hideable) {
-                    Text(
-                        stringResource(R.string.nixie_hide_menu_body, title),
-                        style = GlacierText.body(19),
-                        color = GlacierColors.Mist,
-                        textAlign = TextAlign.Center, // two lines: centred as the menu is
-                    )
-                }
+                Text(
+                    // TV 1.5: the show's name alone did not say which episode the menu is about.
+                    if (episode != null) stringResource(R.string.nixie_card_menu_title, title, episode) else title,
+                    style = GlacierText.display(28),
+                    color = GlacierColors.Ice,
+                    maxLines = 2,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.testTag(NIXIE_CARD_MENU_TITLE_TAG),
+                )
             } else {
                 Text(
                     stringResource(R.string.nixie_cw_remove_title),
@@ -304,7 +320,10 @@ fun NixieRemoveSheet(
                         PillButton(
                             goToSeasonLabel(goSeasonNumber),
                             onClick = it,
-                            modifier = Modifier.testTag(NixieCardMenuTags.GO_SEASON).focusRequester(goFocus),
+                            modifier = Modifier
+                                .testTag(NixieCardMenuTags.GO_SEASON)
+                                .focusRequester(goFocus)
+                                .says(MenuLine.None) { said = it },
                         )
                     }
                     onGoShow?.let {
@@ -313,7 +332,8 @@ fun NixieRemoveSheet(
                             onClick = it,
                             modifier = Modifier
                                 .testTag(NixieCardMenuTags.GO_SHOW)
-                                .then(if (onGoSeason == null) Modifier.focusRequester(goFocus) else Modifier),
+                                .then(if (onGoSeason == null) Modifier.focusRequester(goFocus) else Modifier)
+                                .says(MenuLine.None) { said = it },
                         )
                     }
                 }
@@ -325,21 +345,53 @@ fun NixieRemoveSheet(
                 PillButton(
                     stringResource(R.string.action_cancel),
                     onClick = onCancel,
-                    modifier = Modifier.focusRequester(cancelFocus),
+                    modifier = Modifier.focusRequester(cancelFocus).says(MenuLine.None) { said = it },
                 )
+                // TV 1.5: no button of the menu is filled in the accent at rest. Remove was (and Details where there is
+                // no Remove), so with the focus on Cancel two buttons were orange and the one that takes something
+                // away looked like the one to press. The focus is the menu's only fill.
                 if (onDetails != null) {
-                    PillButton(stringResource(R.string.nixie_card_details), onClick = onDetails, primary = !removable)
+                    PillButton(
+                        stringResource(R.string.nixie_card_details),
+                        onClick = onDetails,
+                        modifier = Modifier.says(MenuLine.None) { said = it },
+                    )
                 }
                 if (removable) {
                     // "Remove", as the menu's line explains: "Remove from Continue watching" did not fit the sheet
                     // beside Cancel and Details and was cut to "Remov…" (emulator, 1.1.1).
-                    PillButton(stringResource(R.string.nixie_cw_remove), onClick = onRemove, primary = true)
+                    PillButton(
+                        stringResource(R.string.nixie_cw_remove),
+                        onClick = onRemove,
+                        modifier = Modifier.says(MenuLine.Remove) { said = it },
+                    )
                 }
                 if (onDetails != null && hideable) {
                     // TV 1.2 (B8): "Hide show", as the menu's line explains.
-                    PillButton(stringResource(R.string.nixie_hide_show), onClick = onHide)
+                    PillButton(
+                        stringResource(R.string.nixie_hide_show),
+                        onClick = onHide,
+                        modifier = Modifier.says(MenuLine.Hide) { said = it },
+                    )
                 }
             }
+        }
+        // TV 1.5: one line under the buttons, for the button the focus is on. Two paragraphs stood over the buttons at
+        // all times; now Remove and Hide show each say what they do when the focus reaches them, before a press. The
+        // line's room is kept, so the buttons do not move as the focus does.
+        if (onDetails != null && (removable || hideable)) {
+            Text(
+                when (said) {
+                    MenuLine.Remove -> stringResource(R.string.nixie_cw_menu_body)
+                    MenuLine.Hide -> stringResource(R.string.nixie_hide_menu_body, title)
+                    MenuLine.None -> ""
+                },
+                style = GlacierText.body(19),
+                color = GlacierColors.Mist,
+                textAlign = TextAlign.Center,
+                minLines = MENU_LINES,
+                modifier = Modifier.testTag(NIXIE_CARD_MENU_LINE_TAG),
+            )
         }
         LaunchedEffect(Unit) {
             withFrameNanos { }

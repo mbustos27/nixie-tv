@@ -13,4 +13,6 @@
     <!-- The season by its number (the card's menu too), and season 0 -->
     <string name="nixie_go_to_season_n">Go to Season %1$d</string>
     <string name="nixie_go_to_specials">Go to Specials</string>
+    <!-- TV 1.5: the card menu's heading for an episode: its show, then its code ("S8 E17"). -->
+    <string name="nixie_card_menu_title">%1$s · %2$s</string>
 </resources>
