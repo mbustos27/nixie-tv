@@ -65,7 +65,18 @@ versions, Glacier's release notes up to that version are kept as the base.
 - Silo seek previews are not tried on a real Silo server yet, only on the test server
 - Going from an episode to its show with the trail or the card's menu, and to an episode again, opens a new page
   each time: Back then steps through every one of them
-- This build was not run on a real TV box
+- This build was not run on a real TV box. See "Checked before release"
+
+### Checked before release
+- 2,286 unit tests pass, and the code checks are clean
+- Every check below ran on an Android TV emulator, not on a TV. Drive-in, Cinematic and Editorial passed all 53
+  each, 159 in all: For you (4), rows (10), short rows (3), menus (4), Back (8), fewer clicks (6), the first focus
+  of every page kind (4), the episode trail (5), text and pictures (4), the top bar (2), a library's order (2) and
+  Photos & Videos (1). Continue watching's Remove and Undo and Back while a library opens are among them
+- The emulator itself crashed three times in Cinematic and three times in Editorial. One check in each of them had
+  no result of its own for that reason, and passed when run again by itself
+- Not checked: a real TV box, and For you and seek previews on a real Silo server. The emulator's sign-in, search
+  and playback checks were not run: their code is as in 1.4.2
 
 ## [1.4.2] - 2026-12-27
 
