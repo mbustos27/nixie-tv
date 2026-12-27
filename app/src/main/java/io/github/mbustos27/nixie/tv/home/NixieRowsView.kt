@@ -3,6 +3,7 @@
 package io.github.mbustos27.nixie.tv.home
 
 import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.lazy.LazyListState
@@ -10,11 +11,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.FocusEventModifierNode
+import androidx.compose.ui.focus.FocusState
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.unit.Constraints
 import kotlin.math.max
 
@@ -30,6 +35,13 @@ class NixieRowsView {
     var offset by mutableIntStateOf(0)
         private set
 
+    /** The last move followed the rows (one came or went above the focus): no slide, so the focused card stays put. */
+    internal var follows by mutableStateOf(false)
+        private set
+
+    // the row that has the focus, by its place; none when the focus is elsewhere
+    private var focused = NO_ROW
+
     // The last layout's rows (in the rows' own coordinates) and the place's height.
     private var tops = IntArray(0)
     private var bottoms = IntArray(0)
@@ -37,6 +49,8 @@ class NixieRowsView {
 
     /** Back to Continue watching and Up next. */
     fun toTop() {
+        focused = NO_ROW
+        follows = false
         offset = 0
     }
 
@@ -61,12 +75,31 @@ class NixieRowsView {
         this.tops = tops
         this.bottoms = bottoms
         this.viewport = viewport
+        val before = offset
+        bring(focused)
+        if (offset != before) follows = true
+    }
+
+    /** Row [from], which has the focus, is now row [to]: its place follows once the rows are laid out. */
+    internal fun moved(from: Int, to: Int) {
+        if (focused == from) focused = to
+    }
+
+    /** The focus left row [row]. */
+    internal fun leftRow(row: Int) {
+        if (focused == row) focused = NO_ROW
     }
 
     private fun most() = max(0, (bottoms.lastOrNull() ?: 0) - viewport)
 
     /** The focus came into row [row] (from 0, the page's order): it comes wholly into the place, title and all. */
     fun focusRow(row: Int) {
+        focused = row
+        follows = false
+        bring(row)
+    }
+
+    private fun bring(row: Int) {
         if (row !in tops.indices) return
         val top = tops[row]
         val bottom = bottoms[row]
@@ -78,9 +111,35 @@ class NixieRowsView {
     }
 }
 
-/** On Home's row [index] (from 0, the page's order): the focus coming into it brings it into [view]'s place. */
-fun Modifier.nixieRowAt(view: NixieRowsView, index: Int): Modifier =
-    onFocusChanged { if (it.hasFocus) view.focusRow(index) }
+/**
+ * On Home's row [index] (from 0, the page's order): the focus coming into it brings it into [view]'s place, and a row
+ * that comes or goes above it while it has the focus keeps it there.
+ */
+fun Modifier.nixieRowAt(view: NixieRowsView, index: Int): Modifier = this then RowPlace(view, index)
+
+private data class RowPlace(val view: NixieRowsView, val index: Int) : ModifierNodeElement<RowPlaceNode>() {
+    override fun create() = RowPlaceNode(view, index)
+
+    override fun update(node: RowPlaceNode) {
+        if (node.hasFocus && node.index != index) view.moved(node.index, index)
+        node.view = view
+        node.index = index
+    }
+}
+
+private class RowPlaceNode(var view: NixieRowsView, var index: Int) :
+    Modifier.Node(),
+    FocusEventModifierNode {
+    var hasFocus = false
+
+    override fun onFocusEvent(focusState: FocusState) {
+        if (focusState.hasFocus == hasFocus) return
+        hasFocus = focusState.hasFocus
+        if (hasFocus) view.focusRow(index) else view.leftRow(index)
+    }
+}
+
+private const val NO_ROW = -1
 
 /** How many of Home's rows its place is as tall as: Continue watching and Up next. */
 private const val ROWS_SHOWN = 2
@@ -100,7 +159,7 @@ fun NixieRowsViewport(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    val moved by animateIntAsState(view.offset, tween(MOVE_MS), label = "rows")
+    val moved by animateIntAsState(view.offset, if (view.follows) snap() else tween(MOVE_MS), label = "rows")
     Layout(
         content = content,
         modifier = modifier
@@ -127,7 +186,8 @@ fun NixieRowsViewport(
         view.laidOut(tops, bottoms, viewport)
         val width = (placeables.maxOfOrNull { it.width } ?: 0).coerceIn(constraints.minWidth, constraints.maxWidth)
         val height = viewport.coerceIn(constraints.minHeight, constraints.maxHeight)
-        val shift = moved.coerceIn(0, max(0, y - viewport))
+        // a move that follows the rows is taken as they are laid out: [moved] has it a frame later
+        val shift = (if (view.follows) view.offset else moved).coerceIn(0, max(0, y - viewport))
         layout(width, height) {
             placeables.forEachIndexed { i, p -> p.place(0, tops[i] - shift) }
         }

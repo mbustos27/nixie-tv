@@ -7,6 +7,7 @@ import android.view.KeyEvent.ACTION_DOWN
 import android.view.KeyEvent.ACTION_UP
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +25,8 @@ import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
@@ -36,6 +39,7 @@ import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
 import io.github.glacier_jellyfin.androidtv.core.data.media.FolderContent
 import io.github.glacier_jellyfin.androidtv.core.data.media.FolderMedia
+import io.github.glacier_jellyfin.androidtv.core.data.media.LibraryKind
 import io.github.glacier_jellyfin.androidtv.core.data.media.MediaFolder
 import io.github.glacier_jellyfin.androidtv.core.data.media.MediaPhoto
 import io.github.glacier_jellyfin.androidtv.core.data.settings.FolderSettings
@@ -45,6 +49,8 @@ import io.github.glacier_jellyfin.androidtv.library.FolderScreen
 import io.github.glacier_jellyfin.androidtv.library.FolderState
 import io.github.glacier_jellyfin.androidtv.library.FolderViewModel
 import io.github.glacier_jellyfin.androidtv.library.InlineVideoState
+import io.github.glacier_jellyfin.androidtv.navigation.LocalLibraryKinds
+import io.github.glacier_jellyfin.androidtv.navigation.NavTarget
 import io.mockk.every
 import io.mockk.mockk
 import java.time.LocalDateTime
@@ -117,10 +123,15 @@ class FolderGalleryBackTest {
         settle()
     }
 
-    private fun gallery() {
+    /** The gallery, over a page whose Back is [under]. */
+    private fun gallery(under: () -> Unit = {}) {
         compose.mainClock.autoAdvance = false
         compose.setContent {
-            CompositionLocalProvider(LocalInputModeManager provides DpadMode) {
+            BackHandler { under() }
+            CompositionLocalProvider(
+                LocalInputModeManager provides DpadMode,
+                LocalLibraryKinds provides listOf(LibraryKind.HomeVideos),
+            ) {
                 GlacierTheme { FolderScreen(onNavigate = {}, viewModel = viewModel) }
             }
         }
@@ -153,6 +164,28 @@ class FolderGalleryBackTest {
             "the focus left the toolbar",
             runCatching { compose.onNodeWithText("Gallery").assertIsFocused() }.isSuccess,
         )
+    }
+
+    @Test
+    fun `TV 1_5_0 - Back while the folder loads goes to the bar and stays there, and Back again goes home`() {
+        var left = 0
+        every { viewModel.onNav(NavTarget.Home) } answers { left++ }
+        val loaded = state.value
+        state.value = loaded.copy(loading = true, content = null)
+        gallery(under = { left++ })
+        back()
+        assertEquals("Back while it loads left the page", 0, left)
+        val entry = focusedWords()
+        assertTrue("the focus is on '$entry', not the page's entry", entry.contains("Photos & videos", true))
+        state.value = loaded
+        settle()
+        assertEquals("the folder took the focus from the bar", entry, focusedWords())
+        back()
+        assertEquals(1, left)
+    }
+
+    private fun focusedWords() = compose.onAllNodes(isFocused()).fetchSemanticsNodes().joinToString {
+        it.config.getOrNull(SemanticsProperties.Text)?.joinToString().orEmpty()
     }
 
     @Test

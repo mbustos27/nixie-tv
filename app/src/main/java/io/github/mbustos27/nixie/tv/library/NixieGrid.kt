@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Density
@@ -109,6 +110,10 @@ fun nixieBackToBar(inFolders: Boolean, folderDepth: Int): Boolean = !inFolders |
  */
 fun nixieFocusFirst(vararg requesters: FocusRequester): Boolean =
     requesters.any { runCatching { it.requestFocus(FocusDirection.Enter) }.getOrDefault(false) }
+
+/** TV 1.5.0: the keys the top bar takes while a library's loader covers its page: along the bar, and OK. */
+val NixieBarKeys: Set<Key> =
+    setOf(Key.DirectionLeft, Key.DirectionRight, Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
 
 /** The library grid's artwork sizes in pixels: posters (and square covers) and 16:9 cards. */
 @Immutable

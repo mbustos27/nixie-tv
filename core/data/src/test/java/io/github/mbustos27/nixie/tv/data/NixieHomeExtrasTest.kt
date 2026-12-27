@@ -160,6 +160,23 @@ class NixieHomeExtrasTest {
     }
 
     @Test
+    fun `a For you answer replaces the rows and their See all, and no other row's`() {
+        fun row(name: String, more: Boolean) = NixieForYouRow(name, name, listOf(item(name)), more)
+        val shown = content(NixieHomeExtras(more = setOf(NixieRowIds.WATCHLIST)))
+            .withExtras(NixieExtrasAnswer(null, null, listOf(row("a", true), row("b", false), row("c", true))))
+        assertEquals(
+            setOf(NixieRowIds.WATCHLIST, NixieRowIds.forYou("a"), NixieRowIds.forYou("c")),
+            shown.nixieExtras.more,
+        )
+        assertEquals("a failed read keeps them", shown, shown.withExtras(NixieExtrasAnswer(null, null, null)))
+
+        // Fewer rows now: the ones gone take their See all with them.
+        val fewer = shown.withExtras(NixieExtrasAnswer(null, null, listOf(row("b", false))))
+        assertEquals(listOf("b"), fewer.nixieExtras.forYou.map { it.key })
+        assertEquals(setOf(NixieRowIds.WATCHLIST), fewer.nixieExtras.more)
+    }
+
+    @Test
     fun `See all comes and goes with its row's answer only`() {
         val shown = content()
         val more = shown.nixieMore(NixieRowIds.UP_NEXT, true)
@@ -184,7 +201,16 @@ class NixieHomeExtrasTest {
             seasonal = listOf(
                 NixieSeasonalRow(NixieHoliday.Christmas, listOf(item("Snow")), listOf("s1", "s9"), more = true),
             ),
-            more = setOf(NixieRowIds.CONTINUE, NixieRowIds.WATCHLIST, NixieRowIds.seasonal(NixieHoliday.Christmas)),
+            forYou = listOf(
+                NixieForYouRow("k1", "Because you enjoy Drama", listOf(item("Quiet"), item("Loud")), more = true),
+                NixieForYouRow("k2", "Because you enjoy Crime", listOf(item("Dark"))),
+            ),
+            more = setOf(
+                NixieRowIds.CONTINUE,
+                NixieRowIds.WATCHLIST,
+                NixieRowIds.forYou("Because you enjoy Drama"),
+                NixieRowIds.seasonal(NixieHoliday.Christmas),
+            ),
         )
         saved(day(12, 8)).write(SavedHome.key(anna), SavedHomePage(content(extras), liveTv = false))
 
@@ -197,7 +223,11 @@ class NixieHomeExtrasTest {
         val later = saved(day(1, 2, 2027)).read(SavedHome.key(anna))!!
         assertEquals(listOf("Saved pick"), later.content.nixieExtras.watchlist.map { it.title })
         assertEquals(emptyList<NixieSeasonalRow>(), later.content.nixieExtras.seasonal)
-        assertEquals(setOf(NixieRowIds.CONTINUE, NixieRowIds.WATCHLIST), later.content.nixieExtras.more)
+        assertEquals(extras.forYou, later.content.nixieExtras.forYou)
+        assertEquals(
+            setOf(NixieRowIds.CONTINUE, NixieRowIds.WATCHLIST, NixieRowIds.forYou("Because you enjoy Drama")),
+            later.content.nixieExtras.more,
+        )
     }
 
     /** A Jellyfin server's Home (not on Silo), counting what it is asked. */
@@ -226,6 +256,11 @@ class NixieHomeExtrasTest {
         override suspend fun nixieExtras(now: LocalDateTime): NixieExtrasAnswer? {
             calls += "extras"
             return NixieExtrasAnswer(NixieWatchlistRow(emptyList(), more = true), emptyList())
+        }
+
+        override suspend fun nixieForYou(now: LocalDateTime): List<NixieForYouRow>? {
+            calls += "for you"
+            return emptyList()
         }
 
         private fun titled(title: String) = MediaItem(

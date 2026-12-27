@@ -7,8 +7,11 @@ package io.github.mbustos27.nixie.tv.silo
 
 import io.github.glacier_jellyfin.androidtv.core.data.media.ItemKind
 import io.github.glacier_jellyfin.androidtv.core.data.media.MediaItem
+import io.github.glacier_jellyfin.androidtv.core.jellyfin.runSuspendCatching
 import io.github.glacier_jellyfin.androidtv.core.log.Log
 import io.github.mbustos27.nixie.tv.data.NixieExtrasAnswer
+import io.github.mbustos27.nixie.tv.data.NixieForYouAgain
+import io.github.mbustos27.nixie.tv.data.NixieForYouRow
 import io.github.mbustos27.nixie.tv.data.NixieHoliday
 import io.github.mbustos27.nixie.tv.data.NixieSeasonalRow
 import io.github.mbustos27.nixie.tv.data.NixieWatchlistRow
@@ -124,7 +127,28 @@ object SiloRows {
         NixieExtrasAnswer(watchlist.await(), seasonal.await())
     }
 
-    private fun why(e: Throwable) = (e as? SiloError)?.let { "${it.failure} ${it.status}" } ?: e.javaClass.simpleName
+    /** TV 1.5: Home's For you rows ([SiloForYou]), an answer of their own; null when they couldn't be read. */
+    suspend fun forYou(
+        silo: SiloSession,
+        today: LocalDate,
+        screen: suspend (List<MediaItem>) -> List<MediaItem>,
+    ): List<NixieForYouRow>? = withContext(Dispatchers.IO) {
+        runSuspendCatching { SiloForYou.rows(silo, today, screen) }
+            .onFailure { Log.w(TAG, "The For you rows couldn't be read (${why(it)})") }.getOrNull()
+    }
+
+    /** TV 1.5.0: Home's For you rows ranked anew ([SiloForYou.again]); null when they couldn't be read. */
+    suspend fun forYouAgain(
+        silo: SiloSession,
+        today: LocalDate,
+        screen: suspend (List<MediaItem>) -> List<MediaItem>,
+    ): NixieForYouAgain? = withContext(Dispatchers.IO) {
+        runSuspendCatching { SiloForYou.again(silo, today, screen) }
+            .onFailure { Log.w(TAG, "The For you rows couldn't be ranked again (${why(it)})") }.getOrNull()
+    }
+
+    /** What the log says of a failed read: its kind and status, never its message, which can quote a title. */
+    fun why(e: Throwable): String = (e as? SiloError)?.let { "${it.failure} ${it.status}" } ?: e.javaClass.simpleName
 
     // ---- the watchlist (B6)
 
@@ -356,7 +380,7 @@ object SiloRows {
     ).map { it.value }
 
     // 0 not started, 1 started, 2 finished
-    private fun stage(card: SiloCard): Int {
+    internal fun stage(card: SiloCard): Int {
         val data = SiloUserData.of(card)
         val started = data.positionMs > 0 ||
             (card.userState?.watchedCount ?: card.userData?.watchedCount ?: 0) > 0 ||

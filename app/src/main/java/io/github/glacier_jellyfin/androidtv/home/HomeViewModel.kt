@@ -39,6 +39,7 @@ import io.github.mbustos27.nixie.tv.data.HomeProgress
 import io.github.mbustos27.nixie.tv.data.HomeStart
 import io.github.mbustos27.nixie.tv.data.HomeViews
 import io.github.mbustos27.nixie.tv.data.LiveUpdates
+import io.github.mbustos27.nixie.tv.data.NixieExtrasAnswer
 import io.github.mbustos27.nixie.tv.data.RemovalNotice
 import io.github.mbustos27.nixie.tv.data.SavedHome
 import io.github.mbustos27.nixie.tv.data.SavedHomePage
@@ -46,6 +47,7 @@ import io.github.mbustos27.nixie.tv.data.ShowHides
 import io.github.mbustos27.nixie.tv.data.StartLine
 import io.github.mbustos27.nixie.tv.data.UserDataChange
 import io.github.mbustos27.nixie.tv.data.localNow
+import io.github.mbustos27.nixie.tv.data.withExtras
 import io.github.mbustos27.nixie.tv.data.withUserData
 import io.github.mbustos27.nixie.tv.home.NixieHomeTimes
 import io.github.mbustos27.nixie.tv.home.NixieRow
@@ -79,6 +81,8 @@ data class HomeState(
     val nixieUpNextIn: Boolean = false,
     // Nixie (tv-1.0-fixes): no profile is signed in (its server was removed, say): Home asks nothing and gives way.
     val nixieSignedOut: Boolean = false,
+    // Nixie (TV 1.5.0): how often the For you rows were ranked again on a wake; they start at their first card then.
+    val nixieRankedAgain: Int = 0,
 )
 
 @HiltViewModel
@@ -143,6 +147,9 @@ class HomeViewModel @Inject constructor(
     // Nixie (tv-home-start): declared before init, which starts the first load.
     private var nixieLoaded = false
     private var nixieRun: Job? = null
+    private var nixieAgain: Job? = null // Nixie (TV 1.5.0): the For you rows ranked again (nixieAwake)
+    private var nixieDue: (() -> Boolean)? = null // Nixie (TV 1.5.0): that ranking is still to come; its inRow
+    private var nixieAllIn = false // Nixie (TV 1.5): a load ran to its end, every part of Home asked
     val nixieTimes = NixieHomeTimes(
         nixieStartLine,
         profile = { sessions.session.value?.let { "${it.server.id}/${it.user.userId}" } },
@@ -187,10 +194,47 @@ class HomeViewModel @Inject constructor(
     /**
      * Nixie (tv-home-two-rows): the top bar's Home came back to this Home (nixieBackToHome): what it shows stays, with no
      * spinner, and Continue watching and Up next are asked again behind it, nothing else. A Home still loading goes on.
+     * TV 1.5: a load this ends before its other parts were in (the watchlist, For you, the libraries): they are asked
+     * for again.
      */
     fun nixieBackHere() {
         if (_state.value.content == null) return
-        nixieRows(retry = false, topBar = false)
+        nixieRows(retry = false, topBar = !nixieAllIn)
+    }
+
+    /**
+     * Nixie (TV 1.5.0): the app came back to the front with Home on it, after a night's standby say. An old For you
+     * ranking is made anew, once: the rows change together when it is in, and stay as they are when it can't be read,
+     * when Home was left meanwhile ([nixieLeft]) or while [inRow] says that a row they would move has the focus. A load
+     * that starts meanwhile (a wake's live updates ask for one about 2 s later) goes first, then the ranking.
+     */
+    fun nixieAwake(inRow: () -> Boolean) {
+        if (_state.value.content == null || inRow() || !repository.nixieForYouOld()) return
+        nixieDue = inRow
+        nixieRankAgain(inRow)
+    }
+
+    private fun nixieRankAgain(inRow: () -> Boolean) {
+        nixieAgain?.cancel()
+        nixieAgain = viewModelScope.launch {
+            nixieRun?.join()
+            val answer = repository.nixieForYouAgain(localNow())
+            nixieDue = null // once a wake, whatever came of it
+            val again = answer ?: return@launch
+            val content = _state.value.content ?: return@launch
+            if (inRow()) return@launch
+            again.shown()
+            val now = content.withExtras(NixieExtrasAnswer(null, null, again.rows))
+            _state.update { it.copy(content = now, nixieRankedAgain = it.nixieRankedAgain + 1) }
+            val session = sessions.session.value ?: return@launch
+            nixieSave(nixieSavedKey(session.server.id, session.user.userId), now)
+        }
+    }
+
+    /** Nixie (TV 1.5.0): Home gives way to a page or the background: Back finds its rows as they were. */
+    fun nixieLeft() {
+        nixieDue = null
+        nixieAgain?.cancel()
     }
 
     fun load() {
@@ -251,7 +295,7 @@ class HomeViewModel @Inject constructor(
             nixieSignedOut() // Nixie (tv-1.0-fixes): was "failed", with a Retry that could only fail again
             return
         }
-        nixieRun?.cancel()
+        nixieEndRun(topBar)
         nixieRun = viewModelScope.launch {
             nixieTimes.begin()
             val profileSettings = settings.current()
@@ -285,21 +329,33 @@ class HomeViewModel @Inject constructor(
                 nixieDraw(p)
                 // Both rows in: Home is settled (the top bar's libraries may still come, after them).
                 if (p.settled && !p.failed && !_state.value.nixieSettled) _state.update { it.copy(nixieSettled = true) }
+                // Nixie (TV 1.5): the page is saved without waiting for the For you rows, and again with them
+                if (landed.rest(p)) nixieSave(savedKey, p.content)
             }
             val done = last ?: return@launch
             if (done.failed) return@launch
-            // Nixie (TV 1.2, B8): no card of a show hidden now, or after its row was asked (a cold start would show it).
-            val rows = done.content.copy(
-                continueWatching = nixieHides.saved(
-                    HideRow.ContinueWatching,
-                    nixieAnswer.first,
-                    nixieContinueHidesAsked,
-                ),
-                upNext = nixieHides.saved(HideRow.UpNext, nixieUpNextAnswer, nixieUpNextHidesAsked),
-            )
-            val page = SavedHomePage(rows, repository.liveTv.value)
-            withContext(Dispatchers.IO) { nixieSaved.write(savedKey, page) }
+            nixieAllIn = true // Nixie (TV 1.5): a load of the two rows only follows one of every part
+            nixieSave(savedKey, done.content)
         }
+        nixieDue?.let(::nixieRankAgain) // Nixie (TV 1.5.0): the ranking this load ended, after it
+    }
+
+    /** Nixie (TV 1.5): the load under way gives way to a new one, of every part of Home ([whole]) or its two rows. */
+    private fun nixieEndRun(whole: Boolean) {
+        nixieRun?.cancel()
+        nixieAgain?.cancel() // Nixie (TV 1.5.0): the new load starts from the rows shown now
+        if (whole) nixieAllIn = false
+    }
+
+    /** Keeps Home as [content] has it, for the next start. */
+    private suspend fun nixieSave(savedKey: String, content: HomeContent) {
+        // Nixie (TV 1.2, B8): no card of a show hidden now, or after its row was asked (a cold start would show it).
+        val rows = content.copy(
+            continueWatching = nixieHides.saved(HideRow.ContinueWatching, nixieAnswer.first, nixieContinueHidesAsked),
+            upNext = nixieHides.saved(HideRow.UpNext, nixieUpNextAnswer, nixieUpNextHidesAsked),
+        )
+        val page = SavedHomePage(rows, repository.liveTv.value)
+        withContext(Dispatchers.IO) { nixieSaved.write(savedKey, page) }
     }
 
     /**
@@ -308,6 +364,7 @@ class HomeViewModel @Inject constructor(
      * is signed in". A load under way ends, none starts, and the screen gives way ([nixieLeave]).
      */
     private fun nixieSignedOut() {
+        nixieLeft() // Nixie (TV 1.5.0)
         nixieRun?.cancel()
         nixieRun = null
         _state.update { it.copy(loading = false, failed = false, nixieSignedOut = true) }
@@ -602,10 +659,14 @@ class HomeViewModel @Inject constructor(
 private class NixieRowsLanded {
     private var continueWatching = false
     private var upNext = false
+    private var rest = false
 
     fun continueWatching(p: HomeProgress): Boolean = (p.continueWatchingAnswered && !continueWatching).also {
         if (it) continueWatching = true
     }
 
     fun upNext(p: HomeProgress): Boolean = (p.upNextAnswered && !upNext).also { if (it) upNext = true }
+
+    /** Nixie (TV 1.5): all but the For you rows is in, of a load that did not fail. */
+    fun rest(p: HomeProgress): Boolean = (p.nixieRestIn && !p.failed && !rest).also { if (it) rest = true }
 }

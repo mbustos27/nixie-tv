@@ -92,6 +92,22 @@ class RowsGate {
         seenAndStays(walk, "Up next's last show")
     }
 
+    /** TV 1.5: a Jellyfin profile's Home ends at Up next: no For you row, and Down there stays (no empty row below). */
+    @Test fun home_endsAtUpNext_withNoForYouRows() {
+        Pages.home()
+        val shows = ServerFacts.nextUpShows(Fixture.basics, HOME_ROW_LIMIT).map { it.take(SHOW_PREFIX) }
+        if (Bar.focused()) Keys.go { Keys.down() }
+        var downs = 0
+        while (shows.none { focus().text.contains(it) }) {
+            check(downs++ < MAX_DOWNS) { "Down x$MAX_DOWNS from Home's first row never reached Up next; focus on ${focus()}" }
+            Keys.go { Keys.down() }
+        }
+        val last = focus()
+        Keys.down()
+        check(Rows.moved(last) == null) { "Down from Up next went on to ${focus()} on a Jellyfin profile" }
+        check(!Screen.showsIgnoringCase("Because you")) { "a Jellyfin profile's Home shows a For you row: ${Screen.summary()}" }
+    }
+
     @Test fun library_reachesItsLastFilm() {
         Pages.home()
         val expected = ServerFacts.lastByName(Fixture.basics, "Movies", "Movie")

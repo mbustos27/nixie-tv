@@ -45,6 +45,30 @@ def install(items_mod, sn):
     base_route, base_pool, base_sort_key, base_members = (items_mod.route, items_mod._pool, items_mod._sort_key,
                                                           items_mod._collection_members)
     items_mod.SORTS.add("rating_tmdb")
+    base_recs = sn._recs
+
+    def recs(outer, h, method, route_):
+        """TV 1.5: each For you cluster leads with a title played and one marked Not interested (a rec list made before
+        the viewer did either), which TV must leave out."""
+        if route_ != "/recommendations/for-you/rows":
+            return base_recs(outer, h, method, route_)
+        send = h._json
+
+        def stale(status, body, *args, **kwargs):
+            for row in body.get("items", []) if status == 200 else []:
+                if row.get("type") != "cluster":
+                    continue
+                for card, mark in zip(row["items"], ("played", "not_interested")):
+                    card["user_state"] = dict(card.get("user_state") or {}, **{mark: True})
+            return send(status, body, *args, **kwargs)
+
+        h._json = stale
+        try:
+            return base_recs(outer, h, method, route_)
+        finally:
+            del h._json
+
+    sn._recs = recs
 
     def route(outer, h, method, route_, uid, sid):
         if _route(items_mod, sn, outer, h, method, route_, sid):

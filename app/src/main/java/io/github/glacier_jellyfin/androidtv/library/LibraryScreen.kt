@@ -59,6 +59,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -125,6 +126,7 @@ import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
 import io.github.mbustos27.nixie.tv.designsystem.underline
 import io.github.mbustos27.nixie.tv.home.nixieLibraryTarget
 import io.github.mbustos27.nixie.tv.library.GridArtSizes
+import io.github.mbustos27.nixie.tv.library.NixieBarKeys
 import io.github.mbustos27.nixie.tv.library.NixieGridArt
 import io.github.mbustos27.nixie.tv.library.NixieGridCells
 import io.github.mbustos27.nixie.tv.library.NixieHeldDown
@@ -260,13 +262,22 @@ fun LibraryScreen(
     // Pressed there, it goes home. A library opened from another page goes back to that page.
     val activeChip = remember { FocusRequester() }
     val navFocus = remember { FocusRequester() }
-    var inContent by remember { mutableStateOf(false) }
     var inToolbar by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     // Nixie (tv-gate-b): a library opened from another page (Libraries, a genre, a title's library) goes straight back
     // to it from its cards in one press, where its card has the focus again; a page of the top bar keeps Glacier's way.
     val backToPage = nixieBackToPage(viewModel.inNavBar, viewModel.nixieFromBar)
-    BackHandler(enabled = inContent && !backToPage) {
+    // Nixie (TV 1.5.0): until the page has given its first card the focus, it sits on the page as a whole (the loader's),
+    // then for a moment on the bar: Back pressed there left for Home. It goes to the bar, as from the titles.
+    var nixieBar by remember { mutableStateOf(false) }
+    var nixieArrived by remember { mutableStateOf(false) }
+    BackHandler(enabled = ((!inToolbar && !nixieBar) || !nixieArrived) && !backToPage) {
+        // Pressed again on the bar before the page was composed anew, which turns this handler off: home, as from the bar.
+        if (nixieArrived && nixieBar) {
+            viewModel.onNav(NavTarget.Home)
+            return@BackHandler
+        }
+        nixieArrived = true
         scope.launch {
             // After a jump the list starts at the letter: under the toolbar it starts at the top again.
             viewModel.toStart()
@@ -308,13 +319,18 @@ fun LibraryScreen(
             .then(if (id == restoreMark.id) Modifier.focusRequester(restoreFocus) else Modifier)
             .onFocusChanged {
                 if (it.isFocused) {
-                    inContent = true
+                    nixieArrived = true
                     focusedId = id
                     lastFocusId = id
                 }
             }
     LaunchedEffect(folder) {
         if (folder == null || folder.isEmpty || (initialFocusDone && !enteredFolder)) return@LaunchedEffect
+        // Nixie (TV 1.5.0): Back went up to the bar while the folder loaded: the focus stays there.
+        if (nixieBar && keyPressed && !enteredFolder) {
+            initialFocusDone = true
+            return@LaunchedEffect
+        }
         enteredFolder = false
         val cameFrom = leftFolderId
         leftFolderId = null
@@ -444,7 +460,7 @@ fun LibraryScreen(
     val lookahead = if (songList) SONG_LOOKAHEAD else 3 * columns
     val onCardFocused: (String, Int) -> Unit = remember(lookahead, columns, viewModel) {
         { id, index ->
-            inContent = true
+            nixieArrived = true
             focusedId = id
             lastFocusId = id
             // After a jump far down the list starts there: the titles before it load on the way back up.
@@ -467,8 +483,13 @@ fun LibraryScreen(
         Modifier.fillMaxSize().blockKeysWhile(
             !state.failed && state.loading && state.items.isEmpty() && folder == null,
             takeFocus = true,
+            // Nixie (TV 1.5.0): Back went up to the bar while the titles load: its entries work.
+            pass = if (nixieBar && nixieArrived) NixieBarKeys else emptySet(),
         ).onPreviewKeyEvent {
-            if (it.type == KeyEventType.KeyDown) keyPressed = true
+            if (it.type == KeyEventType.KeyDown) {
+                keyPressed = true
+                if (it.key != Key.Back && it.key != Key.Escape) nixieArrived = true // Nixie (TV 1.5.0)
+            }
             false
         },
     ) {
@@ -532,7 +553,6 @@ fun LibraryScreen(
                             ).onFocusChanged {
                                 inToolbar = it.hasFocus
                                 if (it.hasFocus) {
-                                    inContent = false
                                     toolbarScope.launch { gridState.animateScrollToItem(0) }
                                 }
                             },
@@ -774,7 +794,6 @@ fun LibraryScreen(
                                 runCatching { jumpFocus.requestFocus() }.getOrDefault(false)
                         },
                         modifier = Modifier
-                            .onFocusChanged { if (it.hasFocus) inContent = true }
                             .padding(end = 22.dp)
                             .offset { IntOffset(0, if (railTop >= 0) railTop else RAIL_TOP.dp.roundToPx()) },
                     )
@@ -845,8 +864,8 @@ fun LibraryScreen(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .padding(top = 34.dp)
-                .onFocusChanged { if (it.hasFocus) inContent = false },
-            backHome = viewModel.inNavBar,
+                .onFocusChanged { nixieBar = it.hasFocus },
+            backHome = viewModel.inNavBar && nixieArrived, // Nixie (TV 1.5.0)
         )
     }
 }

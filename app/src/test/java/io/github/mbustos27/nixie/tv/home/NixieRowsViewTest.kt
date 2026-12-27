@@ -3,6 +3,7 @@
 package io.github.mbustos27.nixie.tv.home
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -75,5 +76,22 @@ class NixieRowsViewTest {
         val unlaid = NixieRowsView()
         unlaid.focusRow(2)
         assertEquals(0, unlaid.offset)
+    }
+
+    @Test
+    fun `rows that come in above the focused one keep it in the place`() {
+        val view = NixieRowsView().apply { laidOut(intArrayOf(0, 400, 800), intArrayOf(400, 800, 1_200), 800) }
+        view.focusRow(2)
+        assertEquals(400, view.offset)
+
+        view.moved(2, 4)
+        view.laidOut(intArrayOf(0, 400, 800, 1_200, 1_600), intArrayOf(400, 800, 1_200, 1_600, 2_000), 800)
+        assertEquals(1_200, view.offset)
+        assertTrue("no slide", view.follows)
+
+        // The focus gone to the top bar: rows that come move nothing.
+        view.toTop()
+        view.laidOut(intArrayOf(0, 400, 800), intArrayOf(400, 800, 1_200), 800)
+        assertEquals(0, view.offset)
     }
 }

@@ -42,7 +42,9 @@ class PreferencesFailureTest {
 
     /** What the fake server does with `Users/Me`; the same for every read of one test step. */
     private class Server(private val reply: () -> RawResponse) : ApiClientFactory {
-        val asked = java.util.Collections.synchronizedList(mutableListOf<String>())
+        // The repository's own read as the session opens may still be adding while the test reads the list: a
+        // synchronized list's iteration isn't guarded and threw ConcurrentModificationException now and then.
+        val asked = java.util.concurrent.CopyOnWriteArrayList<String>()
 
         override fun create(
             baseUrl: String?,

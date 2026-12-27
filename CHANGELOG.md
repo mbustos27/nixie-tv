@@ -24,6 +24,49 @@ versions, Glacier's release notes up to that version are kept as the base.
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-27
+
+### Install
+- On the TV: type `is.gd/nixietv` into Downloader or a similar downloader app, or enter the code `6673217` in
+  Downloader. Either way you get the newest release. Nixie 1.1.0 and newer also offer this update by themselves when
+  you come back to them, unless their update check is off in Settings › System
+- Or download `Nixie-TV-1.5.0.apk` below and install it over 1.4.2 or an older Nixie with a file manager on the box,
+  or from a computer with `adb install -r Nixie-TV-1.5.0.apk`. `Nixie-TV-1.5.0.apk.sha256` is its checksum
+  (SECURITY.md shows how to compare). Your sign-ins and settings stay
+
+### New
+- Home on a Silo profile has up to three "For you" rows, each titled with Silo's own words for why. What you played or
+  marked Not interested is left out, better rated titles come first, and newer ones a little higher
+- A For you row that holds more than 16 titles ends with See all
+- The rows are kept with Home, so they are there right after a fresh start, and they never hold up your watchlist or
+  the holiday rows
+- Titles keep their places until Nixie is started again or the profile changes, so Back returns to the title
+  you opened
+
+### Improved
+- For you is ranked again after a night's standby: when the TV wakes on Home and the ranking is at least 12 hours old.
+  The rows stay as they are while you are in one of the rows below Up next, or when you come Back from a page
+
+### Fixed
+- Undo in Continue watching leaves the title that came back selected. The next title could be selected instead
+- Back while a library or Photos & Videos opens goes to the top bar. It could go to Home. The bar's entries work while
+  the titles load
+
+### Known issues
+- The For you rows don't follow your own taste yet, as they do in Nixie for Windows
+- For you is on Silo only, and is not tried on a real Silo server yet, only on the test server
+- The new ranking after a night's standby is only tried with a simulated standby
+- On Silo, Up next's one-year limit and the shows that "Shows you're watching again" adds apply only when Silo keeps
+  Next Up as a row of its own; otherwise Up next holds the next episodes Silo lists in its Continue watching
+- On Silo there is no theme music, no Seerr requests, no music, live TV or home videos, and no log upload: Silo has
+  none of them
+- A DTS-UHD track (DTS:X Profile 2, found in some streaming files, not on Blu-ray) may play without sound on a box
+  that has no decoder for it; DTS and DTS-HD play through Nixie's own decoder
+- Silo seek previews are not tried on a real Silo server yet, only on the test server
+- Going from an episode to its show with the trail or the card's menu, and to an episode again, opens a new page
+  each time: Back then steps through every one of them
+- This build was not run on a real TV box
+
 ## [1.4.2] - 2026-12-27
 
 ### Install

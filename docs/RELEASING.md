@@ -31,7 +31,8 @@ isn't above the last one in `release/released.txt`.
 A build that was never published doesn't count. TV 1.1.1, 1.2.0 and 1.2.1 were built unsigned on 2026-12-08 and never
 published; their changes ship as one release, 1.2.0 (1020099), above 1.1.0 (1010099). A release can't take a higher
 versionCode than its version gives: the installed app's updater takes only an APK whose versionCode is the one its
-release's tag gives.
+release's tag gives. In the same way TV 1.5.0 and 1.5.1 were built unsigned on 2026-12-22, beside 1.4.2, and never
+published; their changes ship as one release, 1.5.0 (1050099), above 1.4.2 (1040299).
 
 ## How the app updates itself
 

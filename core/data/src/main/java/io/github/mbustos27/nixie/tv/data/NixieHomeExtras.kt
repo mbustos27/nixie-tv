@@ -64,6 +64,19 @@ data class NixieSeasonalRow(
     val more: Boolean = false,
 )
 
+/**
+ * TV 1.5 (For you): one of Silo's taste rows on Home: Silo's own words for why ([label], "Because you watched ..."),
+ * and its titles in Silo's order.
+ */
+data class NixieForYouRow(
+    /** Silo's key for the row: only its place among Silo's rows, so [label] is what says which row it is. */
+    val key: String,
+    val label: String,
+    val items: List<MediaItem>,
+    /** Whether Silo's row holds more than Home shows (See all). */
+    val more: Boolean = false,
+)
+
 /** TV 1.2 (B6): the watchlist row: the newest titles on the profile's watchlist, newest first. */
 data class NixieWatchlistRow(val items: List<MediaItem>, val more: Boolean)
 
@@ -74,20 +87,63 @@ data class NixieWatchlistRow(val items: List<MediaItem>, val more: Boolean)
 data class NixieHomeExtras(
     val watchlist: List<MediaItem> = emptyList(),
     val seasonal: List<NixieSeasonalRow> = emptyList(),
+    /** TV 1.5 (For you): Silo's taste rows. */
+    val forYou: List<NixieForYouRow> = emptyList(),
     val more: Set<String> = emptySet(),
-)
+) {
+    /** The For you rows Home shows (none without a title), each with its id ([NixieRowIds.forYou]). */
+    fun forYouRows(): List<Pair<String, NixieForYouRow>> = NixieRowIds.forYou(forYou.map { it.label }).zip(forYou)
+        .filter { it.second.items.isNotEmpty() }.take(NixieRowIds.FOR_YOU_MOST)
+}
+
+/** TV 1.5.0: Home's For you [rows] ranked anew; once Home shows them, [shown] keeps their titles' places from then on. */
+class NixieForYouAgain(val rows: List<NixieForYouRow>, val shown: () -> Unit)
 
 /**
  * TV 1.2 (rows): one read of the extras ([HomeParts.nixieExtras]); a part that failed is null, so Home keeps what it
  * showed of it.
  */
-data class NixieExtrasAnswer(val watchlist: NixieWatchlistRow?, val seasonal: List<NixieSeasonalRow>?)
+data class NixieExtrasAnswer(
+    val watchlist: NixieWatchlistRow?,
+    val seasonal: List<NixieSeasonalRow>?,
+    /** TV 1.5 (For you): Silo's taste rows; null when they weren't read, so Home keeps what it showed. */
+    val forYou: List<NixieForYouRow>? = null,
+)
 
 /** TV 1.2 (F5): Home's rows by id: what See all opens, and what [NixieHomeExtras.more] names. */
 object NixieRowIds {
     const val CONTINUE = "continue"
     const val UP_NEXT = "up-next"
     const val WATCHLIST = "watchlist"
+
+    /** TV 1.5 (For you): Silo's taste rows Home shows at most. */
+    const val FOR_YOU_MOST = 3
+
+    /**
+     * The ids of For you rows with these [labels]: Silo's words, which stay with a row when its place changes (Silo's
+     * own key is that place); a second row of the same words is told apart by its number.
+     */
+    fun forYou(labels: List<String>): List<String> = labels.mapIndexed { at, label ->
+        val twins = labels.take(at).count { it == label }
+        FOR_YOU + label + if (twins == 0) "" else "#$twins"
+    }
+
+    /** The id of the For you row with this [label]. */
+    fun forYou(label: String): String = forYou(listOf(label)).single()
+
+    /** Whether [id] is a For you row's. */
+    fun isForYou(id: String): Boolean = id.startsWith(FOR_YOU)
+
+    /** The rows [now], with the ones of [before] that are gone each still after the row it came after. */
+    fun withGone(before: List<String>, now: List<String>): List<String> {
+        val all = now.toMutableList()
+        before.forEachIndexed { at, row ->
+            if (row !in all) all.add(if (at == 0) 0 else all.indexOf(before[at - 1]) + 1, row)
+        }
+        return all
+    }
+
+    private const val FOR_YOU = "for-you-"
     private const val SEASONAL = "seasonal-"
 
     fun seasonal(holiday: NixieHoliday): String = SEASONAL + holiday.key
@@ -105,8 +161,8 @@ fun HomeContent.nixieMore(id: String, more: Boolean): HomeContent {
 }
 
 /**
- * [this] with [answer]'s parts that came (a failed part keeps what was shown); the watchlist's and the seasonal rows'
- * See all follow them, Continue watching's and Up next's stay.
+ * [this] with [answer]'s parts that came (a failed part keeps what was shown); the watchlist's, the seasonal rows'
+ * and the For you rows' See all follow them, Continue watching's and Up next's stay.
  */
 fun HomeContent.withExtras(answer: NixieExtrasAnswer): HomeContent {
     var extras = nixieExtras
@@ -122,6 +178,11 @@ fun HomeContent.withExtras(answer: NixieExtrasAnswer): HomeContent {
             seasonal = rows,
             more = others + rows.filter { it.more }.map { NixieRowIds.seasonal(it.holiday) },
         )
+    }
+    answer.forYou?.let { rows ->
+        val others = extras.more.filterNotTo(HashSet(), NixieRowIds::isForYou)
+        val more = NixieRowIds.forYou(rows.map { it.label }).zip(rows).filter { it.second.more }.map { it.first }
+        extras = extras.copy(forYou = rows, more = others + more)
     }
     return copy(nixieExtras = extras)
 }

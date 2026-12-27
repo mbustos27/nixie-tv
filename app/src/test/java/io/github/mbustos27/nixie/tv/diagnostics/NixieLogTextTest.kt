@@ -8,6 +8,7 @@ import io.github.glacier_jellyfin.androidtv.navigation.LibraryRoute
 import io.github.glacier_jellyfin.androidtv.navigation.PersonRoute
 import io.github.glacier_jellyfin.androidtv.navigation.SearchRoute
 import io.github.glacier_jellyfin.androidtv.navigation.SignInRoute
+import io.github.mbustos27.nixie.tv.home.NixieSeeAllRoute
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -32,6 +33,7 @@ class NixieLogTextTest {
             NixieLogText.route(PersonRoute("person-3", fromTitle = film, role = "Head Keeper", name = person)),
             NixieLogText.route(SignInRoute("s1", username = "marguerite")),
             NixieLogText.route(SearchRoute(query = "lighthouse")),
+            NixieLogText.route(NixieSeeAllRoute("for-you-0", key = film, label = "Because you watched $film")),
         )
         val all = lines.joinToString("\n")
 
@@ -116,6 +118,8 @@ class NixieLogTextTest {
         val MASKED = sortedSetOf(
             "FolderRoute.title",
             "LibraryRoute.title",
+            "NixieSeeAllRoute.key",
+            "NixieSeeAllRoute.label",
             "PersonRoute.fromTitle",
             "PersonRoute.name",
             "PersonRoute.role",

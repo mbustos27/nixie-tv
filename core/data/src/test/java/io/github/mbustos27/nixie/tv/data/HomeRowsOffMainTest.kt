@@ -39,6 +39,9 @@ class HomeRowsOffMainTest {
         // TV 1.2 (rows): the watchlist and seasonal rows, a Silo session's only
         override suspend fun nixieExtras(now: LocalDateTime): NixieExtrasAnswer? = null.also { noted() }
 
+        // TV 1.5: Silo's For you rows, an answer of their own
+        override suspend fun nixieForYou(now: LocalDateTime): List<NixieForYouRow>? = null.also { noted() }
+
         override fun nixieSiloRows(): RowTitles<SiloCard> = object : RowTitles<SiloCard> {
             override suspend fun resume() = emptyList<SiloCard>().also { noted() }
 
@@ -68,7 +71,7 @@ class HomeRowsOffMainTest {
         val (collector, last) = collect(parts)
 
         assertTrue("both rows came in", last.settled && !last.failed)
-        assertEquals("resume, next up, their cards, the top bar's libraries and the extras", 6, parts.threads.size)
+        assertEquals("the two rows, their cards, the libraries, the extras and For you", 7, parts.threads.size)
         assertTrue(
             "every part ran on the default dispatcher, never on $collector: ${parts.threads}",
             parts.threads.all { it.startsWith("DefaultDispatcher-worker") },

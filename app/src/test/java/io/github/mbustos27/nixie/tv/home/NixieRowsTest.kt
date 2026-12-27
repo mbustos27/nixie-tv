@@ -5,12 +5,14 @@ package io.github.mbustos27.nixie.tv.home
 import io.github.glacier_jellyfin.androidtv.core.data.media.HomeContent
 import io.github.glacier_jellyfin.androidtv.core.data.media.ItemKind
 import io.github.glacier_jellyfin.androidtv.core.data.media.MediaItem
+import io.github.mbustos27.nixie.tv.data.NixieForYouRow
 import io.github.mbustos27.nixie.tv.data.NixieHoliday
 import io.github.mbustos27.nixie.tv.data.NixieHomeExtras
 import io.github.mbustos27.nixie.tv.data.NixieRowIds
 import io.github.mbustos27.nixie.tv.data.NixieSeasonalRow
 import java.util.UUID
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -93,6 +95,42 @@ class NixieRowsTest {
             nixieExtraRows(content),
         )
         assertEquals("before the content, none", setOf(null), nixieExtraRows(null).values.toSet())
+    }
+
+    @Test
+    fun `Silo's For you rows are kept by their words, each with its cards' keys, a gone one in its place`() {
+        val content = HomeContent(
+            libraries = emptyList(),
+            continueWatching = listOf(item(1)),
+            upNext = emptyList(),
+            latest = emptyList(),
+            nixieExtras = NixieHomeExtras(
+                forYou = listOf(
+                    NixieForYouRow("a", "Because you watched X", listOf(item(8), item(9))),
+                    NixieForYouRow("b", "Slow dramas", listOf(item(10))),
+                ),
+            ),
+        )
+        val rows = nixieExtraRows(content)
+        assertEquals(
+            listOf("nixie-for-you-Slow dramas-${UUID(4, 10)}"),
+            rows[NixieRowIds.forYou("Slow dramas")],
+        )
+        assertEquals(2, rows[NixieRowIds.forYou("Because you watched X")]?.size)
+        val shown = rows.keys.filter(NixieRowIds::isForYou)
+        val before = listOf(NixieRowIds.forYou("Gone"), shown[1], NixieRowIds.forYou("Gone too"), shown[0])
+        val kept = nixieExtraRows(content, before)
+        assertEquals(
+            listOf(before[0], shown[0], shown[1], before[2]),
+            kept.keys.filter(NixieRowIds::isForYou),
+        )
+        assertEquals("a gone row has no card", emptyList<String>(), kept[before[0]])
+        assertEquals(
+            "two rows of the same words",
+            listOf("for-you-Crime", "for-you-Crime#1"),
+            NixieRowIds.forYou(listOf("Crime", "Crime")),
+        )
+        assertTrue("Home has cards to focus", nixieHasCards(content))
     }
 
     @Test

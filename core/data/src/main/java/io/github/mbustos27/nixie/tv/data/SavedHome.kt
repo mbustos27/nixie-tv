@@ -169,6 +169,8 @@ private data class Page(
     // TV 1.2 (rows): a Silo profile's watchlist and seasonal rows, and the rows with See all; none in an older page
     val watchlist: List<SavedItem> = emptyList(),
     val seasonal: List<SavedSeasonal> = emptyList(),
+    // TV 1.5: Silo's For you rows; none in an older page
+    val forYou: List<SavedForYou> = emptyList(),
     val more: List<String> = emptyList(),
 )
 
@@ -178,6 +180,15 @@ private data class SavedSeasonal(
     val holiday: String,
     val items: List<SavedItem> = emptyList(),
     val sections: List<String> = emptyList(),
+    val more: Boolean = false,
+)
+
+/** TV 1.5 (For you): one of Silo's taste rows as saved: its key, Silo's words for it and its titles. */
+@Serializable
+private data class SavedForYou(
+    val key: String,
+    val label: String,
+    val items: List<SavedItem> = emptyList(),
     val more: Boolean = false,
 )
 
@@ -239,6 +250,9 @@ private object Codec {
             seasonal = nixieExtras.seasonal.map { row ->
                 SavedSeasonal(row.holiday.key, row.items.map { it.saved() }, row.sections, row.more)
             },
+            forYou = nixieExtras.forYou.map { row ->
+                SavedForYou(row.key, row.label, row.items.map { it.saved() }, row.more)
+            },
             more = nixieExtras.more.sorted(),
         )
     }
@@ -256,6 +270,9 @@ private object Codec {
                     NixieHoliday.ofKey(row.holiday)?.takeIf { it.open(today) }?.let { holiday ->
                         NixieSeasonalRow(holiday, row.items.mapNotNull { it.item() }, row.sections, row.more)
                     }
+                },
+                forYou = page.forYou.map { row ->
+                    NixieForYouRow(row.key, row.label, row.items.mapNotNull { it.item() }, row.more)
                 },
                 more = page.more.filterTo(HashSet()) { id -> NixieRowIds.holidayOf(id)?.open(today) != false },
             ),
