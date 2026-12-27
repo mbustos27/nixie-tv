@@ -24,7 +24,7 @@ versions, Glacier's release notes up to that version are kept as the base.
 
 ## [Unreleased]
 
-## [1.4.2] - 2026-12-24
+## [1.4.2] - 2026-12-27
 
 ### Install
 - On the TV: type `is.gd/nixietv` into Downloader or a similar downloader app, or enter the code `6673217` in
