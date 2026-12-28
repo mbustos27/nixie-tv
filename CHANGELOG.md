@@ -42,18 +42,23 @@ versions, Glacier's release notes up to that version are kept as the base.
 - The same when a title starts with such subtitles on
 - When the server can't draw them into the picture, the title plays without them and Nixie says "These subtitles
   can't be shown on this TV yet". It said nothing before
-- Text subtitles are as before: they switch at once, with no reload
+- The same when Nixie changes to a smaller stream while you watch and the server can't draw them in there
+- Text subtitles are as before: they switch at once, with no reload. So are picture subtitles that are inside the
+  video file
 
 ### Known issues
 - Picture subtitles that come as separate files need the server to convert the video. A server where your profile
   may not convert plays the title without them
 - After the notice, the title's subtitles are off. Picking the same subtitles again asks the server again
+- Subtitles that could not be shown are not remembered: the next episode starts with what the show had before
+- On a Silo server that turns such subtitles on by itself and can't draw them into the picture, the title does not
+  start and shows the usual error. Nixie can't tell Silo "no subtitles" when a title starts
 - The log now says, for each title played, how many subtitles are text or pictures and how each one is delivered.
   It holds no title, language or address
 - The known issues of 1.5.0 still apply
 
 ### Checked before release
-- 2,291 unit tests pass, and the code checks are clean
+- 2,296 unit tests pass, and the code checks are clean
 - The fix is checked against stand-ins for both kinds of server, Jellyfin and Silo, that answer as the real ones do
   by their published code and contract
 - Not checked: a real TV box, a real Jellyfin server and a real Silo server. Why a server sends picture subtitles as

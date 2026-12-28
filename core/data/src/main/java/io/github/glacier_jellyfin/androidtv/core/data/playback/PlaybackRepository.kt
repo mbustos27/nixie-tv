@@ -1726,7 +1726,10 @@ class PlaybackRepository @Inject constructor(
             nixieSilo.open(silo, ask)
         } catch (e: SiloPlayRefused) {
             // Nixie (TV 1.5.2): Silo can't burn the subtitle in (pictures it has only as a file). The title plays
-            // without it, once, and the player says so; any other refusal, and a second one, stays a refusal.
+            // without it, once, and the player says so; any other refusal, and a second one, stays a refusal. A v3
+            // start has no way to say "subtitles off" (a track id or index, or nothing): the second start names no
+            // subtitle and leaves the choice to Silo. Should Silo then pick the refused one itself, it refuses again,
+            // and that is the play's failure (the failure card): nothing is asked a third time.
             val wanted = subtitleIndex == null || subtitleIndex >= 0
             if (e.reason != SubtitleDeliveries.SILO_CANNOT_BURN || !wanted) throw e
             Log.w(TAG, "Silo can't burn the subtitle in (${e.reason}): playing without it")

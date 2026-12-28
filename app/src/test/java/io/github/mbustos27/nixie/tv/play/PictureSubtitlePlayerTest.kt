@@ -4,6 +4,7 @@ package io.github.mbustos27.nixie.tv.play
 
 import android.app.Application
 import androidx.lifecycle.SavedStateHandle
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import io.github.glacier_jellyfin.androidtv.R
 import io.github.glacier_jellyfin.androidtv.core.data.media.DetailRepository
@@ -42,6 +43,7 @@ import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.slot
 import io.mockk.unmockkAll
+import java.time.Duration
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -63,6 +65,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
 
 /**
  * TV 1.5.2: a picture subtitle (PGS, VobSub, DVB) the server has only as a separate file. The TV can't read that file,
@@ -105,6 +108,11 @@ class PictureSubtitlePlayerTest {
 
     /** What the server makes of an ask for the picture subtitle. */
     private var burned: PlaybackSource = source.copy(subtitleIndex = pictures.index)
+
+    /** The answers of the next opens, before the rule above. */
+    private val next = ArrayDeque<PlaybackSource>()
+    private val selections = TrackSelections()
+    private val listeners = mutableListOf<Player.Listener>()
     private val events = mutableListOf<UiEvent>()
     private val listening = CoroutineScope(Dispatchers.Unconfined)
 
@@ -181,7 +189,7 @@ class PictureSubtitlePlayerTest {
         playback = mockk(relaxed = true)
         coEvery { playback.open(any(), any(), any(), any(), any(), any(), any()) } answers {
             asked += arg<Int?>(3)
-            if (arg<Int?>(3) == pictures.index) burned else source
+            next.removeFirstOrNull() ?: if (arg<Int?>(3) == pictures.index) burned else source
         }
         coEvery { playback.segments(any()) } returns emptyList()
         every { playback.device } returns mockk(relaxed = true)
@@ -194,9 +202,14 @@ class PictureSubtitlePlayerTest {
         val exo = mockk<ExoPlayer>(relaxed = true)
         every { exo.currentPosition } returns 0
         every { exo.duration } returns 2_832_000L
-        every { exo.addListener(any()) } just Runs
+        every { exo.bufferedPosition } returns BUFFERED_MS
+        every { exo.playWhenReady } returns true
+        every { exo.addListener(capture(listeners)) } just Runs
         val glacierPlayback = mockk<GlacierPlayback>(relaxed = true)
         every { glacierPlayback.player } returns exo
+        every { glacierPlayback.canHandOver } returns true
+        every { glacierPlayback.handOver(any(), any()) } returns true
+        every { glacierPlayback.handOverId } returns HANDED
         mockkObject(GlacierPlayer)
         every { GlacierPlayer.create(any(), any()) } returns glacierPlayback
         val versions = mockk<VersionChooser>()
@@ -206,7 +219,7 @@ class PictureSubtitlePlayerTest {
             RuntimeEnvironment.getApplication(),
             details,
             playback,
-            TrackSelections(),
+            selections,
             settings,
             serverPreferences,
             mockk(relaxed = true),
@@ -229,6 +242,9 @@ class PictureSubtitlePlayerTest {
         assertEquals("the start, then the pick", listOf(null, pictures.index), asked)
         assertEquals(pictures.index, model.state.value.subtitleIndex)
         assertFalse("nothing to say: it shows", notice() in events)
+        assertEquals("it shows: kept for the show's next episode", pictures.toKey(), kept()?.subtitle)
+        assertEquals("and for this title", pictures.index, selections.get(episodeId)?.subtitle)
+        assertEquals("and for the profile", pictures.toKey(), profile.nixieSubtitles?.track)
     }
 
     @Test
@@ -243,7 +259,32 @@ class PictureSubtitlePlayerTest {
         assertEquals("asked once, not again", listOf(null, pictures.index), asked)
         assertEquals("said once", 1, events.count { it == notice() })
         assertNull("subtitles show as off", model.state.value.subtitleIndex)
-        assertEquals("off was not the viewer's choice: the show keeps the pick", pictures.toKey(), kept()?.subtitle)
+        // The review: a pick that can't be shown is not kept, or every next episode would ask twice and say it again.
+        assertNull("the show keeps what it had, not a subtitle that can't be shown", kept()?.subtitle)
+        assertNull("nor does this title", selections.get(episodeId))
+        assertNull("nor the profile", profile.nixieSubtitles)
+    }
+
+    @Test
+    fun `a hand over whose stream comes without the subtitle - said, and the show's subtitles are not turned off`() {
+        profile = ProfileSettings(showTracks = mapOf(seriesId.toString() to LastTracks(subtitle = pictures.toKey())))
+        burned = source.copy(subtitleIndex = pictures.index, streamBitrate = 20_000_000)
+        val model = player()
+        assertEquals(pictures.index, model.state.value.subtitleIndex)
+        // the smaller stream: the server's second ask (the burn-in) failed, so it comes without the subtitle
+        next += source.copy(subtitleIndex = null, subtitleNotShown = true, streamBitrate = 6_000_000)
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(30))
+        listeners.forEach { it.onPlaybackStateChanged(Player.STATE_READY) }
+        repeat(2) { listeners.forEach { it.onPlaybackStateChanged(Player.STATE_BUFFERING) } }
+        scheduler.runCurrent()
+        assertEquals("the start, then the smaller stream, both with the subtitle", listOf<Int?>(7, 7), asked)
+        val handed = androidx.media3.common.MediaItem.Builder().setMediaId(HANDED).build()
+        listeners.forEach { it.onMediaItemTransition(handed, Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) }
+        scheduler.runCurrent()
+
+        assertNull(model.state.value.subtitleIndex)
+        assertEquals("said", 1, events.count { it == notice() })
+        assertEquals("the show's next episodes still ask for it", pictures.toKey(), kept()?.subtitle)
         assertEquals(false, kept()?.subtitlesOff)
     }
 
@@ -276,5 +317,9 @@ class PictureSubtitlePlayerTest {
     private companion object {
         /** Two ticks of the player's clock (500 ms each). */
         const val TICKS_MS = 1_000L
+
+        /** What the player has loaded ahead: enough for a hand over. */
+        const val BUFFERED_MS = 60_000L
+        const val HANDED = "handed-over"
     }
 }

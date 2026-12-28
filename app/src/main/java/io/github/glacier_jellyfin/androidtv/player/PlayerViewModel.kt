@@ -710,15 +710,7 @@ class PlayerViewModel @Inject constructor(
                     smallerRefusedShown = true
                     viewModelScope.launch { _events.send(UiEvent.Toast(R.string.nixie_smaller_refused)) }
                 }
-                // Nixie (TV 1.5.2): the subtitle asked for is pictures the TV can't read as a file, and the server did not
-                // burn it in: the title plays without it, and that is said, each time it is asked for. Nothing is asked
-                // again by itself: from here the title's subtitles are off (the state below). The show's kept tracks
-                // stay as they were: "off" was not the viewer's choice.
-                if (opened.subtitleNotShown) {
-                    viewModelScope.launch { _events.send(UiEvent.Toast(R.string.nixie_subtitles_not_shown)) }
-                } else {
-                    recordTracks(opened.audioIndex, opened.subtitleIndex)
-                }
+                nixieSubtitlesOf(opened)
                 // Nixie (TV 1.1, D): a Silo stream may start mid-title (the player starts in its time); Silo's asks
                 time.startAt(playback.nixieSilo.offsetMs(opened))
                 nixieSiloListen(opened)
@@ -1108,9 +1100,16 @@ class PlayerViewModel @Inject constructor(
         val from = current.subtitles.firstOrNull { it.track.index == _state.value.subtitleIndex }?.delivery
         val to = current.subtitles.firstOrNull { it.track.index == index }?.delivery
         _state.update { it.copy(trackPanel = null, subtitleIndex = index) }
-        remember(audio = _state.value.audioIndex, subtitle = index)
-        // Nixie (TV 1.1.1): kept for the profile's next titles (KeptSubtitles).
-        nixieKeepSubtitles(current.subtitles.firstOrNull { it.track.index == index }?.track?.toKey())
+        // Nixie (TV 1.5.2): a burned-in pick is kept (for the title, the show and the profile) once the new stream
+        // shows it (nixieSubtitlesOf): one the server won't burn in is not asked for again on every next episode.
+        if (to == SubtitleDelivery.BurnIn) {
+            nixiePicked = index
+        } else {
+            nixiePicked = null
+            remember(audio = _state.value.audioIndex, subtitle = index)
+            // Nixie (TV 1.1.1): kept for the profile's next titles (KeptSubtitles).
+            nixieKeepSubtitles(current.subtitles.firstOrNull { it.track.index == index }?.track?.toKey())
+        }
         toast(R.string.track_subtitles_set, label)
         // Burned-in subtitles are part of the picture: adding, changing or removing them needs a new stream.
         if (from == SubtitleDelivery.BurnIn || to == SubtitleDelivery.BurnIn) {
@@ -1504,7 +1503,8 @@ class PlayerViewModel @Inject constructor(
                 switch = null,
             )
         }
-        recordTracks(opened.audioIndex, opened.subtitleIndex)
+        // Nixie (TV 1.5.2): as at an open: a stream without the subtitle it was asked for is said, and not kept as "off".
+        nixieSubtitlesOf(opened)
         Log.i(
             TAG,
             "Handed over at ${handover.atMs / 1000} s to ${opened.method}, ${StreamBudget.describe(
@@ -1868,6 +1868,31 @@ class PlayerViewModel @Inject constructor(
         if (!serverPreferences.preferences.value.keepsSubtitles()) return
         viewModelScope.launch { settings.update { it.copy(nixieSubtitles = it.nixieSubtitles.afterPick(picked)) } }
     }
+
+    /**
+     * Nixie (TV 1.5.2): what [opened] (the new [source]) shows is kept for the show's next episode, and a burned-in pick
+     * of the viewer ([nixiePicked]) for the title and the profile too, now that its stream shows it. When the subtitle
+     * asked for is pictures the TV can't read as a file and the server did not burn it in ([PlaybackSource.subtitleNotShown]),
+     * the title plays without it and that is said, each time it is asked for; nothing is asked again by itself (the
+     * title's subtitles are off from here), and nothing is kept: "off" was not the viewer's choice, and neither is
+     * a subtitle that can't be shown one to ask for again at every next episode.
+     */
+    private fun nixieSubtitlesOf(opened: PlaybackSource) {
+        val picked = nixiePicked
+        nixiePicked = null
+        if (opened.subtitleNotShown) {
+            viewModelScope.launch { _events.send(UiEvent.Toast(R.string.nixie_subtitles_not_shown)) }
+            return
+        }
+        recordTracks(opened.audioIndex, opened.subtitleIndex)
+        if (picked != null && picked == opened.subtitleIndex) {
+            trackSelections.set(itemId, TrackSelection(opened.audioIndex, picked, versionId))
+            nixieKeepSubtitles(opened.subtitles.firstOrNull { it.track.index == picked }?.track?.toKey())
+        }
+    }
+
+    /** Nixie (TV 1.5.2): the burned-in subtitle the viewer picked, until the stream opened for it tells whether it shows. */
+    private var nixiePicked: Int? = null
 
     /** What plays now, for the show's next episode ("use the tracks of the last title"). */
     private fun recordTracks(audio: Int?, subtitle: Int?) {

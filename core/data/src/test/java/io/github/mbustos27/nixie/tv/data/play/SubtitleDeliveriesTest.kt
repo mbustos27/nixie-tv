@@ -95,12 +95,35 @@ class SubtitleDeliveriesTest {
 
     @Test
     fun `a Silo plan that shows a picture subtitle as a file shows nothing`() {
-        assertFalse(SubtitleDeliveries.siloShows("sidecar", "hdmv_pgs_subtitle", "/subtitles/0"))
-        assertFalse(SubtitleDeliveries.siloShows("hls_rendition", "dvb_subtitle", null))
-        assertTrue(SubtitleDeliveries.siloShows("burn_in", "hdmv_pgs_subtitle", "/subtitles/0"))
-        assertTrue(SubtitleDeliveries.siloShows("embedded", "hdmv_pgs_subtitle", null))
-        assertTrue(SubtitleDeliveries.siloShows("sidecar", "subrip", "/subtitles/0"))
-        assertTrue(SubtitleDeliveries.siloShows("hls_rendition", "webvtt", null))
+        fun shows(
+            mode: String,
+            delivery: String,
+            codec: String,
+        ) = SubtitleDeliveries.siloShows(mode, delivery, codec, "/subtitles/0")
+        assertFalse(shows("sidecar", "sidecar", "hdmv_pgs_subtitle"))
+        assertFalse(shows("hls_rendition", "hls_rendition", "dvb_subtitle"))
+        assertFalse("whatever the plan's word, the file is what arrives", shows("render", "sidecar", "dvd_subtitle"))
+        assertTrue("burned in: part of the picture", shows("burn_in", "sidecar", "hdmv_pgs_subtitle"))
+        assertTrue(shows("embedded", "embedded", "hdmv_pgs_subtitle"))
+        assertTrue("the live Silo's word for a shown subtitle", shows("render", "embedded", "hdmv_pgs_subtitle"))
+        assertTrue("words Nixie doesn't know: as 1.5.0", shows("a_new_mode", "a_new_delivery", "hdmv_pgs_subtitle"))
+        assertTrue(shows("a_new_mode", "", "hdmv_pgs_subtitle"))
+        assertTrue(shows("sidecar", "sidecar", "subrip"))
+        assertTrue(shows("render", "sidecar", "webvtt"))
+        assertTrue(shows("hls_rendition", "hls_rendition", "webvtt"))
+    }
+
+    @Test
+    fun `the log names Silo's words only when they are the protocol's`() {
+        assertEquals("sidecar", SubtitleDeliveries.siloWords("sidecar", null))
+        assertEquals("none", SubtitleDeliveries.siloWords("", null))
+        assertEquals("embedded (plan: render)", SubtitleDeliveries.siloWords("embedded", "render"))
+        assertEquals("burn_in_only (plan: burn_in)", SubtitleDeliveries.siloWords("burn_in_only", "burn_in"))
+        assertEquals(
+            "other (plan: other)",
+            SubtitleDeliveries.siloWords("Some Title 2026", "http://silo.test/?st=secret"),
+        )
+        assertEquals("other", SubtitleDeliveries.siloWords("a_new_delivery", null))
     }
 
     @Test

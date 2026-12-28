@@ -78,6 +78,18 @@ class SiloPlayFake(private val silo: FakeSilo) {
      */
     @Volatile var sidecarAnswer = SIDECAR_FILE
 
+    /** TV 1.5.2: with [SIDECAR_REFUSE], the sidecar is Silo's own default: a start that names no subtitle is refused too. */
+    @Volatile var sidecarIsDefault = false
+
+    /** TV 1.5.2: the codec of the two subtitles inside the file (Glacier's 3 and 4). */
+    @Volatile var embeddedCodec = "subrip"
+
+    /** TV 1.5.2: the plan's mode word for a subtitle inside the file that shows, when not null (the live Silo: "render"). */
+    @Volatile var embeddedMode: String? = null
+
+    /** TV 1.5.2: the inventory's delivery word for the subtitles inside the file, when not null. */
+    @Volatile var embeddedDelivery: String? = null
+
     /** The review (1.1.1): the rung Silo names on a play at its own choice (`auto`), as a transcode of its own may. */
     @Volatile var autoRung: String? = null
 
@@ -180,7 +192,7 @@ class SiloPlayFake(private val silo: FakeSilo) {
                 ),
             )
         }
-        (terminal ?: CANNOT_BURN.takeIf { sidecarAnswer == SIDECAR_REFUSE && tracksOf(body).second == 0 })?.let {
+        (terminal ?: CANNOT_BURN.takeIf { refusesStart(tracksOf(body).second) })?.let {
             return FakeSilo.Answer(
                 201,
                 """{"outcome":"adaptation_unavailable","protocol_version":3,"server_features":[],"terminal":{"reason":"$it","message":"no","retryable":false}}""",
@@ -199,6 +211,9 @@ class SiloPlayFake(private val silo: FakeSilo) {
             ),
         )
     }
+
+    private fun refusesStart(subtitle: Int?) =
+        sidecarAnswer == SIDECAR_REFUSE && (subtitle == 0 || (subtitle == null && sidecarIsDefault))
 
     private fun quality(body: JsonObject) = body["quality_preference"]?.jsonPrimitive?.content ?: "auto"
 
@@ -292,11 +307,12 @@ class SiloPlayFake(private val silo: FakeSilo) {
         val offset = if (delivery == SiloDeliveries.REMUX_PROGRESSIVE) (position - 2).coerceAtLeast(0.0) else 0.0
         val expires = java.time.Instant.now().plusSeconds(expiresIn).toString()
         val embedded = delivery == SiloDeliveries.ORIGINAL || delivery == SiloDeliveries.REMUX_PROGRESSIVE
+        val inside = embeddedDelivery ?: if (embedded) "embedded" else "sidecar"
         val inventory = listOf(
             // Silo's combined order: the sidecar first, then the embedded ones
             """{"track_id":"file:$fileId:subtitle:0","combined_index":0,"source":"external","codec":"$sidecarCodec","language":"spa","label":"Español","forced":false,"default":false,"hearing_impaired":false,"delivery":"sidecar","url":"/api/v2/stream/${play.id}/subtitles/0?file_id=$fileId&embedded_stream_index=0"}""",
-            """{"track_id":"file:$fileId:subtitle:1","combined_index":1,"source":"embedded","codec":"subrip","language":"eng","label":"English","forced":false,"default":false,"hearing_impaired":false,"delivery":"${if (embedded) "embedded" else "sidecar"}","stream_index":3,"url":"/api/v2/stream/${play.id}/subtitles/1?file_id=$fileId&embedded_stream_index=1"}""",
-            """{"track_id":"file:$fileId:subtitle:2","combined_index":2,"source":"embedded","codec":"subrip","language":"ger","label":"Deutsch","forced":false,"default":false,"hearing_impaired":false,"delivery":"${if (embedded) "embedded" else "sidecar"}","stream_index":4,"url":"/api/v2/stream/${play.id}/subtitles/2?file_id=$fileId&embedded_stream_index=2"}""",
+            """{"track_id":"file:$fileId:subtitle:1","combined_index":1,"source":"embedded","codec":"$embeddedCodec","language":"eng","label":"English","forced":false,"default":false,"hearing_impaired":false,"delivery":"$inside","stream_index":3,"url":"/api/v2/stream/${play.id}/subtitles/1?file_id=$fileId&embedded_stream_index=1"}""",
+            """{"track_id":"file:$fileId:subtitle:2","combined_index":2,"source":"embedded","codec":"$embeddedCodec","language":"ger","label":"Deutsch","forced":false,"default":false,"hearing_impaired":false,"delivery":"$inside","stream_index":4,"url":"/api/v2/stream/${play.id}/subtitles/2?file_id=$fileId&embedded_stream_index=2"}""",
         )
         val burned = (burnIn && tracks.second == null) || (sidecarAnswer == SIDECAR_BURN && tracks.second == 0)
         val sub = tracks.second ?: 0.takeIf { burned }
@@ -305,7 +321,7 @@ class SiloPlayFake(private val silo: FakeSilo) {
         } else if (sub == null) {
             """{"mode":"off","inventory":[${inventory.joinToString(",")}]}"""
         } else {
-            """{"mode":"${if (embedded && sub > 0) "embedded" else "sidecar"}","track_id":"file:$fileId:subtitle:$sub","inventory":[${inventory.joinToString(
+            """{"mode":"${if (embedded && sub > 0) embeddedMode ?: "embedded" else "sidecar"}","track_id":"file:$fileId:subtitle:$sub","inventory":[${inventory.joinToString(
                 ",",
             )}]}"""
         }

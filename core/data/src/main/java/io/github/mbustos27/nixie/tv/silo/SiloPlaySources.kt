@@ -52,9 +52,10 @@ internal object SiloPlaySources {
         val current = currentKbps(plan, method)
         val lower = current != null && plan.qualities.any { (it.bitrateKbps ?: Long.MAX_VALUE) < current }
         val shown = shownSubtitle(play)?.takeIf { index -> subtitles.any { it.track.index == index } }
-        // TV 1.5.2: the plan shows a picture subtitle as a file, which the TV can't read: not shown, and said so
+        // TV 1.5.2: the plan shows a picture subtitle as a separate file, which the TV can't read: not shown, and said
+        // so. Judged by the entry's delivery: one inside the file shows as before, whatever the plan's mode word.
         val notShown = shown != null && !shownEntry(plan).let {
-            SubtitleDeliveries.siloShows(plan.subtitle?.mode.orEmpty(), it?.codec, it?.url)
+            SubtitleDeliveries.siloShows(plan.subtitle?.mode.orEmpty(), it?.delivery.orEmpty(), it?.codec, it?.url)
         }
         Log.i(TAG, "Subtitles of the plan: " + describe(play, subtitles, notShown))
         return PlaybackSource(
@@ -177,7 +178,7 @@ internal object SiloPlaySources {
             val shown = decision.mode != "off" && entry.trackId == decision.trackId
             SubtitleDeliveries.Row(
                 PictureSubtitles.isPicture(entry.codec, entry.url),
-                entry.delivery.ifEmpty { "none" } + if (shown) " (plan: ${decision.mode})" else "",
+                SubtitleDeliveries.siloWords(entry.delivery, decision.mode.takeIf { shown }),
                 mine[play.tracks.subtitleIndex(entry.combinedIndex)]?.delivery,
                 shown && !play.subtitlesOff,
             )

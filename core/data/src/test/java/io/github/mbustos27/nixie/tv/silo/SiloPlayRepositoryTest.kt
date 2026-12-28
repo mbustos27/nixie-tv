@@ -15,6 +15,7 @@ import io.github.glacier_jellyfin.androidtv.core.data.settings.SettingsState
 import io.github.glacier_jellyfin.androidtv.core.data.settings.profileKey
 import io.github.glacier_jellyfin.androidtv.core.jellyfin.playback.MediaCapabilityDetector
 import io.github.mbustos27.nixie.tv.data.play.DisplayPanel
+import io.github.mbustos27.nixie.tv.data.play.SubtitleDeliveries
 import io.github.mbustos27.nixie.tv.data.watchnext.WatchNextProgress
 import io.github.mbustos27.nixie.tv.silo.SiloPlayRig.Companion.waitFor
 import io.mockk.every
@@ -194,6 +195,49 @@ class SiloPlayRepositoryTest {
         assertTrue(source.subtitleNotShown)
         assertNull(source.subtitleIndex)
         assertEquals("asked once: Silo has the TV's limits already", 1, rig.fake.starts.size)
+    }
+
+    // The review: only a picture subtitle that comes as a separate file can't show. One inside the file is drawn by the
+    // player as in 1.5.0, whatever word the plan has for it (the live Silo answers "render").
+
+    @Test
+    fun `a picture subtitle inside the file shows, with the mode the live Silo answers`() = runBlocking {
+        rig.fake.embeddedCodec = "hdmv_pgs_subtitle"
+        rig.fake.embeddedMode = "render"
+        val source = repository(rig.signIn()).open(film, 0, audioIndex = null, subtitleIndex = 3, versionId = null)
+
+        assertEquals(3, source.subtitleIndex)
+        assertFalse(source.subtitleNotShown)
+        assertEquals(SubtitleDelivery.Embedded, source.subtitles.single { it.track.index == 3 }.delivery)
+    }
+
+    @Test
+    fun `a picture subtitle with words Nixie doesn't know still counts as shown, as in 1_5_0`() = runBlocking {
+        rig.fake.embeddedCodec = "hdmv_pgs_subtitle"
+        rig.fake.embeddedMode = "a_new_mode"
+        rig.fake.embeddedDelivery = "a_new_delivery"
+        val source = repository(rig.signIn()).open(film, 0, audioIndex = null, subtitleIndex = 3, versionId = null)
+
+        assertEquals(3, source.subtitleIndex)
+        assertFalse(source.subtitleNotShown)
+    }
+
+    // The review: a start can't say "subtitles off", so the start without the subtitle leaves the choice to Silo. When
+    // Silo then picks the refused one itself, that second refusal is the play's failure: nothing is asked a third time.
+
+    @Test
+    fun `Silo refuses its own default too - a refusal after two starts, no third`() = runBlocking {
+        rig.fake.sidecarCodec = "hdmv_pgs_subtitle"
+        rig.fake.sidecarAnswer = SiloPlayFake.SIDECAR_REFUSE
+        rig.fake.sidecarIsDefault = true
+        val refused = runCatching {
+            repository(rig.signIn()).open(film, 0, audioIndex = null, subtitleIndex = 5, versionId = null)
+        }.exceptionOrNull()
+
+        assertTrue(refused is SiloPlayRefused)
+        assertEquals(SubtitleDeliveries.SILO_CANNOT_BURN, (refused as SiloPlayRefused).reason)
+        assertEquals(2, rig.fake.starts.size)
+        assertTrue("no session is left behind", rig.fake.sessions.isEmpty())
     }
 
     @Test

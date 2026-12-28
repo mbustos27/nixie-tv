@@ -74,12 +74,26 @@ internal object SubtitleDeliveries {
         else -> SubtitleDelivery.BurnIn
     }
 
-    /** False for a picture subtitle a Silo plan shows as a file ([mode] sidecar or hls_rendition): nothing would show. */
+    /**
+     * False for a picture subtitle a Silo plan shows as a separate file (the entry's [delivery] sidecar or
+     * hls_rendition, and the plan's [mode] not burn_in): nothing would show. Everything else is left as 1.5.0 had it,
+     * whatever the words, known or not: the live Silo's mode for a shown subtitle is "render".
+     */
     fun siloShows(
         mode: String,
+        delivery: String,
         codec: String?,
         address: String?,
-    ): Boolean = !PictureSubtitles.isPicture(codec, address) || mode == "burn_in" || mode == "embedded"
+    ): Boolean = mode == "burn_in" || delivery !in SILO_FILES || !PictureSubtitles.isPicture(codec, address)
+
+    /**
+     * Silo's [delivery] of an entry, and the plan's [mode] for the one it shows, for the log: the protocol's own words
+     * only. Anything else a server sends is "other", never printed.
+     */
+    fun siloWords(delivery: String, mode: String?): String {
+        fun known(word: String) = if (word in SILO_WORDS) word else "other"
+        return (if (delivery.isEmpty()) "none" else known(delivery)) + (mode?.let { " (plan: ${known(it)})" } ?: "")
+    }
 
     /** One subtitle for [describe]: what it is, what the server said, what Nixie makes of it. */
     data class Row(
@@ -101,6 +115,12 @@ internal object SubtitleDeliveries {
         return "${rows.size} subtitle tracks" + (if (rows.isEmpty()) "" else " ($kinds)") + "; showing: $shown" +
             if (notShown) ", which this TV can't show" else ""
     }
+
+    // Silo's deliveries that are a separate file
+    private val SILO_FILES = setOf("sidecar", "hls_rendition")
+
+    // the protocol's words for a subtitle's delivery and a plan's subtitle mode
+    private val SILO_WORDS = SILO_FILES + setOf("off", "embedded", "burn_in", "burn_in_only", "render")
 
     /** The reason Silo gives when it can't burn a subtitle in: the title then plays without it (see PlaybackRepository). */
     const val SILO_CANNOT_BURN = "subtitle_burn_in_source_unsupported"
