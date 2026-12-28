@@ -13,6 +13,9 @@ import io.github.glacier_jellyfin.androidtv.core.data.playback.SourceAudio
 import io.github.glacier_jellyfin.androidtv.core.data.playback.SourceFile
 import io.github.glacier_jellyfin.androidtv.core.data.playback.SourceVideo
 import io.github.glacier_jellyfin.androidtv.core.data.playback.SubtitleDelivery
+import io.github.glacier_jellyfin.androidtv.core.log.Log
+import io.github.mbustos27.nixie.tv.data.play.SubtitleDeliveries
+import io.github.mbustos27.nixie.tv.subtitles.PictureSubtitles
 import java.net.URI
 import java.net.URISyntaxException
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -34,6 +37,7 @@ import org.jellyfin.sdk.model.api.MediaStreamType
 internal object SiloPlaySources {
     private val SESSION_HEADERS = setOf("authorization", "x-profile-token")
     private val TOKEN_KEYS = setOf("token", "api_key", "apikey", "access_token")
+    private const val TAG = "SiloPlayback"
 
     fun source(play: SiloPlay): PlaybackSource {
         val plan = play.plan
@@ -47,6 +51,12 @@ internal object SiloPlaySources {
         val audioIndex = plan.selectedTracks?.audio?.index?.toInt()?.let(tracks::audioIndex) ?: tracks.audioIndex(0)
         val current = currentKbps(plan, method)
         val lower = current != null && plan.qualities.any { (it.bitrateKbps ?: Long.MAX_VALUE) < current }
+        val shown = shownSubtitle(play)?.takeIf { index -> subtitles.any { it.track.index == index } }
+        // TV 1.5.2: the plan shows a picture subtitle as a file, which the TV can't read: not shown, and said so
+        val notShown = shown != null && !shownEntry(plan).let {
+            SubtitleDeliveries.siloShows(plan.subtitle?.mode.orEmpty(), it?.codec, it?.url)
+        }
+        Log.i(TAG, "Subtitles of the plan: " + describe(play, subtitles, notShown))
         return PlaybackSource(
             itemId = play.itemId,
             mediaSourceId = play.silo.ids.remember(SiloIdKind.MediaSource, effectiveFile(plan, tracks))
@@ -57,7 +67,8 @@ internal object SiloPlaySources {
             method = method,
             headers = headersOf(play),
             audioIndex = audioIndex,
-            subtitleIndex = shownSubtitle(play)?.takeIf { index -> subtitles.any { it.track.index == index } },
+            subtitleIndex = shown.takeIf { !notShown },
+            subtitleNotShown = notShown,
             audioTracks = tracks.audioTracks(),
             subtitles = subtitles,
             file = fileOf(plan, tracks, method, hls),
@@ -131,19 +142,47 @@ internal object SiloPlaySources {
             val index = tracks.subtitleIndex(entry.combinedIndex)
             val shown = decision.mode != "off" && entry.trackId == decision.trackId
             val address = url(entry.url)
-            val delivery = when {
-                shown && decision.mode == "burn_in" -> SubtitleDelivery.BurnIn
-                entry.delivery == "embedded" && !hls -> SubtitleDelivery.Embedded
-                entry.delivery == "burn_in_only" || entry.unplayable -> SubtitleDelivery.BurnIn
-                address != null -> SubtitleDelivery.External
-                else -> SubtitleDelivery.BurnIn
-            }
+            // TV 1.5.2: a picture subtitle with a sidecar address is burned in, never a file (SubtitleDeliveries)
+            val delivery = SubtitleDeliveries.silo(
+                shown,
+                decision.mode,
+                entry.delivery,
+                entry.unplayable,
+                entry.codec,
+                address,
+                hls,
+            )
             PlaybackSubtitle(
                 own[index] ?: trackOf(entry, index),
                 delivery,
                 address.takeIf { delivery == SubtitleDelivery.External },
             )
         }.sortedBy { it.track.index }
+    }
+
+    // the inventory entry of the subtitle the plan shows
+    private fun shownEntry(plan: SiloPlan): SiloSubtitleEntry? = plan.subtitle?.let { decision ->
+        decision.inventory.firstOrNull { it.trackId == decision.trackId && it.combinedIndex >= 0 }
+    }
+
+    // TV 1.5.2: the log's line on a plan's subtitles: kinds, Silo's delivery and Nixie's, counts; never an address
+    private fun describe(
+        play: SiloPlay,
+        subtitles: List<PlaybackSubtitle>,
+        notShown: Boolean,
+    ): String {
+        val decision = play.plan.subtitle ?: return SubtitleDeliveries.describe(emptyList(), notShown)
+        val mine = subtitles.associateBy { it.track.index }
+        val rows = decision.inventory.filter { it.combinedIndex >= 0 }.map { entry ->
+            val shown = decision.mode != "off" && entry.trackId == decision.trackId
+            SubtitleDeliveries.Row(
+                PictureSubtitles.isPicture(entry.codec, entry.url),
+                entry.delivery.ifEmpty { "none" } + if (shown) " (plan: ${decision.mode})" else "",
+                mine[play.tracks.subtitleIndex(entry.combinedIndex)]?.delivery,
+                shown && !play.subtitlesOff,
+            )
+        }
+        return SubtitleDeliveries.describe(rows, notShown)
     }
 
     // a subtitle the file's version doesn't list (one downloaded after the scan)

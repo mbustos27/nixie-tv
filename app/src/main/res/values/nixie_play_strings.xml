@@ -33,4 +33,6 @@
     <string name="nixie_search_show_more">Show %1$d more</string>
     <!-- tv-1.0.1: the link wanted a smaller stream, the server refused it, and the file plays as it is. -->
     <string name="nixie_smaller_refused">The server won’t make a smaller stream, so Nixie is playing the original. It may pause to load.</string>
+    <!-- TV 1.5.2: the subtitle picked (or the title's own) is pictures (PGS, VobSub, DVB) sent as a file, and the server did not burn it in. -->
+    <string name="nixie_subtitles_not_shown">These subtitles can’t be shown on this TV yet. Nixie is playing without them.</string>
 </resources>

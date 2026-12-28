@@ -5,6 +5,7 @@ package io.github.mbustos27.nixie.tv.silo
 import io.github.glacier_jellyfin.androidtv.core.data.playback.PlaybackMethod
 import io.github.glacier_jellyfin.androidtv.core.data.playback.PlaybackPosition
 import io.github.glacier_jellyfin.androidtv.core.data.playback.PlaybackRepository
+import io.github.glacier_jellyfin.androidtv.core.data.playback.SubtitleDelivery
 import io.github.glacier_jellyfin.androidtv.core.data.settings.MaxBitrate
 import io.github.glacier_jellyfin.androidtv.core.data.settings.PlaybackSettings
 import io.github.glacier_jellyfin.androidtv.core.data.settings.ProfileSettings
@@ -30,6 +31,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -109,4 +111,99 @@ class SiloPlayRepositoryTest {
             val playbacks = SiloTripwire.trips.filterNot { it == "GET /Users/Me" }
             assertEquals("nothing of playback reached the Jellyfin client", emptyList<String>(), playbacks)
         }
+
+    // TV 1.5.2: a picture subtitle (PGS) Silo has as a sidecar file. The TV can't read that file; 1.5.0 listed it as a
+    // file all the same, and picking it showed nothing, silently. Glacier's index 5 is the sidecar.
+
+    @Test
+    fun `a picture sidecar is listed as burned in, never as a file`() = runBlocking {
+        rig.fake.sidecarCodec = "hdmv_pgs_subtitle"
+        val source = repository(rig.signIn()).open(film, 0, audioIndex = null, subtitleIndex = null, versionId = null)
+
+        val picture = source.subtitles.single { it.track.index == 5 }
+        assertEquals(SubtitleDelivery.BurnIn, picture.delivery)
+        assertNull("no address the player could side-load", picture.url)
+        assertNull(source.subtitleIndex)
+        assertFalse(source.subtitleNotShown)
+        assertEquals(
+            "the text tracks inside the file stay as they were",
+            listOf(SubtitleDelivery.Embedded, SubtitleDelivery.Embedded),
+            source.subtitles.filter { it.track.index != 5 }.map { it.delivery },
+        )
+    }
+
+    @Test
+    fun `a text sidecar stays a file, picked or not`() = runBlocking {
+        val playback = repository(rig.signIn())
+        val picked = playback.open(film, 0, audioIndex = null, subtitleIndex = 5, versionId = null)
+
+        val text = picked.subtitles.single { it.track.index == 5 }
+        assertEquals(SubtitleDelivery.External, text.delivery)
+        assertTrue(text.url!!.startsWith(rig.silo.address + "/api/v2/stream/"))
+        assertEquals(5, picked.subtitleIndex)
+        assertFalse(picked.subtitleNotShown)
+        assertEquals(1, rig.fake.starts.size)
+    }
+
+    @Test
+    fun `picking a picture sidecar that Silo burns in shows it`() = runBlocking {
+        rig.fake.sidecarCodec = "hdmv_pgs_subtitle"
+        rig.fake.sidecarAnswer = SiloPlayFake.SIDECAR_BURN
+        val source = repository(rig.signIn()).open(film, 0, audioIndex = null, subtitleIndex = 5, versionId = null)
+
+        assertEquals(5, source.subtitleIndex)
+        assertEquals(SubtitleDelivery.BurnIn, source.subtitles.single { it.track.index == 5 }.delivery)
+        assertFalse(source.subtitleNotShown)
+        assertEquals(1, rig.fake.starts.size)
+    }
+
+    @Test
+    fun `Silo can't burn a picture sidecar in - the title plays without it, says so, and asks once more only`() =
+        runBlocking {
+            rig.fake.sidecarCodec = "hdmv_pgs_subtitle"
+            rig.fake.sidecarAnswer = SiloPlayFake.SIDECAR_REFUSE
+            val source = repository(rig.signIn()).open(film, 0, audioIndex = null, subtitleIndex = 5, versionId = null)
+
+            assertTrue(source.subtitleNotShown)
+            assertNull("nothing shows, so nothing is marked as showing", source.subtitleIndex)
+            assertEquals("the refused start, then one without subtitles", 2, rig.fake.starts.size)
+            assertNull(rig.fake.starts.last()["subtitle_track_index"])
+        }
+
+    @Test
+    fun `the same when it is picked while the title plays - a refused replan, then one start`() = runBlocking {
+        rig.fake.sidecarCodec = "hdmv_pgs_subtitle"
+        rig.fake.sidecarAnswer = SiloPlayFake.SIDECAR_REFUSE
+        val playback = repository(rig.signIn())
+        val playing = playback.open(film, 0, audioIndex = null, subtitleIndex = null, versionId = null)
+        assertTrue(playback.nixieSilo.carryOver(playing, 9_000))
+
+        val source = playback.open(film, 9_000, audioIndex = null, subtitleIndex = 5, versionId = null)
+
+        assertTrue(source.subtitleNotShown)
+        assertNull(source.subtitleIndex)
+        assertEquals(1, rig.fake.sessions.getValue(playing.playSessionId!!).replans.size)
+        assertEquals("the first start, then one without subtitles", 2, rig.fake.starts.size)
+    }
+
+    @Test
+    fun `a plan that shows a picture sidecar as a file - said, and marked off`() = runBlocking {
+        rig.fake.sidecarCodec = "hdmv_pgs_subtitle"
+        val source = repository(rig.signIn()).open(film, 0, audioIndex = null, subtitleIndex = 5, versionId = null)
+
+        assertTrue(source.subtitleNotShown)
+        assertNull(source.subtitleIndex)
+        assertEquals("asked once: Silo has the TV's limits already", 1, rig.fake.starts.size)
+    }
+
+    @Test
+    fun `another refusal of subtitles stays a refusal`() = runBlocking {
+        rig.fake.terminal = "subtitle_track_unavailable"
+        val refused = runCatching {
+            repository(rig.signIn()).open(film, 0, audioIndex = null, subtitleIndex = 5, versionId = null)
+        }.exceptionOrNull()
+
+        assertTrue(refused is SiloPlayRefused)
+        assertEquals(1, rig.fake.starts.size)
+    }
 }

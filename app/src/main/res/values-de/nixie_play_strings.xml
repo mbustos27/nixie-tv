@@ -31,4 +31,5 @@
     <string name="nixie_search_person">Person</string>
     <string name="nixie_search_show_more">%1$d weitere zeigen</string>
     <string name="nixie_smaller_refused">Der Server erstellt keinen kleineren Stream, deshalb spielt Nixie das Original. Es kann zum Laden pausieren.</string>
+    <string name="nixie_subtitles_not_shown">Diese Untertitel lassen sich auf diesem Fernseher noch nicht anzeigen. Nixie spielt ohne sie.</string>
 </resources>

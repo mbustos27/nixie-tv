@@ -7,6 +7,7 @@ import io.github.glacier_jellyfin.androidtv.core.data.media.TrackChoices
 import io.github.glacier_jellyfin.androidtv.core.data.media.fullInsteadOfForced
 import io.github.glacier_jellyfin.androidtv.core.data.media.mainInsteadOfExtra
 import io.github.glacier_jellyfin.androidtv.core.data.media.toTrack
+import io.github.mbustos27.nixie.tv.subtitles.PictureSubtitles
 import org.jellyfin.sdk.model.api.MediaStream
 import org.jellyfin.sdk.model.api.MediaStreamType
 
@@ -134,12 +135,8 @@ class SiloTrackMap(val version: SiloWatchVersion) {
         const val AUDIO = "audio"
         const val SUBTITLE = "subtitle"
 
-        private val BITMAPS = setOf(
-            "pgs", "pgssub", "hdmv_pgs_subtitle", "dvdsub", "dvd_subtitle", "dvbsub", "dvb_subtitle", "xsub", "vobsub",
-        )
-
-        /** A picture-based subtitle codec (no text to restyle). */
-        fun isBitmap(codec: String?): Boolean = codec?.lowercase() in BITMAPS
+        /** A picture-based subtitle codec (no text to restyle). TV 1.5.2: the one rule, [PictureSubtitles]. */
+        fun isBitmap(codec: String?): Boolean = PictureSubtitles.isPictureCodec(codec)
 
         // a Jellyfin stream, so Glacier's own Track rules (names, forced, captions, regions) apply as they do on Jellyfin
         @Suppress("LongParameterList")

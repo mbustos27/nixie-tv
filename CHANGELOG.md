@@ -24,6 +24,42 @@ versions, Glacier's release notes up to that version are kept as the base.
 
 ## [Unreleased]
 
+## [1.5.2] - 2026-12-28
+
+### Install
+- On the TV: type `is.gd/nixietv` into Downloader or a similar downloader app, or enter the code `6673217` in
+  Downloader. Either way you get the newest release. Nixie 1.1.0 and newer also offer this update by themselves when
+  you come back to them, unless their update check is off in Settings › System
+- Or download `Nixie-TV-1.5.2.apk` below and install it over 1.5.0 or an older Nixie with a file manager on the box,
+  or from a computer with `adb install -r Nixie-TV-1.5.2.apk`. `Nixie-TV-1.5.2.apk.sha256` is its checksum
+  (SECURITY.md shows how to compare). Your sign-ins and settings stay
+- There is no 1.5.1
+
+### Fixed
+- Picture subtitles (PGS, VobSub, DVB) that the server has as separate files show when you pick them. Nixie asks the
+  server to draw them into the picture, so the title loads again for a moment, and the server converts the video
+  while they are on. In 1.5.0 picking them showed nothing
+- The same when a title starts with such subtitles on
+- When the server can't draw them into the picture, the title plays without them and Nixie says "These subtitles
+  can't be shown on this TV yet". It said nothing before
+- Text subtitles are as before: they switch at once, with no reload
+
+### Known issues
+- Picture subtitles that come as separate files need the server to convert the video. A server where your profile
+  may not convert plays the title without them
+- After the notice, the title's subtitles are off. Picking the same subtitles again asks the server again
+- The log now says, for each title played, how many subtitles are text or pictures and how each one is delivered.
+  It holds no title, language or address
+- The known issues of 1.5.0 still apply
+
+### Checked before release
+- 2,291 unit tests pass, and the code checks are clean
+- The fix is checked against stand-ins for both kinds of server, Jellyfin and Silo, that answer as the real ones do
+  by their published code and contract
+- Not checked: a real TV box, a real Jellyfin server and a real Silo server. Why a server sends picture subtitles as
+  separate files is known for Jellyfin from its code, not seen on a real one; for Silo it is not known. The
+  emulator checks were not run: nothing they cover changed
+
 ## [1.5.0] - 2026-12-27
 
 ### Install

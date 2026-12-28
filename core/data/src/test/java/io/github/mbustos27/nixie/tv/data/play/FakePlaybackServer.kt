@@ -44,6 +44,7 @@ import org.jellyfin.sdk.model.api.PlaybackInfoDto
 import org.jellyfin.sdk.model.api.ProfileCondition
 import org.jellyfin.sdk.model.api.ProfileConditionType
 import org.jellyfin.sdk.model.api.ProfileConditionValue
+import org.jellyfin.sdk.model.api.SubtitleDeliveryMethod
 
 /** One video file on the fake server: its picture and its one audio track. */
 internal data class FakeTitle(
@@ -63,9 +64,38 @@ internal data class FakeTitle(
     val videoBitrate: Int = 60_000_000,
     /** Nixie (tv-1.0.1): a subtitle track (index 2), the default one, that the server burns into the picture. */
     val burnedInSubtitle: Boolean = false,
+    /** Nixie (TV 1.5.2): the title's subtitles, numbered from 2 in this order; not together with [burnedInSubtitle]. */
+    val subtitles: List<FakeSubtitle> = emptyList(),
+    /** Nixie (TV 1.5.2): the stream index of the subtitle the server shows when none is asked for; -1 for none. */
+    val defaultSubtitle: Int = -1,
 ) {
     /** The file's bitrate: the picture and its audio track (1 Mbit/s). */
     val bitrate: Int get() = videoBitrate + 1_000_000
+}
+
+/**
+ * Nixie (TV 1.5.2): one subtitle of a [FakeTitle]. [codec] as the server names it; [external] for a file next to the
+ * video. The server decides its delivery from the posted profile as Jellyfin's `StreamBuilder.GetSubtitleProfile` does.
+ */
+internal data class FakeSubtitle(
+    val codec: String,
+    val external: Boolean = false,
+    /** A server that offers it as a text file whatever the profile says. */
+    val alwaysFile: Boolean = false,
+) {
+    /**
+     * Jellyfin's `MediaStream.IsTextFormat`: text is whatever is not on its short list of picture names. A picture codec
+     * it does not list ("xsub", "idx") counts as text, which is how a picture subtitle is offered as a text file.
+     */
+    val serverText: Boolean get() = serverText(codec)
+
+    companion object {
+        fun serverText(format: String?): Boolean {
+            val name = format.orEmpty().lowercase()
+            return "microdvd" in name ||
+                (listOf("pgs", "dvdsub", "vobsub", "dvbsub").none { it in name } && name != "sup" && name != "sub")
+        }
+    }
 }
 
 /** What the fake server chose for one PlaybackInfo request. */
@@ -209,10 +239,80 @@ internal class FakePlaybackServer(
                     video + audio,
                 )
             }
-        }.let { if (refuses(dto, it)) Choice.Refused(it) else it }
+        }.let { withSubtitle(it, dto, profile, video + audio) }
+            .let { if (refuses(dto, it)) Choice.Refused(it) else it }
         choices += choice
-        return playbackInfo(choice)
+        return playbackInfo(choice, profile)
     }
+
+    /**
+     * Nixie (TV 1.5.2): [made], or a conversion of the picture when the subtitle that shows has no way to the device
+     * but the picture (the server burns it in).
+     */
+    private fun withSubtitle(
+        made: Choice,
+        dto: PlaybackInfoDto,
+        profile: DeviceProfile,
+        reasons: List<String>,
+    ): Choice {
+        val shown = (dto.subtitleStreamIndex ?: title.defaultSubtitle).takeIf { it >= 0 }
+        val subtitle = shown?.let { title.subtitles.getOrNull(it - FIRST_SUBTITLE) }
+        val burned = subtitle != null && delivery(profile, subtitle, made != Choice.DirectPlay).first == "Encode"
+        return when {
+            !burned -> made
+
+            made is Choice.EncodeVideo -> made.copy(reasons = made.reasons + SUBTITLE)
+
+            else -> {
+                val limits = profile.applying(CodecType.VIDEO, "hevc")
+                Choice.EncodeVideo(
+                    limits.limit(ProfileConditionValue.WIDTH),
+                    limits.limit(ProfileConditionValue.HEIGHT),
+                    reasons + SUBTITLE,
+                )
+            }
+        }
+    }
+
+    /**
+     * Nixie (TV 1.5.2): how [subtitle] reaches the device with [profile], as Jellyfin's `StreamBuilder.GetSubtitleProfile`
+     * decides it: the method and the format of the file. Inside the stream only for the file as it is (an HLS transcode
+     * carries none, and a file next to the video is never inside); then a separate file of the same kind (text or
+     * pictures, as the server sees it), converted when it is text; else burned in.
+     */
+    private fun delivery(
+        profile: DeviceProfile,
+        subtitle: FakeSubtitle,
+        converted: Boolean,
+    ): Pair<String, String?> {
+        if (subtitle.alwaysFile) return "External" to "srt"
+        val profiles = profile.subtitleProfiles
+        fun same(format: String?) = format.equals(subtitle.codec, ignoreCase = true)
+        if (!converted && !subtitle.external) {
+            val embed = profiles.filter { it.method == SubtitleDeliveryMethod.EMBED }
+            if (embed.any { same(it.format) } || (subtitle.serverText && embed.isNotEmpty())) return "Embed" to null
+        }
+        val files = profiles.filter {
+            it.method == SubtitleDeliveryMethod.EXTERNAL && FakeSubtitle.serverText(it.format) == subtitle.serverText
+        }
+        files.firstOrNull { same(it.format) }?.let { return "External" to it.format }
+        if (subtitle.serverText) files.firstOrNull()?.let { return "External" to it.format }
+        return "Encode" to null
+    }
+
+    private fun subtitleStreams(choice: Choice, profile: DeviceProfile): String =
+        title.subtitles.withIndex().joinToString("") { (at, subtitle) ->
+            val index = FIRST_SUBTITLE + at
+            val (method, format) = delivery(profile, subtitle, choice != Choice.DirectPlay)
+            val url = format?.let {
+                ""","DeliveryUrl":"/Videos/$ITEM/$sourceId/Subtitles/$index/0/Stream.$it?ApiKey=t""""
+            }.orEmpty()
+            """,{"Codec":"${subtitle.codec}","Language":"eng","IsInterlaced":false,"IsDefault":false,
+            "IsForced":false,"IsHearingImpaired":false,"IsOriginal":false,"IsAVC":false,"AudioSpatialFormat":"None",
+            "VideoRange":"Unknown","VideoRangeType":"Unknown","Type":"Subtitle","Index":$index,
+            "IsExternal":${subtitle.external},"IsTextSubtitleStream":${subtitle.serverText},
+            "SupportsExternalStream":${subtitle.serverText},"DeliveryMethod":"$method"$url}"""
+        }
 
     /** Why the picture can't play as it is with [profile] and a limit of [maxBitrate]; empty when it can. */
     private fun videoReasons(profile: DeviceProfile, maxBitrate: Int?): List<String> = buildList {
@@ -291,10 +391,11 @@ internal class FakePlaybackServer(
                 "&VideoBitrate=20000000&SegmentContainer=ts" +
                 (choice.maxWidth?.let { "&MaxWidth=$it" } ?: "") +
                 (choice.maxHeight?.let { "&MaxHeight=$it" } ?: "") +
+                (if (SUBTITLE in choice.reasons) "&SubtitleMethod=Encode" else "") +
                 "&TranscodeReasons=${choice.reasons.joinToString(",")}"
     }
 
-    private fun playbackInfo(choice: Choice): String {
+    private fun playbackInfo(choice: Choice, profile: DeviceProfile): String {
         val direct = choice == Choice.DirectPlay
         val stream = direct || choice == Choice.DirectStream
         val url = transcodingUrl(choice)
@@ -312,7 +413,7 @@ internal class FakePlaybackServer(
              "TranscodingSubProtocol":"${if (url == null) "http" else "hls"}",
              ${url?.let { "\"TranscodingUrl\":\"$it\",\"TranscodingContainer\":\"ts\"," } ?: ""}
              "HasSegments":false,"DefaultAudioStreamIndex":1,
-             "DefaultSubtitleStreamIndex":${if (title.burnedInSubtitle) 2 else -1},
+             "DefaultSubtitleStreamIndex":${if (title.burnedInSubtitle) 2 else title.defaultSubtitle},
              "MediaStreams":[
               {"Codec":"${title.videoCodec}","Profile":"${title.videoProfile}","Level":${title.level},
                "Width":${title.width},"Height":${title.height},"BitDepth":${title.bitDepth},
@@ -326,7 +427,7 @@ internal class FakePlaybackServer(
                "IsDefault":true,"IsForced":false,"IsHearingImpaired":false,"IsOriginal":false,"IsAVC":false,
                "AudioSpatialFormat":"None","VideoRange":"Unknown","VideoRangeType":"Unknown","Type":"Audio","Index":1,
                "IsExternal":false,"IsTextSubtitleStream":false,"SupportsExternalStream":false,"Level":0}
-              ${if (title.burnedInSubtitle) BURNED_IN_SUBTITLE else ""}
+              ${if (title.burnedInSubtitle) BURNED_IN_SUBTITLE else subtitleStreams(choice, profile)}
              ]}],
              ${if (refused) "\"ErrorCode\":\"NoCompatibleStream\"," else ""}
              "PlaySessionId":"p${asked.size}"}
@@ -403,6 +504,12 @@ internal class FakePlaybackServer(
 
         /** Nixie (tv-1.0.1): the reason a file is repackaged (direct stream). */
         const val CONTAINER = "ContainerNotSupported"
+
+        /** Nixie (TV 1.5.2): the reason a title is converted to burn its subtitle in. */
+        const val SUBTITLE = "SubtitleCodecNotSupported"
+
+        /** Nixie (TV 1.5.2): the stream index of a title's first subtitle (video 0, audio 1). */
+        const val FIRST_SUBTITLE = 2
 
         /** Nixie (tv-1.0.1): a PGS subtitle the server burns in (DeliveryMethod Encode), after the audio track. */
         const val BURNED_IN_SUBTITLE = """,{"Codec":"PGSSUB","Language":"eng","IsInterlaced":false,"IsDefault":true,

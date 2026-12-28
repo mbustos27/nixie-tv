@@ -18,6 +18,7 @@ import io.github.glacier_jellyfin.androidtv.core.jellyfin.playback.DeviceProfile
 import io.github.glacier_jellyfin.androidtv.core.jellyfin.playback.HlsSegments
 import io.github.glacier_jellyfin.androidtv.core.jellyfin.playback.LosslessBitstreams
 import io.github.glacier_jellyfin.androidtv.core.jellyfin.playback.MediaCapabilityDetector
+import io.github.glacier_jellyfin.androidtv.core.jellyfin.playback.SubtitleBurnIn
 import io.github.glacier_jellyfin.androidtv.core.jellyfin.playback.VideoCodecSupport
 import io.github.glacier_jellyfin.androidtv.core.jellyfin.runSuspendCatching
 import io.github.glacier_jellyfin.androidtv.core.log.DebugOptions
@@ -26,13 +27,16 @@ import io.github.glacier_jellyfin.androidtv.core.log.Log
 import io.github.mbustos27.nixie.tv.data.play.DisplayPanel
 import io.github.mbustos27.nixie.tv.data.play.PlaybackUnavailableException
 import io.github.mbustos27.nixie.tv.data.play.SmallerStreamRefusals
+import io.github.mbustos27.nixie.tv.data.play.SubtitleDeliveries
 import io.github.mbustos27.nixie.tv.data.play.askServer
 import io.github.mbustos27.nixie.tv.data.play.pictureOnlyCopied
 import io.github.mbustos27.nixie.tv.data.watchnext.WatchNextProgress
 import io.github.mbustos27.nixie.tv.silo.SiloOpen
 import io.github.mbustos27.nixie.tv.silo.SiloPlayOffers
+import io.github.mbustos27.nixie.tv.silo.SiloPlayRefused
 import io.github.mbustos27.nixie.tv.silo.SiloPlayback
 import io.github.mbustos27.nixie.tv.silo.SiloSession
+import io.github.mbustos27.nixie.tv.subtitles.PictureSubtitles
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
 import java.net.URI
@@ -168,6 +172,12 @@ data class PlaybackSource(
      * not try to step down: there is nothing smaller to step down to.
      */
     val smallerRefused: Boolean = false,
+    /**
+     * Nixie (TV 1.5.2): the subtitle asked for (or the one the title starts with) is pictures (PGS, VobSub, DVB) that
+     * came as a separate file, and the server did not burn it in when asked to. The TV can't read such a file, so the
+     * title plays without it ([subtitleIndex] is null) and the player says so. Never set for a text subtitle.
+     */
+    val subtitleNotShown: Boolean = false,
 ) {
     /** A Live TV channel: no end, no resume point. */
     val live: Boolean get() = liveStreamId != null
@@ -789,6 +799,9 @@ class PlaybackRepository @Inject constructor(
         subtitleIndex: Int?,
         segments: HlsSegments?,
         versionId: String?,
+        // Nixie (TV 1.5.2): the subtitle that shows is pictures the server would send as a file the TV can't read, so
+        // this ask leaves the server one way to deliver a subtitle: burned into the picture.
+        burnAll: Boolean = false,
     ): PlaybackSource = withContext(Dispatchers.IO) {
         val session = requireSession()
         // Nixie (TV 1.1, D): a Silo profile's stream is Silo's protocol v3 (a start, or the replan of a carried session)
@@ -827,7 +840,7 @@ class PlaybackRepository @Inject constructor(
                     deviceProfile = DeviceProfiles.build(
                         shown,
                         bitrate,
-                        playback.subtitleBurnIn,
+                        if (burnAll) SubtitleBurnIn.Always else playback.subtitleBurnIn,
                         segments ?: HlsSegments.preferredFor(device),
                         segmentSeconds,
                         smallAudioBitrate = StreamBudget.SMALL_AUDIO_BITRATE.takeIf { smallAudio },
@@ -1006,6 +1019,39 @@ class PlaybackRepository @Inject constructor(
                 sourceId = null
                 askAgain(AUTO_BITRATE)
             }
+            // Nixie (TV 1.5.2): the subtitle that shows is pictures (PGS, VobSub, DVB) and the server would send it as a
+            // file, which the TV can't read (Jellyfin does so for a codec it takes for text). Asked again, once, with a
+            // profile that only burns subtitles in. When that fails or changes nothing, the answer here plays, without
+            // the subtitle, and the source says so (subtitleNotShown).
+            val pictureAsFile = info.errorCode == null && info.mediaSources.firstOrNull()?.let { first ->
+                val shown = (subtitleIndex ?: first.defaultSubtitleStreamIndex)?.takeIf { it >= 0 }
+                first.mediaStreams.orEmpty().any {
+                    it.type == MediaStreamType.SUBTITLE && it.index == shown &&
+                        SubtitleDeliveries.pictureAsFile(it.deliveryMethod, it.codec, it.deliveryUrl)
+                }
+            } == true
+            if (pictureAsFile && !burnAll) {
+                Log.i(TAG, "Subtitles of $itemId: a picture subtitle would come as a file: asking for it burned in")
+                // Whatever fails in the second ask, the first answer still plays.
+                @Suppress("TooGenericExceptionCaught")
+                val burned = try {
+                    openNow(itemId, startMs, audioIndex, subtitleIndex, segments, versionId, burnAll = true)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // The exception's class only: its message may carry the server's own words or an address.
+                    Log.w(
+                        TAG,
+                        "The burn-in was not to be had (${e.javaClass.simpleName}): playing without the subtitle",
+                    )
+                    null
+                }
+                if (burned != null) {
+                    handedOn = true
+                    closeLiveStreams(api, info)
+                    return@withContext burned
+                }
+            }
             if (cap != null && info.errorCode == null && info.mediaSources.firstOrNull()?.supportsDirectPlay == false) {
                 // Nixie (tv-1.0.1): a file the server repackages stays when it refuses the cap's stream. Only a file above
                 // the cap (or of unknown bitrate) wants a smaller stream: one within it is asked as before, and no notice.
@@ -1091,7 +1137,7 @@ class PlaybackRepository @Inject constructor(
                     Log.i(TAG, "Audio of $itemId: main track $main instead of extra track $serverPick")
                     handedOn = true
                     return@withContext try {
-                        openNow(itemId, startMs, main, subtitleIndex, segments, versionId)
+                        openNow(itemId, startMs, main, subtitleIndex, segments, versionId, burnAll)
                     } finally {
                         closeLiveStreams(api, info)
                     }
@@ -1263,6 +1309,27 @@ class PlaybackRepository @Inject constructor(
                     streamAudio?.let { ", stream audio $it" }.orEmpty(),
             )
             if (Log.verbose) Log.d(TAG, "Streams of $itemId: " + streams.joinToString { it.describe() })
+            // Nixie (TV 1.5.2): each subtitle as the server sends it and as Nixie takes it (SubtitleDeliveries). The one
+            // that shows is not shown when it is pictures the server neither burns in nor leaves inside the stream.
+            val shownSubtitle = (subtitleIndex ?: source.defaultSubtitleStreamIndex)?.takeIf { it >= 0 }
+            val subtitleStreams = streams.filter { it.type == MediaStreamType.SUBTITLE }
+            val subtitleNotShown = subtitleStreams.any {
+                it.index == shownSubtitle && !SubtitleDeliveries.shows(it.deliveryMethod, it.codec, it.deliveryUrl)
+            }
+            Log.i(
+                TAG,
+                "Subtitles of $itemId: " + SubtitleDeliveries.describe(
+                    subtitleStreams.map {
+                        SubtitleDeliveries.Row(
+                            PictureSubtitles.isPicture(it.codec, it.deliveryUrl),
+                            it.deliveryMethod?.name ?: "none",
+                            SubtitleDeliveries.jellyfin(it.deliveryMethod, it.codec, it.deliveryUrl),
+                            it.index == shownSubtitle,
+                        )
+                    },
+                    subtitleNotShown,
+                ) + if (burnAll) ", asked for as a burn-in" else "",
+            )
             PlaybackSource(
                 itemId = itemId,
                 mediaSourceId = source.id,
@@ -1311,27 +1378,17 @@ class PlaybackRepository @Inject constructor(
                 // A stream carries the audio the server put in it, whatever was asked for.
                 audioIndex = streamAudio?.toIntOrNull() ?: audioIndex ?: source.defaultAudioStreamIndex,
                 // The server's default follows the user's subtitle mode; -1 means off.
-                subtitleIndex = (subtitleIndex ?: source.defaultSubtitleStreamIndex)?.takeIf { it >= 0 },
+                subtitleIndex = shownSubtitle.takeIf { !subtitleNotShown },
+                subtitleNotShown = subtitleNotShown,
                 audioTracks = streams.filter {
                     it.type == MediaStreamType.AUDIO && !it.isExternal
                 }.map { it.toTrack() },
-                subtitles = streams.filter { it.type == MediaStreamType.SUBTITLE }.mapNotNull { stream ->
-                    val delivery = when (stream.deliveryMethod) {
-                        SubtitleDeliveryMethod.EMBED -> SubtitleDelivery.Embedded
-
-                        SubtitleDeliveryMethod.EXTERNAL, SubtitleDeliveryMethod.HLS -> SubtitleDelivery.External
-
-                        SubtitleDeliveryMethod.ENCODE -> SubtitleDelivery.BurnIn
-
-                        // Drop and unknown methods cannot be shown.
-                        else -> return@mapNotNull null
-                    }
+                subtitles = subtitleStreams.mapNotNull { stream ->
+                    // A picture subtitle never comes as a file: only the server can show it, burned in.
+                    val delivery = SubtitleDeliveries.jellyfin(stream.deliveryMethod, stream.codec, stream.deliveryUrl)
+                        ?: return@mapNotNull null
                     val url = stream.deliveryUrl?.let { if (it.startsWith("http")) it else baseUrl + it }
-                    if (delivery == SubtitleDelivery.External && url == null) {
-                        null
-                    } else {
-                        PlaybackSubtitle(stream.toTrack(), delivery, url)
-                    }
+                    PlaybackSubtitle(stream.toTrack(), delivery, url.takeIf { delivery != SubtitleDelivery.BurnIn })
                 },
                 file = SourceFile(
                     container = source.container,
@@ -1664,10 +1721,17 @@ class PlaybackRepository @Inject constructor(
             requireSession().api.clientInfo.version,
             runCatching { android.os.Build.VERSION.RELEASE }.getOrNull(),
         )
-        return nixieSilo.open(
-            silo,
-            SiloOpen(itemId, startMs, audioIndex, subtitleIndex, versionId, offer, currentBudget()),
-        )
+        val ask = SiloOpen(itemId, startMs, audioIndex, subtitleIndex, versionId, offer, currentBudget())
+        return try {
+            nixieSilo.open(silo, ask)
+        } catch (e: SiloPlayRefused) {
+            // Nixie (TV 1.5.2): Silo can't burn the subtitle in (pictures it has only as a file). The title plays
+            // without it, once, and the player says so; any other refusal, and a second one, stays a refusal.
+            val wanted = subtitleIndex == null || subtitleIndex >= 0
+            if (e.reason != SubtitleDeliveries.SILO_CANNOT_BURN || !wanted) throw e
+            Log.w(TAG, "Silo can't burn the subtitle in (${e.reason}): playing without it")
+            nixieSilo.open(silo, ask.copy(subtitleIndex = NO_SUBTITLES)).copy(subtitleNotShown = true)
+        }
     }
 
     private fun requireSession(): Session = checkNotNull(sessions.session.value) { "No profile is signed in" }
@@ -1690,6 +1754,9 @@ class PlaybackRepository @Inject constructor(
     private companion object {
         const val TAG = "Playback"
         const val TICKS_PER_MS = 10_000L
+
+        /** Nixie (TV 1.5.2): the subtitle index that asks for none. */
+        const val NO_SUBTITLES = -1
 
         /** Bitrate "Auto": the highest step the design offers (120 Mbit/s). */
         const val AUTO_BITRATE = 120_000_000

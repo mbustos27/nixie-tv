@@ -1,0 +1,121 @@
+// SPDX-FileCopyrightText: 2026 Nixie contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.github.mbustos27.nixie.tv.data.play
+
+import io.github.glacier_jellyfin.androidtv.core.data.playback.SubtitleDelivery
+import org.jellyfin.sdk.model.api.SubtitleDeliveryMethod
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** TV 1.5.2: one rule for both servers: a picture subtitle never reaches the player as a separate file. */
+class SubtitleDeliveriesTest {
+    private val srt = "http://server.test/Videos/1/2/Subtitles/3/0/Stream.srt?ApiKey=secret"
+    private val sup = "http://server.test/Videos/1/2/Subtitles/4/0/Stream.sup?ApiKey=secret"
+
+    @Test
+    fun `a Jellyfin picture subtitle sent as a file is burned in, by its codec or by the file's name`() {
+        for (method in listOf(SubtitleDeliveryMethod.EXTERNAL, SubtitleDeliveryMethod.HLS)) {
+            assertEquals(SubtitleDelivery.BurnIn, SubtitleDeliveries.jellyfin(method, "PGSSUB", srt))
+            assertEquals(SubtitleDelivery.BurnIn, SubtitleDeliveries.jellyfin(method, "dvd_subtitle", null))
+            assertEquals(SubtitleDelivery.BurnIn, SubtitleDeliveries.jellyfin(method, null, sup))
+            assertTrue(SubtitleDeliveries.pictureAsFile(method, "xsub", srt))
+            assertFalse(SubtitleDeliveries.shows(method, "xsub", srt))
+        }
+    }
+
+    @Test
+    fun `Jellyfin text subtitles map as they always did`() {
+        for (codec in listOf("srt", "subrip", "ass", "ssa", "vtt", "webvtt", "ttml", "mov_text", null)) {
+            assertEquals(
+                SubtitleDelivery.External,
+                SubtitleDeliveries.jellyfin(SubtitleDeliveryMethod.EXTERNAL, codec, srt),
+            )
+            assertEquals(SubtitleDelivery.External, SubtitleDeliveries.jellyfin(SubtitleDeliveryMethod.HLS, codec, srt))
+            assertNull(
+                "a file with no address",
+                SubtitleDeliveries.jellyfin(SubtitleDeliveryMethod.EXTERNAL, codec, null),
+            )
+            assertEquals(
+                SubtitleDelivery.Embedded,
+                SubtitleDeliveries.jellyfin(SubtitleDeliveryMethod.EMBED, codec, null),
+            )
+            assertEquals(
+                SubtitleDelivery.BurnIn,
+                SubtitleDeliveries.jellyfin(SubtitleDeliveryMethod.ENCODE, codec, null),
+            )
+            assertNull(SubtitleDeliveries.jellyfin(SubtitleDeliveryMethod.DROP, codec, srt))
+            assertNull(SubtitleDeliveries.jellyfin(null, codec, srt))
+            assertFalse(SubtitleDeliveries.pictureAsFile(SubtitleDeliveryMethod.EXTERNAL, codec, srt))
+            for (method in SubtitleDeliveryMethod.entries) assertTrue(SubtitleDeliveries.shows(method, codec, srt))
+        }
+    }
+
+    @Test
+    fun `a Jellyfin picture subtitle inside the stream or burned in shows`() {
+        assertEquals(
+            SubtitleDelivery.Embedded,
+            SubtitleDeliveries.jellyfin(SubtitleDeliveryMethod.EMBED, "PGSSUB", null),
+        )
+        assertEquals(
+            SubtitleDelivery.BurnIn,
+            SubtitleDeliveries.jellyfin(SubtitleDeliveryMethod.ENCODE, "PGSSUB", null),
+        )
+        assertTrue(SubtitleDeliveries.shows(SubtitleDeliveryMethod.EMBED, "PGSSUB", null))
+        assertTrue(SubtitleDeliveries.shows(SubtitleDeliveryMethod.ENCODE, "PGSSUB", null))
+        assertFalse(SubtitleDeliveries.shows(SubtitleDeliveryMethod.DROP, "PGSSUB", null))
+    }
+
+    @Test
+    fun `a Silo sidecar is a file for text and burned in for pictures`() {
+        fun silo(
+            codec: String,
+            delivery: String = "sidecar",
+            hls: Boolean = false,
+        ) = SubtitleDeliveries.silo(false, "off", delivery, false, codec, "http://silo.test/subtitles/0?st=secret", hls)
+        assertEquals(SubtitleDelivery.External, silo("subrip"))
+        assertEquals(SubtitleDelivery.External, silo("ass", hls = true))
+        assertEquals(SubtitleDelivery.BurnIn, silo("hdmv_pgs_subtitle"))
+        assertEquals(SubtitleDelivery.BurnIn, silo("dvd_subtitle", delivery = "hls_rendition", hls = true))
+        assertEquals(
+            "inside the file, Media3 draws it",
+            SubtitleDelivery.Embedded,
+            silo("hdmv_pgs_subtitle", "embedded"),
+        )
+        assertEquals(
+            "not inside an HLS stream",
+            SubtitleDelivery.BurnIn,
+            silo("hdmv_pgs_subtitle", "embedded", hls = true),
+        )
+        assertEquals(SubtitleDelivery.Embedded, silo("subrip", "embedded"))
+        assertEquals(SubtitleDelivery.External, silo("subrip", "embedded", hls = true))
+    }
+
+    @Test
+    fun `a Silo plan that shows a picture subtitle as a file shows nothing`() {
+        assertFalse(SubtitleDeliveries.siloShows("sidecar", "hdmv_pgs_subtitle", "/subtitles/0"))
+        assertFalse(SubtitleDeliveries.siloShows("hls_rendition", "dvb_subtitle", null))
+        assertTrue(SubtitleDeliveries.siloShows("burn_in", "hdmv_pgs_subtitle", "/subtitles/0"))
+        assertTrue(SubtitleDeliveries.siloShows("embedded", "hdmv_pgs_subtitle", null))
+        assertTrue(SubtitleDeliveries.siloShows("sidecar", "subrip", "/subtitles/0"))
+        assertTrue(SubtitleDeliveries.siloShows("hls_rendition", "webvtt", null))
+    }
+
+    @Test
+    fun `the log line counts kinds and deliveries, and carries nothing of the title`() {
+        val rows = listOf(
+            SubtitleDeliveries.Row(picture = false, "EXTERNAL", SubtitleDelivery.External, shown = false),
+            SubtitleDeliveries.Row(picture = false, "EXTERNAL", SubtitleDelivery.External, shown = false),
+            SubtitleDeliveries.Row(picture = true, "EXTERNAL", SubtitleDelivery.BurnIn, shown = true),
+            SubtitleDeliveries.Row(picture = true, "DROP", null, shown = false),
+        )
+        assertEquals(
+            "4 subtitle tracks (1x picture drop -> dropped, 1x picture external -> BurnIn, " +
+                "2x text external -> External); showing: picture external -> BurnIn, which this TV can't show",
+            SubtitleDeliveries.describe(rows, notShown = true),
+        )
+        assertEquals("0 subtitle tracks; showing: none", SubtitleDeliveries.describe(emptyList(), notShown = false))
+    }
+}

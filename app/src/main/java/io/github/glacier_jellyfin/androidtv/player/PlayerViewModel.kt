@@ -710,7 +710,15 @@ class PlayerViewModel @Inject constructor(
                     smallerRefusedShown = true
                     viewModelScope.launch { _events.send(UiEvent.Toast(R.string.nixie_smaller_refused)) }
                 }
-                recordTracks(opened.audioIndex, opened.subtitleIndex)
+                // Nixie (TV 1.5.2): the subtitle asked for is pictures the TV can't read as a file, and the server did not
+                // burn it in: the title plays without it, and that is said, each time it is asked for. Nothing is asked
+                // again by itself: from here the title's subtitles are off (the state below). The show's kept tracks
+                // stay as they were: "off" was not the viewer's choice.
+                if (opened.subtitleNotShown) {
+                    viewModelScope.launch { _events.send(UiEvent.Toast(R.string.nixie_subtitles_not_shown)) }
+                } else {
+                    recordTracks(opened.audioIndex, opened.subtitleIndex)
+                }
                 // Nixie (TV 1.1, D): a Silo stream may start mid-title (the player starts in its time); Silo's asks
                 time.startAt(playback.nixieSilo.offsetMs(opened))
                 nixieSiloListen(opened)

@@ -69,6 +69,15 @@ class SiloPlayFake(private val silo: FakeSilo) {
     /** A start that names no subtitle gets Silo's default one burned in (subtitles off can't be said at a start). */
     @Volatile var burnInDefault = false
 
+    /** TV 1.5.2: the codec of the sidecar (Silo's subtitle 0, Glacier's 5): a picture one for "hdmv_pgs_subtitle". */
+    @Volatile var sidecarCodec = "subrip"
+
+    /**
+     * TV 1.5.2: what Silo does when the sidecar is asked for: [SIDECAR_FILE] plans it as a file (as for text),
+     * [SIDECAR_BURN] burns it in, [SIDECAR_REFUSE] ends the start or replan with subtitle_burn_in_source_unsupported.
+     */
+    @Volatile var sidecarAnswer = SIDECAR_FILE
+
     /** The review (1.1.1): the rung Silo names on a play at its own choice (`auto`), as a transcode of its own may. */
     @Volatile var autoRung: String? = null
 
@@ -150,7 +159,7 @@ class SiloPlayFake(private val silo: FakeSilo) {
         """{"content_id":"$contentId","type":"movie","title":"Film","versions":[{"file_id":"$fileId","resolution":"1080p","codec_video":"h264","codec_audio":"aac","hdr":false,"container":"mkv","file_size":1000000,"duration_seconds":600,"bitrate":4000,
         "video_tracks":[{"codec":"h264","profile":"High","width":1920,"height":1080,"bit_depth":8,"frame_rate":"23.976","video_range_type":"SDR"}],
         "audio_tracks":[{"codec":"aac","language":"eng","title":"English","channels":2,"default":true},{"codec":"ac3","language":"ger","title":"Deutsch","channels":6,"default":false}],
-        "subtitle_tracks":[{"index":3,"codec":"subrip","language":"eng","title":"English","default":false,"forced":false,"hearing_impaired":false,"external":false},{"index":4,"codec":"subrip","language":"ger","title":"Deutsch","default":false,"forced":false,"hearing_impaired":false,"external":false},{"index":5,"codec":"subrip","language":"spa","title":"Español","default":false,"forced":false,"hearing_impaired":false,"external":true}],
+        "subtitle_tracks":[{"index":3,"codec":"subrip","language":"eng","title":"English","default":false,"forced":false,"hearing_impaired":false,"external":false},{"index":4,"codec":"subrip","language":"ger","title":"Deutsch","default":false,"forced":false,"hearing_impaired":false,"external":false},{"index":5,"codec":"$sidecarCodec","language":"spa","title":"Español","default":false,"forced":false,"hearing_impaired":false,"external":true}],
         $markers,"trickplay_available":${trickplayAnswer.status == 200}}]}"""
 
     private fun start(body: JsonObject): FakeSilo.Answer {
@@ -171,7 +180,7 @@ class SiloPlayFake(private val silo: FakeSilo) {
                 ),
             )
         }
-        terminal?.let {
+        (terminal ?: CANNOT_BURN.takeIf { sidecarAnswer == SIDECAR_REFUSE && tracksOf(body).second == 0 })?.let {
             return FakeSilo.Answer(
                 201,
                 """{"outcome":"adaptation_unavailable","protocol_version":3,"server_features":[],"terminal":{"reason":"$it","message":"no","retryable":false}}""",
@@ -243,16 +252,18 @@ class SiloPlayFake(private val silo: FakeSilo) {
         val audio = selected?.get("audio")?.jsonObject?.get("index")?.jsonPrimitive?.int ?: 0
         val subtitle = selected?.get("subtitle")?.jsonObject?.get("index")?.jsonPrimitive?.int
         val seek = body["operation"]?.jsonPrimitive?.content == SiloReplans.SEEK
-        return FakeSilo.Answer(
-            200,
+        val answer = if (sidecarAnswer == SIDECAR_REFUSE && subtitle == 0) {
+            """{"outcome":"adaptation_unavailable","protocol_version":3,"server_features":[],"terminal":{"reason":"$CANNOT_BURN","message":"no","retryable":false}}"""
+        } else {
             decision(
                 play,
                 body.getValue("position_seconds").jsonPrimitive.content.toDouble(),
                 audio to subtitle,
                 quality(body),
                 keepPlan = seek,
-            ),
-        )
+            )
+        }
+        return FakeSilo.Answer(200, answer)
     }
 
     private fun decision(
@@ -283,11 +294,11 @@ class SiloPlayFake(private val silo: FakeSilo) {
         val embedded = delivery == SiloDeliveries.ORIGINAL || delivery == SiloDeliveries.REMUX_PROGRESSIVE
         val inventory = listOf(
             // Silo's combined order: the sidecar first, then the embedded ones
-            """{"track_id":"file:$fileId:subtitle:0","combined_index":0,"source":"external","codec":"subrip","language":"spa","label":"Español","forced":false,"default":false,"hearing_impaired":false,"delivery":"sidecar","url":"/api/v2/stream/${play.id}/subtitles/0?file_id=$fileId&embedded_stream_index=0"}""",
+            """{"track_id":"file:$fileId:subtitle:0","combined_index":0,"source":"external","codec":"$sidecarCodec","language":"spa","label":"Español","forced":false,"default":false,"hearing_impaired":false,"delivery":"sidecar","url":"/api/v2/stream/${play.id}/subtitles/0?file_id=$fileId&embedded_stream_index=0"}""",
             """{"track_id":"file:$fileId:subtitle:1","combined_index":1,"source":"embedded","codec":"subrip","language":"eng","label":"English","forced":false,"default":false,"hearing_impaired":false,"delivery":"${if (embedded) "embedded" else "sidecar"}","stream_index":3,"url":"/api/v2/stream/${play.id}/subtitles/1?file_id=$fileId&embedded_stream_index=1"}""",
             """{"track_id":"file:$fileId:subtitle:2","combined_index":2,"source":"embedded","codec":"subrip","language":"ger","label":"Deutsch","forced":false,"default":false,"hearing_impaired":false,"delivery":"${if (embedded) "embedded" else "sidecar"}","stream_index":4,"url":"/api/v2/stream/${play.id}/subtitles/2?file_id=$fileId&embedded_stream_index=2"}""",
         )
-        val burned = burnIn && tracks.second == null
+        val burned = (burnIn && tracks.second == null) || (sidecarAnswer == SIDECAR_BURN && tracks.second == 0)
         val sub = tracks.second ?: 0.takeIf { burned }
         val subtitle = if (burned) {
             """{"mode":"burn_in","track_id":"file:$fileId:subtitle:0","inventory":[${inventory.joinToString(",")}]}"""
@@ -326,5 +337,12 @@ class SiloPlayFake(private val silo: FakeSilo) {
             "source":{"media_file_id":"$fileId","duration_seconds":600,"container":"mkv","video_codec":"h264","width":1920,"height":1080,"bitrate_kbps":4000,"hdr10_plus":false,"dv_enhancement_layer":"none"},
             "subtitle_fidelity_policy":"allow_simplified_rendering"$active}"""
         return """{"outcome":"playable","protocol_version":3,"session_id":"${play.id}","server_features":[],"playback_plan":$plan}"""
+    }
+
+    companion object {
+        const val SIDECAR_FILE = "file"
+        const val SIDECAR_BURN = "burn"
+        const val SIDECAR_REFUSE = "refuse"
+        const val CANNOT_BURN = "subtitle_burn_in_source_unsupported"
     }
 }
