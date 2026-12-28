@@ -842,7 +842,8 @@ object GlacierPlayer {
     private fun itemOf(request: StreamRequest): MediaItem = MediaItem.Builder()
         .setUri(request.playlist?.let(::playlistUri) ?: Uri.parse(request.url))
         .apply { if (request.isHls) setMimeType(MimeTypes.APPLICATION_M3U8) }
-        .setSubtitleConfigurations(request.subtitles.map { it.toConfiguration() })
+        // A picture-based subtitle file is left out: read as text it stalls the start (SideloadFormat).
+        .setSubtitleConfigurations(request.subtitles.mapNotNull { it.toConfiguration() })
         .build()
 
     /** A playlist the app wrote, as an address Media3 reads without a request. */
@@ -1242,20 +1243,14 @@ object GlacierPlayer {
         ).also { sink = it }
     }
 
-    private fun SideloadedSubtitle.toConfiguration() = MediaItem.SubtitleConfiguration.Builder(Uri.parse(url))
-        .setId(TrackControl.externalId(index))
-        .setMimeType(
-            subtitleMimeType(url.substringBefore('?').substringAfterLast('.', "").ifEmpty { codec.orEmpty() }),
-        )
-        .setLanguage(language)
-        .build()
-
-    /** Media3 needs the format up front for side-loaded files: the URL's extension, else the codec. */
-    private fun subtitleMimeType(format: String): String = when (format.lowercase()) {
-        "ass", "ssa" -> MimeTypes.TEXT_SSA
-        "vtt", "webvtt" -> MimeTypes.TEXT_VTT
-        "ttml" -> MimeTypes.APPLICATION_TTML
-        else -> MimeTypes.APPLICATION_SUBRIP
+    /** Null for a file that is not text: it is not side-loaded (SideloadFormat). */
+    private fun SideloadedSubtitle.toConfiguration(): MediaItem.SubtitleConfiguration? {
+        val mimeType = SideloadFormat.mimeType(url, codec) ?: return null
+        return MediaItem.SubtitleConfiguration.Builder(Uri.parse(url))
+            .setId(TrackControl.externalId(index))
+            .setMimeType(mimeType)
+            .setLanguage(language)
+            .build()
     }
 }
 

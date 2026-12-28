@@ -48,6 +48,9 @@ versions, Glacier's release notes up to that version are kept as the base.
   The rows stay as they are while you are in one of the rows below Up next, or when you come Back from a page
 
 ### Fixed
+- A title whose server sends picture subtitles (PGS, VobSub, DVB) as separate files starts without a long wait. Nixie
+  read such a file as text, which could hold the start for minutes. These subtitles are now left to the server; one of
+  them picked in the player may not show
 - Undo in Continue watching leaves the title that came back selected. The next title could be selected instead
 - Back while a library or Photos & Videos opens goes to the top bar. It could go to Home. The bar's entries work while
   the titles load
