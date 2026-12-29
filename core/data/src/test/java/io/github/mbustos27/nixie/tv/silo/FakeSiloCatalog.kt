@@ -107,6 +107,9 @@ class FakeSiloCatalog(override val owner: String = "acct|p-main") : SiloCatalogR
     /** Answers every total as Silo's estimate of this many (`total_exact: false`). */
     var estimate: Int? = null
 
+    /** A title picture's signature, made at each answer; long past unless a test sets it. */
+    var posterSignature: () -> String = { "exp=1&sig=abc" }
+
     /** Cards carry no picture (theirs are signed with a date long past). */
     var unsigned = false
 
@@ -302,7 +305,7 @@ class FakeSiloCatalog(override val owner: String = "acct|p-main") : SiloCatalogR
         put("keywords", JsonArray(t.keywords.map(::JsonPrimitive)))
         put("genres", JsonArray(t.genres.map(::JsonPrimitive)))
         put("added_at", t.addedAt)
-        if (!unsigned) put("poster_url", "/api/v2/artwork/${t.id}/poster/w500.webp?exp=1&sig=abc")
+        if (!unsigned) put("poster_url", "/api/v2/artwork/${t.id}/poster/w500.webp?${posterSignature()}")
         put(
             "user_state",
             buildJsonObject {

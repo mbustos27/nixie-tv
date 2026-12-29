@@ -11,11 +11,18 @@ import io.github.mbustos27.nixie.tv.data.NixieHoliday
 import java.time.Instant
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -224,11 +231,121 @@ class SiloMadeTest {
     @Test
     fun `a title watched since keeps its place, marked watched`() {
         repeat(3) { fake.titles += film(it, rating = 9.0 - it / 10.0, critics = 90) }
+        answersTitles()
         val tile = tile("acclaimed")
         fake.titles[1] = fake.titles[1].copy(watched = true)
         val native = fake.mapper.ids.toNative(tile.id, SiloIdKind.Collection)!!
         val now = runBlocking { SiloMade.members(silo, native) { it }!! }
         assertEquals(listOf("Film 0" to false, "Film 1" to true), now.map { it.title to it.played }.take(2))
+    }
+
+    private fun open(tile: MediaItem): List<MediaItem> = runBlocking {
+        SiloMade.members(silo, fake.mapper.ids.toNative(tile.id, SiloIdKind.Collection)!!) { it }!!
+    }
+
+    private fun answersTitles() = fake.titles.forEach { t ->
+        fake.routes["GET /api/v2/catalog/items/${t.id}"] = { fake.card(fake.titles.first { it.id == t.id }) }
+    }
+
+    @Test
+    fun `a film started since shows its progress, one the server no longer has goes`() {
+        repeat(4) { fake.titles += film(it, rating = 9.0 - it / 10.0, critics = 90) }
+        answersTitles()
+        val tile = tile("acclaimed")
+        val started = fake.card(fake.titles[1])
+        val state = JsonObject(started["user_state"]!!.jsonObject + mapOf("played" to JsonPrimitive(false)))
+        val progress = mapOf("position_seconds" to JsonPrimitive(600), "duration_seconds" to JsonPrimitive(6000))
+        val answer = JsonObject(started + progress + ("user_state" to state))
+        fake.routes["GET /api/v2/catalog/items/movie-tmdb-1"] = { answer }
+        fake.routes["GET /api/v2/catalog/items/movie-tmdb-2"] = { throw SiloError(SiloFailure.Other, 404, null) }
+        fake.titles.removeAll { it.id == "movie-tmdb-1" || it.id == "movie-tmdb-2" } // out of the list
+        val now = open(tile)
+        assertEquals(listOf("Film 0", "Film 1", "Film 3"), now.map { it.title })
+        assertFalse(now[1].played)
+        assertEquals(0.1f, now[1].progress!!, 0.001f)
+    }
+
+    @Test
+    fun `pictures that run out don't make the lineup again, only the tiles' titles are read`() {
+        fake.unsigned = false
+        fake.posterSignature = { "exp=${now.epochSecond + 600}&sig=x" } // ten minutes
+        repeat(3) { fake.titles += film(it, rating = 8.0, runtime = 80, critics = 90) }
+        answersTitles()
+        val first = made()
+        val making = fake.seen.size
+        assertTrue("a making is bounded: $making", making <= 45)
+        repeat(3) { made() }
+        assertEquals("nothing asked while the pictures are good", making, fake.seen.size)
+        now = now.plusSeconds(1200)
+        val later = made()
+        assertEquals(first.map { it.id }, later.map { it.id })
+        assertEquals("one title for each tile", later.size, fake.seen.size - making)
+        assertTrue(later.all { "exp=${now.epochSecond + 600}" in it.posterUrl!! })
+        made()
+        assertEquals(later.size, fake.seen.size - making)
+
+        // signatures that are over before they are read: every five minutes at most
+        fake.posterSignature = { "exp=1&sig=x" }
+        now = now.plusSeconds(1200)
+        made()
+        val asked = fake.seen.size
+        repeat(3) { made() }
+        assertEquals(asked, fake.seen.size)
+    }
+
+    @Test
+    fun `leaving while it is made keeps what was read`() {
+        repeat(3) { fake.titles += film(it, rating = 8.0, critics = 90) }
+        val reading = CountDownLatch(1)
+        val go = CountDownLatch(1)
+        val answer = fake.routes.getValue("GET /api/v2/history")
+        fake.routes["GET /api/v2/history"] = { seen ->
+            reading.countDown()
+            go.await(10, TimeUnit.SECONDS)
+            answer(seen)
+        }
+        runBlocking {
+            val left = launch(Dispatchers.IO) { browse.page(silo, tab, 0, 70, null) }
+            reading.await(10, TimeUnit.SECONDS)
+            left.cancelAndJoin()
+        }
+        go.countDown()
+        assertEquals(listOf("acclaimed"), made().map { it.title })
+        assertEquals("one making", 1, fake.count("/api/v2/history"))
+    }
+
+    @Test
+    fun `everything unread is a failure, a smaller history page is taken`() {
+        repeat(3) { fake.titles += film(it, rating = 8.0, critics = 90) }
+        fake.routes["GET /api/v2/catalog"] = { throw SiloError(SiloFailure.Other, 503, null) }
+        assertThrows(SiloError::class.java) { made() }
+        fake.routes.remove("GET /api/v2/catalog")
+        history += show(1, 5, 5) to now.minus(40, ChronoUnit.DAYS)
+        val answer = fake.routes.getValue("GET /api/v2/history")
+        fake.routes["GET /api/v2/history"] = { seen ->
+            if (seen.query["limit"] == "200") throw SiloError(SiloFailure.Other, 422, null)
+            answer(seen)
+        }
+        assertEquals("asked again at once", listOf("acclaimed", "unfinished"), made().map { it.title })
+    }
+
+    @Test
+    fun `a title over the age limit names no collection, one given twice shows once`() {
+        val over = film(1, "Over", watched = true).copy(rating = "R")
+        val under = film(2, "Under", watched = true).copy(rating = "G")
+        val five = Array(5) { film(10 + it) }
+        likes(over, *five)
+        likes(under, *five, five[0])
+        history += over to now
+        history += under to now.minusSeconds(60)
+        browse.age = object : SiloAgeLimit {
+            override suspend fun hidden() = SiloAgeLimit.Hidden(13, blockUnrated = false)
+
+            override suspend fun screen(items: List<MediaItem>) = items.filter { it.officialRating != "R" }
+        }
+        val tile = made().single { it.title.startsWith("like") }
+        assertEquals("like Under" to 5, tile.title to tile.childCount)
+        assertEquals(5, open(tile).size)
     }
 
     @Test

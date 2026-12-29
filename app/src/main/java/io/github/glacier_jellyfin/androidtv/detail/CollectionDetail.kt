@@ -160,7 +160,7 @@ fun CollectionDetail(
                                 ) {
                                     Text(
                                         stringResource(
-                                            if (nixieMade) R.string.nixie_made else R.string.collection_chip, // Nixie
+                                            if (nixieMade) R.string.nixie_made_chip else R.string.collection_chip, // Nixie
                                         ).uppercase(),
                                         style = GlacierText.body(15, FontWeight.Bold).copy(letterSpacing = 0.09.em),
                                         // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).

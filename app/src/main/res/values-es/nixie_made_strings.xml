@@ -4,6 +4,7 @@
 <!-- The Collections page's Made by Nixie tab. nixie_made_c_*: NixieMadeCatalog's categories. -->
 <resources>
     <string name="nixie_made">Hechas por Nixie</string>
+    <string name="nixie_made_chip">Hecha por Nixie</string>
     <string name="nixie_made_none">Hoy no hay colecciones. Nixie las hace con lo que ha visto este perfil y lo que hay en la biblioteca.</string>
     <string name="nixie_made_next">Lo siguiente en %1$s</string>
     <string name="nixie_made_next_why">Las películas de esta saga aún sin ver, en orden</string>

@@ -16,6 +16,10 @@ import java.time.temporal.IsoFields
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -69,10 +73,11 @@ internal data class SiloHistoryFacts(val watch: Watch? = null) {
  * - **What was watched** ([history]) is one page of the profile's own history: what Next in and More like start from,
  *   the unfinished series, and the genres the categories are picked by.
  * - **The lineup** ([lineup]) is made once a day for a profile and its age limit, at most [AT_ONCE] requests at once,
- *   and kept while its pictures' addresses are good. The categories change by the week. A collection Silo has no
- *   answer for is left out alone; only a history that can't be read fails the tab.
- * - **A collection's titles** ([members]) are read again when it opens, so what was watched meanwhile shows. A title
- *   that left an unwatched list since the lineup was made was watched: it keeps its place, marked so.
+ *   and kept for the day; it is made to its end when the tab is left meanwhile. When the pictures' addresses run out,
+ *   only the tiles' own titles are read again. The categories change by the week. A collection that can't be read is
+ *   left out alone; a history that can't be, or nothing made with something unread, fails the tab.
+ * - **A collection's titles** ([members]) are read again when it opens, so what was watched meanwhile shows. One that
+ *   left the list since the lineup was made is read by itself and keeps its place, shown as it is now.
  * - Each is a Collection to the rest of the app, its id kept in the id map as `nixie-made:<kind>:<argument>`, so it
  *   opens again after a restart. Nothing is written to Silo, and nothing about it leaves the TV.
  */
@@ -114,11 +119,22 @@ object SiloMade {
     const val UNBACKED = 1.5
 
     private const val HISTORY_MOST = 200
+    private const val HISTORY_LESS = 100
+    private const val UNPROCESSABLE = 422
     private const val CATALOG_READ = 100
     private const val SIMILAR_READ = 50
     private const val WEEK_SWAY = 0.15
     private const val TAG = "SiloMade"
-    private const val PARTIAL_KEPT_MS = 5 * 60_000L
+
+    /** A lineup with something unread, before it is made again: long, for a server that is having a bad day. */
+    private const val PARTIAL_KEPT_MS = 60 * 60_000L
+
+    /** Tiles' pictures: read again this near their addresses' end, and never sooner than this after the last time. */
+    private const val PICTURES_LEFT_MS = 60_000L
+    private const val PICTURES_EVERY_MS = 5 * 60_000L
+
+    /** Titles that left a list, read by themselves when it opens; past these they are let go. */
+    private const val LEFT_READ = 9
     private const val OWNERS_KEPT = 4
     private const val NANOS_PER_MS = 1_000_000L
     private const val HASH_STEPS = 1_000
@@ -128,7 +144,7 @@ object SiloMade {
     /** Silo's answers that mean "none here", not "try again". */
     private val NONE = setOf(400, 403, 404, 405, 422, 501)
 
-    /** Kinds whose titles are all unwatched: one that leaves was watched. */
+    /** Kinds whose titles are all unwatched: watched ones don't count to the fewest. */
     private val UNWATCHED = setOf(
         NixieMadeKind.NextIn,
         NixieMadeKind.MoreLike,
@@ -172,16 +188,31 @@ object SiloMade {
         val day: LocalDate,
         val made: List<Made>,
         val goodUntil: Long,
-    )
+        val madeAt: Long,
+    ) {
+        /** Each collection's face: its title whose pictures the tile shows; read again as their addresses run out. */
+        @Volatile
+        var faces: Map<Key, MediaItem> = emptyMap()
+
+        @Volatile
+        var facesAt: Long = madeAt
+    }
 
     private class Watched(val card: SiloCard, val at: Instant?)
 
     private val lineups = ConcurrentHashMap<String, Lineup>()
     private val ids: MutableSet<UUID> = ConcurrentHashMap.newKeySet()
     private val making = Mutex()
+    private val makings = ConcurrentHashMap<String, Deferred<Lineup>>()
+    private val facing = Mutex()
+
+    /** Where a lineup is made: leaving the tab doesn't throw away what the server already answered. */
+    private val behind = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /** Tests: nothing kept. */
     internal fun forget() {
+        makings.values.forEach { it.cancel() }
+        makings.clear()
         lineups.clear()
         ids.clear()
         now = System::currentTimeMillis
@@ -197,7 +228,11 @@ object SiloMade {
         reader: SiloCatalogReader,
         limit: Any?,
         screen: suspend (List<MediaItem>) -> List<MediaItem>,
-    ): List<MediaItem> = tiles(reader, today(reader, limit, screen))
+    ): List<MediaItem> {
+        val lineup = today(reader, limit, screen)
+        freshFaces(reader, lineup)
+        return lineup.made.map { tile(reader, it.key, it.name, it.items, lineup.faces[it.key]) }
+    }
 
     /** The card of the collection [native] for its page; null when it isn't one of these. */
     internal suspend fun card(reader: SiloCatalogReader, native: String): MediaItem? {
@@ -213,27 +248,46 @@ object SiloMade {
         screen: suspend (List<MediaItem>) -> List<MediaItem>,
     ): List<MediaItem>? {
         val key = Key.of(native) ?: return null
-        val before = kept(reader)?.firstOrNull { it.key == key }?.items?.let { screen(it) }
-        val live = read(reader, key)?.second?.let { screen(it) } ?: return before.orEmpty()
-        return if (before == null) live.take(most(key.kind)) else settled(key.kind, before, live)
+        val before = kept(reader)?.firstOrNull { it.key == key }?.items
+        val live = read(reader, key)?.second?.distinctBy { it.id }.orEmpty()
+        if (before == null) return screen(live).take(most(key.kind))
+        val here = live.mapTo(HashSet()) { it.id }
+        val left = titles(reader, before.map { it.id }.filter { it !in here }.take(LEFT_READ))
+        return screen(settled(before, live, left, most(key.kind)))
     }
 
     /**
-     * [live] with the places the titles had [before] (a card the user left from is where it was): new ones come after,
-     * and one that left an unwatched list since is shown as watched.
+     * [live] with the places the titles had [before] (a card the user left from is where it was): one that [left] the
+     * list since (watched, started) is shown as it is now, one the server no longer gives goes, new ones come after.
      */
-    internal fun settled(
-        kind: NixieMadeKind,
+    private fun settled(
         before: List<MediaItem>,
         live: List<MediaItem>,
+        left: List<MediaItem>,
+        most: Int,
     ): List<MediaItem> {
-        val byId = live.associateBy { it.id }
-        val known = before.mapNotNull { item ->
-            byId[item.id]
-                ?: item.copy(played = true, progress = null, unwatchedCount = null).takeIf { kind in UNWATCHED }
-        }
+        val byId = (live + left).associateBy { it.id }
+        val known = before.mapNotNull { byId[it.id] }
         val had = known.mapTo(HashSet()) { it.id }
-        return known + live.filter { it.id !in had }.take((most(kind) - known.size).coerceAtLeast(0))
+        return known + live.filter { it.id !in had }.take((most - known.size).coerceAtLeast(0))
+    }
+
+    /** These titles as Silo has them now, a few at once; one it doesn't give, or marked Not interested, is left out. */
+    @Suppress("TooGenericExceptionCaught") // a title that can't be read is left out, the others stay
+    private suspend fun titles(reader: SiloCatalogReader, ids: List<UUID>): List<MediaItem> = coroutineScope {
+        val gate = Semaphore(AT_ONCE)
+        ids.mapNotNull { reader.mapper.ids.toNative(it, SiloIdKind.Item) }.map { contentId ->
+            async {
+                try {
+                    gate.withPermit { cardOf(reader.get("$CATALOG/items/${SiloPager.escape(contentId)}?$PICTURES")) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.i(TAG, "A title couldn't be read again (${SiloRows.why(e)})")
+                    null
+                }
+            }
+        }.awaitAll().filterNotNull().filter { it.userState?.notInterested != true }.map(reader.mapper::item)
     }
 
     private fun most(kind: NixieMadeKind) =
@@ -252,18 +306,21 @@ object SiloMade {
         reader: SiloCatalogReader,
         limit: Any?,
         screen: suspend (List<MediaItem>) -> List<MediaItem>,
-    ): List<Made> {
+    ): Lineup {
         val key = "${reader.owner}\n$limit"
         fun good() = lineups[key]?.takeIf { it.day == date() && it.goodUntil > now() }
-        good()?.let { return it.made }
-        return making.withLock {
-            good()?.let { return@withLock it.made }
-            make(reader, screen).also {
-                if (lineups.size >= OWNERS_KEPT) lineups.clear()
-                lineups.keys.removeAll { kept -> kept.startsWith(reader.owner + "\n") }
-                lineups[key] = it
-            }.made
+        good()?.let { return it }
+        val made = making.withLock {
+            good()?.let { return it }
+            makings[key]?.takeIf { it.isActive } ?: behind.async {
+                make(reader, screen).also {
+                    if (lineups.size >= OWNERS_KEPT) lineups.clear()
+                    lineups.keys.removeAll { kept -> kept.startsWith(reader.owner + "\n") }
+                    lineups[key] = it
+                }
+            }.also { makings[key] = it }
         }
+        return made.await()
     }
 
     private suspend fun make(reader: SiloCatalogReader, screen: suspend (List<MediaItem>) -> List<MediaItem>): Lineup =
@@ -271,7 +328,11 @@ object SiloMade {
             val began = System.nanoTime()
             val run = Run(reader, screen)
             val history = history(reader)
+            // a title over the TV's age limit names no collection
+            val allowed = screen(history.map { reader.mapper.item(it.card) }).mapTo(HashSet()) { it.id }
             val anchors = history.filter { stage(it.card) > 0 || it.at != null }
+                .filter { reader.mapper.idOf(it.card) in allowed }
+            run.names = anchors.associate { it.card.contentId to it.card.title }
             val next = async { run.some(nextKeys(anchors), NEXT_MOST, fewest = 1) }
             val likes = async { run.some(likeKeys(anchors), LIKES_MOST, LIKE_FEWEST) }
             val seasons = NixieHoliday.inSeason(date()).map { Key(NixieMadeKind.Seasonal, it.key) }
@@ -287,20 +348,46 @@ object SiloMade {
             )
             val took = (System.nanoTime() - began) / NANOS_PER_MS
             Log.i(TAG, "Made by Nixie: ${made.size} collections in $took ms${if (run.failed) ", some unread" else ""}")
-            Lineup(date(), made, goodUntil(made, run.failed))
+            // nothing to show with something unread is a failure (the page's Retry), not an empty tab
+            run.failure?.takeIf { made.isEmpty() }?.let { throw it }
+            val until = if (run.failed) now() + PARTIAL_KEPT_MS else Long.MAX_VALUE
+            Lineup(date(), made, until, now()).also { it.faces = faces(made) }
         }
 
     // two anchors in one box set make one Next in
     private fun distinct(made: List<Made?>): List<Made> =
         made.filterNotNull().distinctBy { it.key.kind to it.items.mapTo(HashSet()) { item -> item.id } }
 
-    // until the first picture's address runs out; a few minutes when something couldn't be read
-    private fun goodUntil(made: List<Made>, partial: Boolean): Long {
-        val urls = made.flatMap { it.items }.flatMap { listOfNotNull(it.posterUrl, it.backdropUrl) }
-        val end = urls.minOfOrNull { SiloImages.runsOutAt(it) ?: (now() + SiloBrowse.SIGNED_UNREAD_KEPT_MS) }
-            ?: Long.MAX_VALUE
-        val pictures = if (end == Long.MAX_VALUE) end else end - SiloBrowse.PICTURE_MARGIN_MS
-        return if (partial) minOf(pictures, now() + PARTIAL_KEPT_MS) else pictures
+    // each with its first title with a poster that no other one shows already
+    private fun faces(made: List<Made>): Map<Key, MediaItem> {
+        val shown = HashSet<UUID>()
+        return buildMap {
+            made.forEach { m ->
+                val withPoster = m.items.filter { it.posterUrl != null }
+                val face = withPoster.firstOrNull { it.id !in shown } ?: withPoster.firstOrNull() ?: return@forEach
+                shown += face.id
+                put(m.key, face)
+            }
+        }
+    }
+
+    /** The faces whose pictures' addresses run out, read again: the lineup itself is not made again for them. */
+    private suspend fun freshFaces(reader: SiloCatalogReader, lineup: Lineup) {
+        fun due() = now() - lineup.facesAt >= PICTURES_EVERY_MS
+        if (!due()) return
+        facing.withLock {
+            if (!due()) return
+            val ending = lineup.faces.values.filter { face ->
+                listOfNotNull(face.posterUrl, face.thumbUrl, face.backdropUrl).any { url ->
+                    val end = SiloImages.runsOutAt(url) ?: 0
+                    end != Long.MAX_VALUE && end - PICTURES_LEFT_MS <= now()
+                }
+            }
+            if (ending.isEmpty()) return
+            val fresh = titles(reader, ending.map { it.id }.distinct()).associateBy { it.id }
+            lineup.faces = lineup.faces.mapValues { (_, face) -> fresh[face.id] ?: face }
+            lineup.facesAt = now()
+        }
     }
 
     /** One making of the lineup: its requests a few at once, and whether one failed for now. */
@@ -310,8 +397,13 @@ object SiloMade {
     ) {
         private val gate = Semaphore(AT_ONCE)
 
+        /** The first collection's failure, when one couldn't be read. */
         @Volatile
-        var failed = false
+        var failure: Exception? = null
+        val failed: Boolean get() = failure != null
+
+        /** The names of the titles the collections start from, by content id. */
+        var names: Map<String, String> = emptyMap()
 
         suspend fun of(
             key: Key,
@@ -319,18 +411,22 @@ object SiloMade {
             items: List<MediaItem>,
             fewest: Int,
         ): Made? {
-            val shown = screen(items).take(most(key.kind))
-            val counted = if (key.kind in UNWATCHED) shown.count { !it.played } else shown.size
-            return Made(key, name, shown).takeIf { counted >= fewest }
+            val shown = screen(items.distinctBy { it.id }).take(most(key.kind))
+            val unwatched = shown.count { !it.played }
+            val counted = if (key.kind in UNWATCHED) unwatched else shown.size
+            // a category says "not watched yet first": one all watched has nothing to say
+            return Made(key, name, shown).takeIf { counted >= fewest && unwatched > 0 }
         }
 
         @Suppress("TooGenericExceptionCaught") // one collection that fails is left out, the others stay
         suspend fun one(key: Key, fewest: Int): Made? = try {
-            gate.withPermit { read(reader, key) }?.let { (name, items) -> of(key, name, items, fewest) }
+            gate.withPermit { read(reader, key) }?.let { (name, items) ->
+                of(key, name.ifEmpty { names[key.argument].orEmpty() }, items, fewest)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            failed = true
+            if (failure == null) failure = e
             Log.i(TAG, "A ${key.kind.key} collection couldn't be read (${SiloRows.why(e)})")
             null
         }
@@ -395,7 +491,12 @@ object SiloMade {
     /** The profile's history: each film and show once, the last watched first. */
     private suspend fun history(reader: SiloCatalogReader): List<Watched> {
         val items = try {
-            reader.get("/api/v2/history?limit=$HISTORY_MOST&$PICTURES").obj()["items"].elements()
+            try {
+                reader.get("/api/v2/history?limit=$HISTORY_MOST&$PICTURES")
+            } catch (e: SiloError) {
+                if (e.status != UNPROCESSABLE) throw e
+                reader.get("/api/v2/history?limit=$HISTORY_LESS&$PICTURES") // a server with a smaller page
+            }.obj()["items"].elements()
         } catch (e: SiloError) {
             if (e.status !in NONE) throw e
             emptyList()
@@ -420,12 +521,12 @@ object SiloMade {
 
     private operator fun Watched.component1() = card
 
-    /** The name [key] is about and its titles, read from Silo; null when Silo has none. */
+    /** The name [key] is about ("" when it takes another read) and its titles, from Silo; null when it has none. */
     private suspend fun read(reader: SiloCatalogReader, key: Key): Pair<String, List<MediaItem>>? = try {
         when (key.kind) {
             NixieMadeKind.NextIn -> boxSet(reader, key.argument)
 
-            NixieMadeKind.MoreLike -> similar(reader, key.argument)?.let { titleOf(reader, key.argument) to it }
+            NixieMadeKind.MoreLike -> similar(reader, key.argument)?.let { "" to it }
 
             NixieMadeKind.Seasonal -> NixieHoliday.ofKey(key.argument)?.let { holiday ->
                 key.argument to reader.holiday(holiday, date())
@@ -532,17 +633,6 @@ object SiloMade {
     private fun weighed(card: SiloCard) = (card.ratingTmdb ?: 0.0) - if (backed(card)) 0.0 else UNBACKED
 
     // ---- as collections
-
-    // each with the poster of its first title another one doesn't show already
-    private fun tiles(reader: SiloCatalogReader, made: List<Made>): List<MediaItem> {
-        val shown = HashSet<UUID>()
-        return made.map { m ->
-            val withPoster = m.items.filter { it.posterUrl != null }
-            val face = withPoster.firstOrNull { it.id !in shown } ?: withPoster.firstOrNull()
-            face?.let { shown += it.id }
-            tile(reader, m.key, m.name, m.items, face)
-        }
-    }
 
     private fun tile(
         reader: SiloCatalogReader,
