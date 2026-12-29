@@ -140,6 +140,7 @@ import io.github.mbustos27.nixie.tv.data.TopBarLibraries
 import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
 import io.github.mbustos27.nixie.tv.designsystem.ThemePalettes
 import io.github.mbustos27.nixie.tv.diagnostics.NixieReportScreen
+import io.github.mbustos27.nixie.tv.play.NixieFrameRate
 import io.github.mbustos27.nixie.tv.silo.SiloWords
 import java.text.DateFormat
 import java.util.Date
@@ -1360,7 +1361,10 @@ private fun playbackRows(state: SettingsUiState, viewModel: SettingsViewModel): 
                         },
                     ),
                     playback.matchFrameRate,
-                    onToggle = { viewModel.updatePlayback { it.copy(matchFrameRate = !it.matchFrameRate) } },
+                    onToggle = {
+                        viewModel.updatePlayback { it.copy(matchFrameRate = !it.matchFrameRate) }
+                        NixieFrameRate.settingChanged() // Nixie (TV 1.5.3): a mode held after a video goes back
+                    },
                 ),
             ) + listOfNotNull(
                 // Only where the decoder takes profile 8 but not 7; otherwise there is nothing to choose.

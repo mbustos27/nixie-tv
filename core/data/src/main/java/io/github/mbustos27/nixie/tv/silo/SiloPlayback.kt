@@ -22,6 +22,7 @@ import io.github.glacier_jellyfin.androidtv.core.data.playback.StreamBudget
 import io.github.glacier_jellyfin.androidtv.core.data.playback.mergeOverlapping
 import io.github.glacier_jellyfin.androidtv.core.jellyfin.playback.DeviceCapabilities
 import io.github.glacier_jellyfin.androidtv.core.log.Log
+import io.github.mbustos27.nixie.tv.data.play.SubtitleDeliveries
 import io.github.mbustos27.nixie.tv.data.watchnext.WatchNextProgress
 import io.github.mbustos27.nixie.tv.silo.SiloPlayOffers.capped
 import java.util.UUID
@@ -177,6 +178,48 @@ class SiloPlayback(
             }
         }
         return start(silo, ask, restarted = false)
+    }
+
+    /**
+     * TV 1.5.3: the player does not list the picture subtitle that [source] said is inside the played file. From here
+     * this play's picture subtitles are burn-ins: the next open of the title (carried over) is a `track_change` with
+     * an offer that shows no picture subtitles on the TV ([burnsPictures]). False when it was said before, or the
+     * play is not held here: nothing new can be asked.
+     */
+    fun burnPictures(source: PlaybackSource): Boolean {
+        val play = play(source)?.takeIf { !it.stopping && !it.burnPictures } ?: return false
+        play.burnPictures = true
+        play.hint = SiloReplans.TRACK
+        Log.i(TAG, "The player lists no such picture subtitle in the file (${play.plan.delivery}): asked as a burn-in")
+        return true
+    }
+
+    /** TV 1.5.3: the play carried over for [itemId] takes its picture subtitles as burn-ins ([burnPictures]). */
+    fun burnsPictures(itemId: UUID): Boolean = carried.get()?.takeIf { it.itemId == itemId }?.burnPictures == true
+
+    /**
+     * TV 1.5.3: [source]'s plan shows a picture subtitle as a separate file, which the TV can't read. Its session is
+     * asked once more for the same tracks (a `track_change`) with [ask]'s offer, which shows no picture subtitles on
+     * the TV: Silo burns it in, plans the file again (the answer then says not shown, as [source] did), or refuses, and
+     * the refused session is stopped as after any failed replan. [source] itself when its session is not held here.
+     */
+    suspend fun burnedIn(source: PlaybackSource, ask: SiloOpen): PlaybackSource {
+        val play = play(source)?.takeIf { !it.stopping } ?: return source
+        Log.i(
+            TAG,
+            "The shown subtitle is a picture file this TV can't read (${play.plan.delivery}): asked as a burn-in",
+        )
+        val again = stopIfFailed(play) { replan(play, ask, SiloReplans.TRACK) }
+        Log.i(
+            TAG,
+            if (again.subtitleNotShown) {
+                "Silo planned the picture file again: the title plays without the subtitle"
+            } else {
+                "Silo's new plan shows the subtitle (${play.plan.delivery}, plan: " +
+                    SubtitleDeliveries.siloMode(play.plan.subtitle?.mode) + ")"
+            },
+        )
+        return again
     }
 
     @Suppress("LongMethod", "CyclomaticComplexMethod", "ThrowsCount")

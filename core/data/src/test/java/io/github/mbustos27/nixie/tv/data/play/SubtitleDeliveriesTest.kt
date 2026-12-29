@@ -113,6 +113,93 @@ class SubtitleDeliveriesTest {
         assertTrue(shows("hls_rendition", "hls_rendition", "webvtt"))
     }
 
+    // TV 1.5.3 (the owner's TV, a real Silo): the played file is the original and the picture subtitle is one of its
+    // own streams, which Silo also offers as a file. Media3 reads it from the file's packets; 1.5.2 gave up on it.
+
+    @Test
+    fun `a picture subtitle inside the original file that plays is read from the file, whatever Silo's delivery`() {
+        fun silo(
+            codec: String,
+            inFile: Boolean,
+            hls: Boolean = false,
+            unplayable: Boolean = false,
+        ) = SubtitleDeliveries.silo(
+            false,
+            "off",
+            "sidecar",
+            unplayable,
+            codec,
+            "http://silo.test/subtitles/1",
+            hls,
+            inFile,
+        )
+        assertEquals(SubtitleDelivery.Embedded, silo("hdmv_pgs_subtitle", inFile = true))
+        assertEquals(SubtitleDelivery.Embedded, silo("dvd_subtitle", inFile = true))
+        assertEquals(
+            "a file of its own: only a burn-in",
+            SubtitleDelivery.BurnIn,
+            silo("hdmv_pgs_subtitle", inFile = false),
+        )
+        assertEquals("text keeps Silo's file", SubtitleDelivery.External, silo("subrip", inFile = true))
+        assertEquals(
+            "one Silo calls unplayable",
+            SubtitleDelivery.BurnIn,
+            silo("hdmv_pgs_subtitle", inFile = true, unplayable = true),
+        )
+        assertEquals(
+            "Silo burns the shown one in",
+            SubtitleDelivery.BurnIn,
+            SubtitleDeliveries.silo(
+                true,
+                "burn_in",
+                "sidecar",
+                false,
+                "hdmv_pgs_subtitle",
+                "http://silo.test/s",
+                false,
+                true,
+            ),
+        )
+    }
+
+    @Test
+    fun `a Silo plan that shows a picture subtitle of the played file shows it`() {
+        assertTrue(
+            SubtitleDeliveries.siloShows("render", "sidecar", "hdmv_pgs_subtitle", "/subtitles/1", inFile = true),
+        )
+        assertFalse(
+            SubtitleDeliveries.siloShows("render", "sidecar", "hdmv_pgs_subtitle", "/subtitles/1", inFile = false),
+        )
+    }
+
+    @Test
+    fun `the log names where a Silo subtitle comes from, in the protocol's words only`() {
+        assertEquals(
+            "sidecar from embedded (plan: render)",
+            SubtitleDeliveries.siloWords("sidecar", "render", "embedded"),
+        )
+        assertEquals("sidecar from external", SubtitleDeliveries.siloWords("sidecar", null, "external"))
+        assertEquals("sidecar from other", SubtitleDeliveries.siloWords("sidecar", null, "Some Title 2026"))
+        assertEquals("sidecar", SubtitleDeliveries.siloWords("sidecar", null, ""))
+    }
+
+    @Test
+    fun `the log line says which way the shown subtitle takes`() {
+        val rows = listOf(
+            SubtitleDeliveries.Row(
+                picture = true,
+                "sidecar from embedded (plan: render)",
+                SubtitleDelivery.Embedded,
+                shown = true,
+            ),
+        )
+        assertEquals(
+            "1 subtitle tracks (1x picture sidecar from embedded (plan: render) -> Embedded); " +
+                "showing: picture sidecar from embedded (plan: render) -> Embedded, looked for inside the played file",
+            SubtitleDeliveries.describe(rows, notShown = false, fromFile = true),
+        )
+    }
+
     @Test
     fun `the log names Silo's words only when they are the protocol's`() {
         assertEquals("sidecar", SubtitleDeliveries.siloWords("sidecar", null))

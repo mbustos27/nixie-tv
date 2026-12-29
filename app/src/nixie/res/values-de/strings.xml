@@ -35,4 +35,8 @@
          problem, tv-1.0-r1) or whoever helps them; never Glacier's tracker. -->
     <string name="diag_share_step_attach">Der Browser speichert das Protokoll als Textdatei. Hänge es an eine Meldung an (Einstellungen › System › Diagnose › Problem melden) oder teile es mit der Person, die dir mit Nixie hilft</string>
     <string name="player_error_log_body">Scanne den Code im selben Netzwerk, um das Protokoll zu speichern, und teile es mit der Person, die dir mit Nixie hilft.</string>
+    <!-- Nixie (TV 1.5.3): the video's picture mode is kept for a few seconds after the player closes, so leaving a
+         title and starting the next one is not two black screens. -->
+    <string name="settings_match_frame_rate_sub">Der Fernseher wechselt während der Wiedergabe auf die Bildrate des Videos und einige Sekunden nach dem Verlassen des Players zurück. Filme laufen so ohne Ruckeln. Der Bildschirm kann dabei kurz schwarz werden.</string>
+    <string name="settings_match_frame_rate_sub_fire_tv">Der Fernseher wechselt während der Wiedergabe auf die Bildrate des Videos und einige Sekunden nach dem Verlassen des Players zurück. Filme laufen so ohne Ruckeln. Schalte auf dem Fire TV zusätzlich „An Originalbildrate anpassen“ unter Töne und Bildschirm › Bildschirm ein.</string>
 </resources>

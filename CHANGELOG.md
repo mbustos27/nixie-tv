@@ -30,6 +30,34 @@ versions, Glacier's release notes up to that version are kept as the base.
   movies under 90 minutes, unfinished series, a holiday's picks in its season, and categories such as Japanese Horror
   Movies or Sitcoms from the 1990s.
 
+## [1.5.3] - 2026-12-28
+
+### Install
+- On the TV: type `is.gd/nixietv` into Downloader or a similar downloader app, or enter the code `6673217` in
+  Downloader. Either way you get the newest release. Nixie 1.1.0 and newer also offer this update by themselves when
+  you come back to them, unless their update check is off in Settings › System
+- Or download `Nixie-TV-1.5.3.apk` below and install it over 1.5.2 or an older Nixie with a file manager on the box,
+  or from a computer with `adb install -r Nixie-TV-1.5.3.apk`. `Nixie-TV-1.5.3.apk.sha256` is its checksum
+  (SECURITY.md shows how to compare). Your sign-ins and settings stay
+
+### Improved
+- Match frame rate: fewer black screens. After you leave a video the TV keeps the video's frame rate for 12 seconds.
+  If the next video has the same frame rate, the screen does not go black at all; if it has another, the TV switches
+  once. Nixie's own pages move a little less smoothly during those seconds. The TV goes back at once when you leave
+  Nixie, when it goes to standby, and when you turn the setting off
+- The loading tube counts at a calmer pace
+
+### Fixed
+- Silo: picture subtitles (PGS, VobSub, DVB) that are inside the video file now show when the file plays as it is.
+  The TV reads them from the file, so they look as they were made. 1.5.2 said "These subtitles can't be shown on
+  this TV yet" at the start of such a title
+- Silo: when such subtitles can't be read from the file, Nixie asks the server to draw them into the picture, and
+  says they can't be shown only when the server can't do that either
+
+### Known issues
+- The picture subtitles fix was tested with a stand-in server and a stand-in player, not yet on a TV with a real Silo
+  server
+
 ## [1.5.2] - 2026-12-28
 
 ### Install

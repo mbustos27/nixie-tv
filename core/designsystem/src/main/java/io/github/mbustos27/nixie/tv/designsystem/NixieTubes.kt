@@ -16,8 +16,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -31,6 +33,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.github.glacier_jellyfin.androidtv.core.designsystem.LocalReduceMotion
 import kotlin.math.max
 import kotlin.math.round
 
@@ -318,21 +321,68 @@ fun DrawScope.drawNixieMark(ink: NixieTubeInk) {
     inset(dx, dy, dx, dy) { drawNixieTube('N', lit = true, ink = ink) }
 }
 
+/** TV 1.5.3: how long the loading tube shows a digit. 200 ms looked hurried ("0 to 9 really quick in a loop"). */
+const val NIXIE_SPINNER_DIGIT_MS = 600
+
+/** The loading tube's whole count, 0 to 9. */
+const val NIXIE_SPINNER_LOOP_MS = 10 * NIXIE_SPINNER_DIGIT_MS
+
+/** The end of a digit's time, over which it fades down and the next one up. */
+const val NIXIE_SPINNER_FADE_MS = 150
+
+/** What the loading tube shows at one moment: [digit], and [next] coming up by [fade] (0: [digit] alone). */
+internal data class NixieSpinnerFrame(
+    val digit: Int,
+    val next: Int,
+    val fade: Float,
+)
+
+/** The loading tube [elapsedMs] into its count (any time: the count goes round). */
+internal fun nixieSpinnerFrame(elapsedMs: Float): NixieSpinnerFrame {
+    val at = ((elapsedMs % NIXIE_SPINNER_LOOP_MS) + NIXIE_SPINNER_LOOP_MS) % NIXIE_SPINNER_LOOP_MS
+    val digit = (at / NIXIE_SPINNER_DIGIT_MS).toInt().coerceIn(0, 9)
+    val into = at - digit * NIXIE_SPINNER_DIGIT_MS
+    val fade = ((into - (NIXIE_SPINNER_DIGIT_MS - NIXIE_SPINNER_FADE_MS)) / NIXIE_SPINNER_FADE_MS).coerceIn(0f, 1f)
+    return NixieSpinnerFrame(digit, (digit + 1) % 10, fade)
+}
+
 /**
  * The loading mark: a tube counting through its cathodes, in place of Glacier's turning diamond. TV 1.3: it glows in
- * the accent worn, as the mark.
+ * the accent worn, as the mark. TV 1.5.3: a calm count ([NIXIE_SPINNER_DIGIT_MS] a digit), each digit fading into the
+ * next; with motion reduced (the theme's [LocalReduceMotion]) a steady lit tube.
  */
 @Composable
 fun NixieSpinner(size: Int, modifier: Modifier = Modifier) {
-    val transition = rememberInfiniteTransition(label = "nixieSpinner")
-    val step by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 10f,
-        animationSpec = infiniteRepeatable(tween(2_000, easing = LinearEasing)),
-        label = "digit",
-    )
     val ink = NixieTubeInk.glowingIn(NixieTheme.tubeGlow)
-    Canvas(modifier.size((size * 0.66f).dp, size.dp)) {
-        drawNixieTube('0' + step.toInt().coerceIn(0, 9), lit = true, ink = ink)
+    val shape = modifier.size((size * 0.66f).dp, size.dp)
+    if (LocalReduceMotion.current) {
+        Canvas(shape) { drawNixieTube('0', lit = true, ink = ink) }
+        return
     }
+    val transition = rememberInfiniteTransition(label = "nixieSpinner")
+    val elapsed by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = NIXIE_SPINNER_LOOP_MS.toFloat(),
+        animationSpec = infiniteRepeatable(tween(NIXIE_SPINNER_LOOP_MS, easing = LinearEasing)),
+        label = "count",
+    )
+    Canvas(shape) {
+        val frame = nixieSpinnerFrame(elapsed)
+        if (frame.fade <= 0f) {
+            drawNixieTube('0' + frame.digit, lit = true, ink = ink)
+        } else {
+            val width = this.size.width
+            drawNixieGlass(ink)
+            drawFaded(1f - frame.fade) { drawNixieWires('0' + frame.digit, true, ink, left = 0f, width = width) }
+            drawFaded(frame.fade) { drawNixieWires('0' + frame.next, true, ink, left = 0f, width = width) }
+        }
+    }
+}
+
+/** Draws [block] as one layer at [alpha]. */
+private fun DrawScope.drawFaded(alpha: Float, block: DrawScope.() -> Unit) {
+    val canvas = drawContext.canvas
+    canvas.saveLayer(Rect(0f, 0f, size.width, size.height), Paint().apply { this.alpha = alpha })
+    block()
+    canvas.restore()
 }
