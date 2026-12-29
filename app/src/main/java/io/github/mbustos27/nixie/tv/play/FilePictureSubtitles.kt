@@ -115,8 +115,16 @@ internal object FilePictureSubtitles {
     private fun listed(player: Player): List<Pair<androidx.media3.common.Tracks.Group, Listed>> =
         player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }.map { group ->
             val format = group.getTrackFormat(0)
-            group to Listed(format.id, format.language, format.sampleMimeType)
+            group to Listed(format.id, format.language, madeAs(format.sampleMimeType, format.codecs))
         }
+
+    /**
+     * The format a subtitle track was made in. A player that parses subtitles while it reads the file lists every
+     * such track as its own cue format and keeps the file's format in the codecs field: seen on the TV, where a file
+     * with three PGS tracks was listed as "0 of them pictures".
+     */
+    fun madeAs(sampleMime: String?, codecs: String?): String? =
+        if (sampleMime == MimeTypes.APPLICATION_MEDIA3_CUES) codecs ?: sampleMime else sampleMime
 
     /** Selects the subtitle [index] of [pictures] in [player] when it lists a fitting track ([match]); null when not. */
     fun select(
@@ -136,6 +144,7 @@ internal object FilePictureSubtitles {
     /** For the log: how many text tracks the player lists, and how many of them are pictures. */
     fun counts(player: Player): String {
         val mimes = listed(player).map { it.second.mime }
-        return "${mimes.size} text tracks, ${mimes.count { it in PICTURES }} of them pictures"
+        val kinds = mimes.groupingBy { it ?: "none" }.eachCount().entries.joinToString { "${it.value}x ${it.key}" }
+        return "${mimes.size} text tracks, ${mimes.count { it in PICTURES }} of them pictures ($kinds)"
     }
 }

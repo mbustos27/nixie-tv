@@ -18,6 +18,16 @@ class FilePictureSubtitlesTest {
     private val pgs = "application/pgs"
     private val text = "application/x-subrip"
 
+    @Test
+    fun `a track the player parsed while reading the file is known by the format the file holds`() {
+        // as the TV listed a file's PGS tracks: the player's cue format, the file's format in codecs
+        assertEquals(pgs, FilePictureSubtitles.madeAs("application/x-media3-cues", pgs))
+        assertEquals(text, FilePictureSubtitles.madeAs("application/x-media3-cues", text))
+        assertEquals(pgs, FilePictureSubtitles.madeAs(pgs, null))
+        assertEquals("application/x-media3-cues", FilePictureSubtitles.madeAs("application/x-media3-cues", null))
+        assertEquals(null, FilePictureSubtitles.madeAs(null, null))
+    }
+
     private fun picture(
         index: Int,
         language: String?,
