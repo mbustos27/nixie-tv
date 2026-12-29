@@ -10,6 +10,7 @@ import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
@@ -49,6 +50,7 @@ internal class DisplayModeHold(
     }
 
     private class Wanted(
+        val owner: Any,
         val screen: Screen,
         val fps: Float?,
         val enabled: Boolean,
@@ -63,16 +65,28 @@ internal class DisplayModeHold(
     private var wanted: Wanted? = null
     private var away = false
 
-    /** The player shows a video of [fps] (null: not known yet) on [screen], with the setting [enabled] or not. */
+    /**
+     * The TV's own mode and the video's mode just given back for it: for [SETTLE_MS] after that, a screen that still
+     * reports the video's mode is read as its own (the review, F2: the reading lags a mode change).
+     */
+    private var settling: Pair<DisplayModeSpec, DisplayModeSpec>? = null
+    private var settled: (() -> Unit)? = null
+
+    /**
+     * The player [owner] shows a video of [fps] (null: not known yet) on [screen], with the setting [enabled] or not.
+     * The owner is the player's screen: one opened over another is the one that counts from then on ([leave]).
+     */
     fun show(
+        owner: Any,
         screen: Screen,
         fps: Float?,
         enabled: Boolean,
     ) {
         // the same ask again (the player drawn again) decides nothing new
         val last = wanted
-        val same = last != null && last.screen === screen && last.fps == fps && last.enabled == enabled
-        wanted = Wanted(screen, fps, enabled)
+        val same = last != null && last.owner === owner && last.screen === screen && last.fps == fps &&
+            last.enabled == enabled
+        wanted = Wanted(owner, screen, fps, enabled)
         if (!same || cancel != null) apply(screen, fps, enabled)
     }
 
@@ -92,7 +106,7 @@ internal class DisplayModeHold(
             fps == null -> Unit
 
             else -> {
-                val from = own ?: screen.mode
+                val from = own ?: ownMode(screen)
                 val target = pickDisplayMode(screen.modes, from, fps)
                 when {
                     target == null -> restore("$fps fps fits it")
@@ -114,8 +128,19 @@ internal class DisplayModeHold(
         }
     }
 
-    /** The player left the screen. */
-    fun leave() {
+    // the TV's own mode: what it reports, unless that is still the video's mode it was just asked to leave
+    private fun ownMode(screen: Screen): DisplayModeSpec {
+        val read = screen.mode
+        val last = settling ?: return read
+        return if (read.id == last.second.id) last.first else read
+    }
+
+    /**
+     * The player [owner] left the screen. Not the one showing (another player opened over it and plays, the review
+     * F1): nothing is held on a clock under a video that plays.
+     */
+    fun leave(owner: Any) {
+        if (wanted?.let { it.owner !== owner } == true) return
         wanted = null
         val now = held ?: return
         if (away) return
@@ -152,6 +177,12 @@ internal class DisplayModeHold(
         stopClock()
         val mine = own
         if (held == null || mine == null) return
+        settling = mine to checkNotNull(held)
+        settled?.invoke()
+        settled = later(SETTLE_MS) {
+            settled = null
+            settling = null
+        }
         held = null
         own = null
         log("Restored ${refreshText(mine.refreshRate)}: $why")
@@ -161,6 +192,9 @@ internal class DisplayModeHold(
     companion object {
         /** How long the video's mode stays after the player closed: long enough to pick the next title. */
         const val GRACE_MS = 12_000L
+
+        /** How long after a mode change the TV's report of its mode is not relied on. */
+        const val SETTLE_MS = 5_000L
         private const val MS = 1_000L
     }
 }
@@ -217,8 +251,9 @@ internal object NixieFrameRate {
     @Composable
     fun matches(fps: Float?, enabled: Boolean): Boolean {
         val activity = LocalActivity.current ?: return true
-        SideEffect { hold.show(screenOf(activity), fps, enabled) }
-        DisposableEffect(activity) { onDispose { hold.leave() } }
+        val owner = remember { Any() }
+        SideEffect { hold.show(owner, screenOf(activity), fps, enabled) }
+        DisposableEffect(activity) { onDispose { hold.leave(owner) } }
         return true
     }
 

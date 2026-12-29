@@ -24,11 +24,16 @@ class DisplayModeHoldTest {
         val asked = mutableListOf<Int>()
         override val modes = listOf(at60, at50, at2398, at24)
         override var mode = at60
+
+        /** A real TV: the mode it reports stays the old one for a moment after a change. */
+        var lags = false
         override fun prefer(id: Int) {
             asked += id
-            mode = modes.firstOrNull { it.id == id } ?: at60
+            if (!lags) mode = modes.firstOrNull { it.id == id } ?: at60
         }
     }
+
+    private val player = Any()
 
     private val tv = Tv()
     private val log = mutableListOf<String>()
@@ -52,13 +57,76 @@ class DisplayModeHoldTest {
         }
     }
 
-    private fun play(fps: Float?) = hold.show(tv, fps, enabled = true)
+    private fun play(fps: Float?) = hold.show(player, tv, fps, enabled = true)
+
+    private fun leave() = hold.leave(player)
+
+    // The review (F1): a player opened over another (the launcher's relaunch) is drawn before the old one is gone.
+
+    @Test
+    fun `an old player leaving under a new one starts no clock`() {
+        val next = Any()
+        play(23.976f)
+        hold.show(next, tv, 23.976f, enabled = true)
+        leave() // the old player's screen goes only now
+        assertTrue("a video is playing", timers.isEmpty())
+        pass(60_000)
+        assertEquals("the mode stays for the whole video", listOf(3), tv.asked)
+        hold.leave(next)
+        pass(DisplayModeHold.GRACE_MS)
+        assertEquals(listOf(3, 0), tv.asked)
+    }
+
+    @Test
+    fun `the other order - the old player leaves first, then the new one shows`() {
+        val next = Any()
+        play(23.976f)
+        leave()
+        hold.show(next, tv, 23.976f, enabled = true)
+        pass(60_000)
+        assertEquals(listOf(3), tv.asked)
+    }
+
+    // The review (F2): right after the TV's own mode was asked back, the TV still reports the video's mode.
+
+    @Test
+    fun `a video started right after the TV's own mode came back still gets its switch`() {
+        tv.lags = true
+        tv.mode = at60
+        play(23.976f)
+        tv.mode = at2398
+        leave()
+        pass(DisplayModeHold.GRACE_MS)
+        assertEquals(listOf(3, 0), tv.asked) // asked back, but the TV still reports 23.98 Hz
+        play(23.976f)
+        assertEquals("not taken for a video that fits the TV's own mode", listOf(3, 0, 3), tv.asked)
+        leave()
+        pass(DisplayModeHold.GRACE_MS)
+        assertEquals(
+            "and the TV's own mode is still known as 60 Hz",
+            "Restored 60 Hz: no video started within 12 s",
+            log.last(),
+        )
+    }
+
+    @Test
+    fun `once the TV has settled its own reading counts again`() {
+        tv.lags = true
+        play(23.976f)
+        tv.mode = at2398
+        leave()
+        pass(DisplayModeHold.GRACE_MS)
+        tv.mode = at50 // the TV's own mode was changed meanwhile (its settings)
+        pass(DisplayModeHold.SETTLE_MS)
+        play(25f)
+        assertEquals("25 fps fits 50 Hz", listOf(3, 0), tv.asked)
+    }
 
     @Test
     fun `leaving the player keeps the video's mode, and nothing more in time gives the TV's own back once`() {
         play(23.976f)
         assertEquals(listOf(3), tv.asked)
-        hold.leave()
+        leave()
         pass(DisplayModeHold.GRACE_MS - 1)
         assertEquals("still the video's mode", listOf(3), tv.asked)
         pass(1)
@@ -78,14 +146,14 @@ class DisplayModeHoldTest {
     @Test
     fun `a next video with the same frame rate within that time changes nothing`() {
         play(23.976f)
-        hold.leave()
+        leave()
         pass(5_000)
         play(null) // the next title opens: its frame rate is not known yet
         play(23.976f)
         pass(60_000)
         assertEquals("one change for both videos", listOf(3), tv.asked)
         assertEquals("Kept 23.98 Hz for 23.976 fps: held since the last video", log.last())
-        hold.leave()
+        leave()
         pass(DisplayModeHold.GRACE_MS)
         assertEquals("the time counts from the second video's end", listOf(3, 0), tv.asked)
     }
@@ -102,12 +170,12 @@ class DisplayModeHoldTest {
     @Test
     fun `a next video that needs another mode switches once, straight to it`() {
         play(23.976f)
-        hold.leave()
+        leave()
         pass(3_000)
         play(25f)
         assertEquals("never by way of 60 Hz", listOf(3, 2), tv.asked)
         assertEquals("Switching to 3840x2160 50 Hz for 25.0 fps (straight from 23.98 Hz)", log.last())
-        hold.leave()
+        leave()
         pass(DisplayModeHold.GRACE_MS)
         assertEquals(listOf(3, 2, 0), tv.asked)
     }
@@ -115,7 +183,7 @@ class DisplayModeHoldTest {
     @Test
     fun `a next video that fits the TV's own mode gives it back`() {
         play(23.976f)
-        hold.leave()
+        leave()
         play(60f)
         assertEquals(listOf(3, 0), tv.asked)
         assertEquals("Restored 60 Hz: 60.0 fps fits it", log.last())
@@ -126,7 +194,7 @@ class DisplayModeHoldTest {
     @Test
     fun `standby or the app leaving the screen within that time gives the TV's own mode back at once`() {
         play(23.976f)
-        hold.leave()
+        leave()
         pass(2_000)
         hold.stopped()
         assertEquals(listOf(3, 0), tv.asked)
@@ -150,7 +218,7 @@ class DisplayModeHoldTest {
     @Test
     fun `the setting turned off within that time gives the TV's own mode back at once`() {
         play(23.976f)
-        hold.leave()
+        leave()
         hold.settingChanged()
         assertEquals(listOf(3, 0), tv.asked)
         assertEquals("Restored 60 Hz: Match frame rate was changed", log.last())
@@ -161,11 +229,11 @@ class DisplayModeHoldTest {
     @Test
     fun `a player opened with the setting off gives a held mode back, and never switches`() {
         play(23.976f)
-        hold.leave()
-        hold.show(tv, 23.976f, enabled = false)
+        leave()
+        hold.show(player, tv, 23.976f, enabled = false)
         assertEquals(listOf(3, 0), tv.asked)
-        hold.leave()
-        hold.show(tv, 25f, enabled = false)
+        leave()
+        hold.show(player, tv, 25f, enabled = false)
         pass(60_000)
         assertEquals(listOf(3, 0), tv.asked)
     }
@@ -173,7 +241,7 @@ class DisplayModeHoldTest {
     @Test
     fun `a video that fits the TV's own mode holds nothing`() {
         play(60f)
-        hold.leave()
+        leave()
         pass(60_000)
         assertEquals(emptyList<Int>(), tv.asked)
         assertEquals(emptyList<String>(), log)
