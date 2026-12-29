@@ -232,6 +232,14 @@ Desktop 1.11's rules (fluentfin-mpv `docs\SILO-PLAYBACK.md`), as the TV has them
   a transcode. Each subtitle as the inventory says (`embedded` inside the stream, a sidecar's URL loaded beside it,
   else burned in). The info panel's reasons are `decision_reason` and the transformations' names. A plan whose media
   would need the session's token is refused and its session stopped.
+- **Picture subtitles (TV 1.5.3, the owner's TV on a real Silo, 2026-12-28):** an `original_http` plan showed a picture
+  stream of the file itself with mode `render` and the entry's delivery `sidecar`, a file the TV can't read. The TV's
+  offer says `embedded_bitmap` for `original_http`, so such a stream is read from the played file (`Embedded`), found
+  by its place among the file's subtitle streams (`PlaybackSource.nixieFileSubtitles`: the version's tracks that are
+  not `external`, and the inventory's entries from `embedded`). A picture subtitle that is not in what plays is asked
+  for once more on the same session (`burnedIn`: a `track_change` whose offer has no `embedded_bitmap`); a refusal
+  ends in a start without the subtitle, and the player says so. Not yet seen on a real Silo: whether the entry's
+  `source` is `embedded` there, and what Silo answers to the second ask.
 - **Replans:** the player's `reopen` carries the session over (`carryOver`), and the next open of the title is
   `playback/{id}/replan`: `seek_reanchor` (a seek outside the plan's window, or a link about to run out),
   `track_change`, `quality_change` (the plan's highest rung within a stall's budget: Glacier's ladder doesn't carry

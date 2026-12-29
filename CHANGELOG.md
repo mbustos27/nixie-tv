@@ -24,6 +24,12 @@ versions, Glacier's release notes up to that version are kept as the base.
 
 ## [Unreleased]
 
+### Fixed
+- Silo: picture subtitles (PGS, VobSub, DVB) that are part of the file now show when the file plays as it is. 1.5.2
+  said "These subtitles can't be shown on this TV yet" at the start of such a title
+- Silo: when a picture subtitle is not part of what plays, Nixie now asks the server to draw it into the picture
+  before it says the subtitle can't be shown
+
 ## [1.5.2] - 2026-12-28
 
 ### Install

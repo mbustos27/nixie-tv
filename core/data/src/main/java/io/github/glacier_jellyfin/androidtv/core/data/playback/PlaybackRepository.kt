@@ -178,6 +178,12 @@ data class PlaybackSource(
      * title plays without it ([subtitleIndex] is null) and the player says so. Never set for a text subtitle.
      */
     val subtitleNotShown: Boolean = false,
+    /**
+     * Nixie (TV 1.5.3): the indexes of every subtitle stream inside the played file, in stream order, when the server
+     * names them (Silo, the original file). The player lists the file's streams so, also the ones [subtitles] delivers
+     * another way (Silo sends an embedded text stream as a file); null: the embedded ones of [subtitles], as before.
+     */
+    val nixieFileSubtitles: List<Int>? = null,
 ) {
     /** A Live TV channel: no end, no resume point. */
     val live: Boolean get() = liveStreamId != null
@@ -188,8 +194,11 @@ data class PlaybackSource(
     /** Where [index] sits among the audio tracks inside the file, which is how Media3 lists them. */
     fun audioOrdinal(index: Int): Int? = embeddedOrdinal(index, audioTracks.map { it.index })
 
-    fun subtitleOrdinal(index: Int): Int? =
-        embeddedOrdinal(index, subtitles.filter { it.delivery == SubtitleDelivery.Embedded }.map { it.track.index })
+    fun subtitleOrdinal(index: Int): Int? = embeddedOrdinal(
+        index,
+        // Nixie (TV 1.5.3): among all of the file's subtitle streams, when the server names them
+        nixieFileSubtitles ?: subtitles.filter { it.delivery == SubtitleDelivery.Embedded }.map { it.track.index },
+    )
 }
 
 /** The file on the server, for the player's info sheet. */
@@ -1722,8 +1731,24 @@ class PlaybackRepository @Inject constructor(
             runCatching { android.os.Build.VERSION.RELEASE }.getOrNull(),
         )
         val ask = SiloOpen(itemId, startMs, audioIndex, subtitleIndex, versionId, offer, currentBudget())
+        // Nixie (TV 1.5.3): a plan that shows a picture subtitle as a separate file, which the TV can't read (one
+        // inside the original file is read from there: SiloPlaySources). The first offer said the TV shows picture
+        // subtitles from inside a file, and Silo planned on that. So the same session is asked once more with an offer
+        // that shows none on the TV: Silo burns it in, or says it can't (below), or plans the file again (said).
+        var burnAsked = false
         return try {
-            nixieSilo.open(silo, ask)
+            val first = nixieSilo.open(silo, ask)
+            // an offer that already showed none (the burn-in setting) has nothing new to say
+            if (!first.subtitleNotShown || playback.subtitleBurnIn != SubtitleBurnIn.Auto) return first
+            burnAsked = true
+            val burn = SiloPlayOffers.of(
+                capabilities.capabilities.forSettings(playback),
+                SubtitleBurnIn.PictureFormats,
+                playback.maxBitrate.bitsPerSecond,
+                requireSession().api.clientInfo.version,
+                runCatching { android.os.Build.VERSION.RELEASE }.getOrNull(),
+            )
+            nixieSilo.burnedIn(first, ask.copy(offer = burn))
         } catch (e: SiloPlayRefused) {
             // Nixie (TV 1.5.2): Silo can't burn the subtitle in (pictures it has only as a file). The title plays
             // without it, once, and the player says so; any other refusal, and a second one, stays a refusal. A v3
@@ -1731,7 +1756,8 @@ class PlaybackRepository @Inject constructor(
             // subtitle and leaves the choice to Silo. Should Silo then pick the refused one itself, it refuses again,
             // and that is the play's failure (the failure card): nothing is asked a third time.
             val wanted = subtitleIndex == null || subtitleIndex >= 0
-            if (e.reason != SubtitleDeliveries.SILO_CANNOT_BURN || !wanted) throw e
+            // Nixie (TV 1.5.3): the same after any refusal of the burn-in asked above: its session is stopped
+            if ((e.reason != SubtitleDeliveries.SILO_CANNOT_BURN && !burnAsked) || !wanted) throw e
             Log.w(TAG, "Silo can't burn the subtitle in (${e.reason}): playing without it")
             nixieSilo.open(silo, ask.copy(subtitleIndex = NO_SUBTITLES)).copy(subtitleNotShown = true)
         }

@@ -194,7 +194,107 @@ class SiloPlayRepositoryTest {
 
         assertTrue(source.subtitleNotShown)
         assertNull(source.subtitleIndex)
-        assertEquals("asked once: Silo has the TV's limits already", 1, rig.fake.starts.size)
+        // TV 1.5.3: asked once more, on the same session, with an offer that shows no picture subtitles on the TV
+        assertEquals(1, rig.fake.starts.size)
+        assertEquals(1, rig.fake.sessions.getValue(source.playSessionId!!).replans.size)
+    }
+
+    // TV 1.5.3 (the owner's TV against a real Silo, 2026-12-28): the original file plays (original_http) and the
+    // subtitle Silo shows by itself (plan mode "render") is a picture stream of that file, listed as a sidecar. 1.5.2
+    // said "can't be shown" at the start. Glacier's 3 and 4 are the streams inside the file, Silo's ordinals 1 and 2.
+
+    private fun insideAsSidecars(first: String, second: String? = null) {
+        rig.fake.embeddedCodec = first
+        rig.fake.secondEmbeddedCodec = second
+        rig.fake.embeddedMode = "render"
+        rig.fake.embeddedDelivery = "sidecar"
+    }
+
+    @Test
+    fun `a picture subtitle of the original file that Silo lists as a sidecar is read from the file`() = runBlocking {
+        insideAsSidecars("hdmv_pgs_subtitle")
+        rig.fake.defaultSubtitle = 1
+        val source = repository(rig.signIn()).open(film, 0, audioIndex = null, subtitleIndex = null, versionId = null)
+
+        assertEquals(PlaybackMethod.DirectPlay, source.method)
+        assertEquals("the one Silo shows", 3, source.subtitleIndex)
+        assertFalse(source.subtitleNotShown)
+        val inside = source.subtitles.filter { it.track.index != 5 }
+        assertEquals(listOf(SubtitleDelivery.Embedded, SubtitleDelivery.Embedded), inside.map { it.delivery })
+        assertEquals("no file is side-loaded for them", listOf(null, null), inside.map { it.url })
+        assertEquals(0, source.subtitleOrdinal(3))
+        assertEquals(1, source.subtitleOrdinal(4))
+        assertEquals("nothing is asked twice", 1, rig.fake.starts.size)
+        assertTrue(rig.fake.sessions.getValue(source.playSessionId!!).replans.isEmpty())
+    }
+
+    @Test
+    fun `its place among the file's streams counts the text ones Silo sends as files`() = runBlocking {
+        insideAsSidecars("subrip", second = "hdmv_pgs_subtitle")
+        val source = repository(rig.signIn()).open(film, 0, audioIndex = null, subtitleIndex = 4, versionId = null)
+
+        assertEquals(4, source.subtitleIndex)
+        assertEquals(SubtitleDelivery.External, source.subtitles.single { it.track.index == 3 }.delivery)
+        assertEquals(SubtitleDelivery.Embedded, source.subtitles.single { it.track.index == 4 }.delivery)
+        assertEquals("the second subtitle stream of the file, as Media3 lists them", 1, source.subtitleOrdinal(4))
+    }
+
+    @Test
+    fun `subtitles kept off ask for none, and nothing is said`() = runBlocking {
+        rig.fake.sidecarCodec = "hdmv_pgs_subtitle"
+        rig.fake.defaultSubtitle = 0
+        val source = repository(rig.signIn()).open(film, 0, audioIndex = null, subtitleIndex = -1, versionId = null)
+
+        assertNull(source.subtitleIndex)
+        assertFalse(source.subtitleNotShown)
+        assertEquals(1, rig.fake.starts.size)
+        assertTrue(rig.fake.sessions.getValue(source.playSessionId!!).replans.isEmpty())
+    }
+
+    // Not the original file (a remux over HLS carries no subtitles inside): the stream is asked for again on the same
+    // session, with an offer that shows no picture subtitles on the TV, so Silo burns it in or says it can't.
+
+    private fun bitmapOffers(request: kotlinx.serialization.json.JsonObject): List<String> =
+        (request.getValue("client_playback_context") as kotlinx.serialization.json.JsonObject)
+            .getValue("deliveries").let { it as kotlinx.serialization.json.JsonObject }.values.flatMap { delivery ->
+                val subtitles = (delivery as kotlinx.serialization.json.JsonObject).getValue("subtitles")
+                    as kotlinx.serialization.json.JsonObject
+                listOf("embedded_bitmap", "sidecar_bitmap").map { subtitles.getValue(it).jsonPrimitive.content }
+            }
+
+    @Test
+    fun `a picture subtitle that is not in the played stream is asked for again as a burn-in, and shows`() =
+        runBlocking {
+            insideAsSidecars("hdmv_pgs_subtitle")
+            rig.fake.delivery = SiloDeliveries.REMUX_HLS
+            rig.fake.defaultSubtitle = 1
+            rig.fake.withoutBitmap = SiloPlayFake.SIDECAR_BURN
+            val playback = repository(rig.signIn())
+            val source = playback.open(film, 0, audioIndex = null, subtitleIndex = null, versionId = null)
+
+            assertEquals(3, source.subtitleIndex)
+            assertFalse(source.subtitleNotShown)
+            assertEquals(SubtitleDelivery.BurnIn, source.subtitles.single { it.track.index == 3 }.delivery)
+            assertEquals("the same session", 1, rig.fake.starts.size)
+            val replan = rig.fake.sessions.getValue(source.playSessionId!!).replans.single()
+            assertEquals(SiloReplans.TRACK, replan.getValue("operation").jsonPrimitive.content)
+            assertEquals("no picture subtitles offered", setOf("false"), bitmapOffers(replan).toSet())
+            assertTrue("the first ask offered them inside a file", "true" in bitmapOffers(rig.fake.starts.single()))
+        }
+
+    @Test
+    fun `Silo refuses that burn-in - the title plays without the subtitle, and says so`() = runBlocking {
+        insideAsSidecars("hdmv_pgs_subtitle")
+        rig.fake.delivery = SiloDeliveries.REMUX_HLS
+        rig.fake.defaultSubtitle = 1
+        rig.fake.withoutBitmap = SiloPlayFake.SIDECAR_REFUSE
+        val source = repository(rig.signIn()).open(film, 0, audioIndex = null, subtitleIndex = null, versionId = null)
+
+        assertTrue(source.subtitleNotShown)
+        assertNull(source.subtitleIndex)
+        assertEquals("the first start, its refused burn-in, then one start more", 2, rig.fake.starts.size)
+        waitFor("the first session is stopped") { rig.fake.sessions.values.count { !it.stopped } == 1 }
+        assertFalse(rig.fake.sessions.getValue(source.playSessionId!!).stopped)
     }
 
     // The review: only a picture subtitle that comes as a separate file can't show. One inside the file is drawn by the

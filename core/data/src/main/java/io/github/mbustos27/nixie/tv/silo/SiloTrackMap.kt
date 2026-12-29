@@ -64,6 +64,12 @@ class SiloTrackMap(val version: SiloWatchVersion) {
         return last + 1 + (ordinal - combined.size)
     }
 
+    /**
+     * TV 1.5.3: the Glacier indexes of the subtitle streams inside the file itself, in stream order: how a player that
+     * plays the original file lists them.
+     */
+    fun fileSubtitles(): List<Int> = subtitles.filter { !it.second }.map { it.first }.sorted()
+
     /** Silo's id of a track. */
     fun trackId(kind: String, ordinal: Int): String = "file:$fileId:$kind:$ordinal"
 
