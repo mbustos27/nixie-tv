@@ -24,6 +24,12 @@ versions, Glacier's release notes up to that version are kept as the base.
 
 ## [Unreleased]
 
+### Improved
+- Match frame rate: fewer black screens. After you leave a video the TV stays at the video's frame rate for 12
+  seconds. If the next video has the same frame rate, the screen does not go black at all; if it has another, the TV
+  switches once. Nixie's own pages move a little less smoothly during those seconds. The TV goes back at once when
+  you leave Nixie, when it goes to standby, and when you turn the setting off
+
 ### Fixed
 - Silo: picture subtitles (PGS, VobSub, DVB) that are part of the file now show when the file plays as it is. 1.5.2
   said "These subtitles can't be shown on this TV yet" at the start of such a title

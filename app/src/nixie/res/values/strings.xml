@@ -39,4 +39,8 @@
          problem, tv-1.0-r1) or whoever helps them; never Glacier's tracker. -->
     <string name="diag_share_step_attach">The browser saves the log as a text file. Attach it to a report (Settings › System › Diagnostics › Report a problem), or share it with whoever helps you with Nixie</string>
     <string name="player_error_log_body">Scan the code on the same network to save the log, then share it with whoever helps you with Nixie.</string>
+    <!-- Nixie (TV 1.5.3): the video's picture mode is kept for a few seconds after the player closes, so leaving a
+         title and starting the next one is not two black screens. -->
+    <string name="settings_match_frame_rate_sub">The TV switches to the frame rate of the video while it plays, and back a few seconds after you leave the player. Films run smoothly. The screen may go black for a moment.</string>
+    <string name="settings_match_frame_rate_sub_fire_tv">The TV switches to the frame rate of the video while it plays, and back a few seconds after you leave the player. Films run smoothly. On Fire TV, also turn on “Match Original Frame Rate” under Display &amp; Sounds › Display.</string>
 </resources>

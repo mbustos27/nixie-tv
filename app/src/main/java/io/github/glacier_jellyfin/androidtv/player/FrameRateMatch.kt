@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.core.content.ContextCompat
 import io.github.glacier_jellyfin.androidtv.core.log.Log
+import io.github.mbustos27.nixie.tv.play.NixieFrameRate
 import kotlin.math.abs
 
 /** One picture mode of the TV, as far as matching cares. */
@@ -50,6 +51,8 @@ private fun Display.Mode.spec() = DisplayModeSpec(modeId, physicalWidth, physica
  */
 @Composable
 internal fun MatchFrameRate(fps: Float?, enabled: Boolean) {
+    // Nixie (TV 1.5.3): the mode is held for a short time after the player closes (DisplayModeHold)
+    if (NixieFrameRate.matches(fps, enabled)) return
     val activity = LocalActivity.current ?: return
     DisposableEffect(activity, fps, enabled) {
         val window = activity.window
