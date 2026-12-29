@@ -56,9 +56,10 @@ internal object SubtitleDeliveries {
      * A Silo inventory entry's delivery. [shown] with [mode]: the plan shows this one, that way. [address]: the sidecar's
      * address made absolute, null when it has none. [hls]: the plan's stream is HLS, which carries no subtitles inside.
      *
-     * TV 1.5.3: [inFile]: the original file is what plays and this subtitle is one of its own streams. Silo lists such
-     * a stream as a sidecar too (the live Silo: plan mode "render"), which for pictures is a file the TV can't read;
-     * the stream itself is in the file the player has, so a picture one is read from there. Text keeps Silo's file.
+     * TV 1.5.3: [inFile]: the original file is what plays, so this subtitle may be one of its own streams. Silo lists
+     * such a stream as a sidecar too (the live Silo: plan mode "render"), which for pictures is a file the TV can't
+     * read; the stream itself is in the file the player has, so the player looks for a picture one there
+     * ([NixieFilePicture]). Text keeps Silo's file.
      */
     @Suppress("LongParameterList")
     fun silo(
@@ -146,7 +147,7 @@ internal object SubtitleDeliveries {
         return "${rows.size} subtitle tracks" + (if (rows.isEmpty()) "" else " ($kinds)") + "; showing: $shown" +
             when {
                 notShown -> ", which this TV can't show"
-                fromFile -> ", read from inside the played file"
+                fromFile -> ", looked for inside the played file"
                 else -> ""
             }
     }

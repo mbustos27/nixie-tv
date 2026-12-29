@@ -189,6 +189,13 @@ class SiloPlay internal constructor(
     @Volatile var freshExpiresMs: Long? = null
         internal set
 
+    /**
+     * TV 1.5.3: the player could not reach a picture subtitle inside the played file: from here this play's picture
+     * subtitles are asked for as burn-ins, and none is read from the file.
+     */
+    @Volatile var burnPictures: Boolean = false
+        internal set
+
     /** The next carried replan's operation, when the player's reason is known (a seek, a link, a failure). */
     @Volatile internal var hint: String? = null
 

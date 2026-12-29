@@ -81,6 +81,7 @@ import io.github.mbustos27.nixie.tv.data.skips.SkipChain
 import io.github.mbustos27.nixie.tv.data.skips.SkipSources
 import io.github.mbustos27.nixie.tv.jellyfin.ServerBusyException
 import io.github.mbustos27.nixie.tv.play.EarlyEnd
+import io.github.mbustos27.nixie.tv.play.FilePictureSubtitles
 import io.github.mbustos27.nixie.tv.play.NEIGHBOUR_RETRY_MS
 import io.github.mbustos27.nixie.tv.play.PlayKeys
 import io.github.mbustos27.nixie.tv.play.PlayerReturn
@@ -1846,8 +1847,10 @@ class PlayerViewModel @Inject constructor(
         }
         val subtitle = current.subtitles.firstOrNull { it.track.index == _state.value.subtitleIndex }
         when (subtitle?.delivery) {
-            SubtitleDelivery.Embedded -> current.subtitleOrdinal(subtitle.track.index)
-                ?.let { TrackControl.selectEmbeddedText(player, it) }
+            // Nixie (TV 1.5.3): a picture subtitle of the played file is found among the player's picture tracks
+            SubtitleDelivery.Embedded -> if (!nixieFilePicture(player, current, subtitle.track.index)) {
+                current.subtitleOrdinal(subtitle.track.index)?.let { TrackControl.selectEmbeddedText(player, it) }
+            }
 
             SubtitleDelivery.External -> TrackControl.selectExternalText(player, subtitle.track.index)
 
@@ -1856,6 +1859,47 @@ class PlayerViewModel @Inject constructor(
         }
         return true
     }
+
+    /**
+     * Nixie (TV 1.5.3): the subtitle [index] is a picture one (PGS, VobSub, DVB) of a title whose original file plays
+     * ([PlaybackSource.nixieFilePictures]): matched to the picture tracks the player found in the file and selected
+     * there ([FilePictureSubtitles]). When the player lists no fitting track, the title opens again with the subtitle
+     * asked for as a burn-in (Silo, once per play); when that can't be asked, the title plays without it and the
+     * player says so. False: not such a subtitle, Glacier's rule applies.
+     */
+    private fun nixieFilePicture(
+        player: Player,
+        current: PlaybackSource,
+        index: Int,
+    ): Boolean {
+        val pictures = current.nixieFilePictures?.takeIf { list -> list.any { it.index == index } } ?: return false
+        val key = current.playSessionId to index
+        val match = FilePictureSubtitles.select(player, pictures, index)
+        if (match != null) {
+            if (nixieFilePictureSaid != key) {
+                Log.i(
+                    TAG,
+                    "Subtitles: read from the file, found by ${match.rule} (${FilePictureSubtitles.counts(player)})",
+                )
+            }
+            nixieFilePictureSaid = key
+            return true
+        }
+        if (nixieFilePictureSaid == key) return true
+        nixieFilePictureSaid = key
+        Log.w(TAG, "Subtitles: no rule found it in the file (${FilePictureSubtitles.counts(player)})")
+        if (playback.nixieSilo.burnPictures(current)) {
+            nixiePicked = null
+            reopen(audio = _state.value.audioIndex, subtitle = index)
+        } else {
+            TrackControl.disableText(player)
+            viewModelScope.launch { _events.send(UiEvent.Toast(R.string.nixie_subtitles_not_shown)) }
+        }
+        return true
+    }
+
+    /** Nixie (TV 1.5.3): the play and subtitle [nixieFilePicture] last logged or gave up on, said once. */
+    private var nixieFilePictureSaid: Pair<String?, Int>? = null
 
     private fun remember(audio: Int?, subtitle: Int?) {
         trackSelections.set(itemId, TrackSelection(audio, subtitle, versionId))

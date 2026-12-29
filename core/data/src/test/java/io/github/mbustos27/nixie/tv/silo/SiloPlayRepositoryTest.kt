@@ -119,6 +119,7 @@ class SiloPlayRepositoryTest {
     @Test
     fun `a picture sidecar is listed as burned in, never as a file`() = runBlocking {
         rig.fake.sidecarCodec = "hdmv_pgs_subtitle"
+        rig.fake.delivery = SiloDeliveries.REMUX_PROGRESSIVE // not the original file (1.5.3: there the player looks)
         val source = repository(rig.signIn()).open(film, 0, audioIndex = null, subtitleIndex = null, versionId = null)
 
         val picture = source.subtitles.single { it.track.index == 5 }
@@ -190,6 +191,7 @@ class SiloPlayRepositoryTest {
     @Test
     fun `a plan that shows a picture sidecar as a file - said, and marked off`() = runBlocking {
         rig.fake.sidecarCodec = "hdmv_pgs_subtitle"
+        rig.fake.delivery = SiloDeliveries.REMUX_HLS // not the original file (1.5.3: there the player looks)
         val source = repository(rig.signIn()).open(film, 0, audioIndex = null, subtitleIndex = 5, versionId = null)
 
         assertTrue(source.subtitleNotShown)
@@ -249,6 +251,147 @@ class SiloPlayRepositoryTest {
         assertFalse(source.subtitleNotShown)
         assertEquals(1, rig.fake.starts.size)
         assertTrue(rig.fake.sessions.getValue(source.playSessionId!!).replans.isEmpty())
+    }
+
+    // The review (M1): what a real Silo says about where a subtitle comes from is not known, so nothing rests on it.
+    // Whenever the original file plays, every picture subtitle is one the player looks for among the file's tracks.
+
+    @Test
+    fun `on the original file every picture subtitle is looked for in the file, whatever Silo says of its source`() =
+        runBlocking {
+            insideAsSidecars("hdmv_pgs_subtitle")
+            rig.fake.embeddedSource = "stored"
+            rig.fake.sidecarCodec = "dvd_subtitle" // Silo calls this one external, and the file's list a sidecar
+            rig.fake.defaultSubtitle = 1
+            val playback = repository(rig.signIn())
+            val source = playback.open(film, 0, audioIndex = null, subtitleIndex = null, versionId = null)
+
+            assertEquals(3, source.subtitleIndex)
+            assertFalse(source.subtitleNotShown)
+            assertEquals(
+                listOf(SubtitleDelivery.Embedded, SubtitleDelivery.Embedded, SubtitleDelivery.Embedded),
+                source.subtitles.map { it.delivery },
+            )
+            val pictures = source.nixieFilePictures!!
+            assertEquals(listOf(3, 4, 5), pictures.map { it.index })
+            assertEquals(listOf("eng", "ger", "spa"), pictures.map { it.language })
+            assertEquals(
+                "the plan's stream_index, where it gives one",
+                listOf(3, 4, null),
+                pictures.map { it.streamIndex },
+            )
+            assertEquals("the hint is only a hint", listOf(true, true, false), pictures.map { it.hinted })
+            assertEquals(1, rig.fake.starts.size)
+        }
+
+    @Test
+    fun `text subtitles and other streams are not such candidates`() = runBlocking {
+        insideAsSidecars("subrip", second = "hdmv_pgs_subtitle")
+        val playback = repository(rig.signIn())
+        val original = playback.open(film, 0, audioIndex = null, subtitleIndex = null, versionId = null)
+        assertEquals(listOf(4), original.nixieFilePictures!!.map { it.index })
+        playback.discard(original)
+
+        rig.fake.delivery = SiloDeliveries.REMUX_HLS
+        val remux = playback.open(film, 0, audioIndex = null, subtitleIndex = null, versionId = null)
+        assertNull("only the original file has its own streams", remux.nixieFilePictures)
+    }
+
+    // The review (M2): the burn-in ask is an extra. Whatever goes wrong with it, the title plays without the
+    // subtitle from the same position and says so, as 1.5.2 did.
+
+    @Test
+    fun `an error on the burn-in ask does not end the play`() = runBlocking {
+        insideAsSidecars("hdmv_pgs_subtitle")
+        rig.fake.delivery = SiloDeliveries.REMUX_HLS
+        rig.fake.defaultSubtitle = 1
+        rig.fake.failNext("replan", FakeSilo.problem(422, "invalid_request"))
+        val playback = repository(rig.signIn())
+        val source = playback.open(film, 42_000, audioIndex = null, subtitleIndex = null, versionId = null)
+
+        assertTrue(source.subtitleNotShown)
+        assertNull(source.subtitleIndex)
+        assertEquals("the first start, then one more", 2, rig.fake.starts.size)
+        assertEquals(
+            "from the same position",
+            "42.0",
+            rig.fake.starts.last().getValue("start_position").jsonPrimitive.content,
+        )
+        waitFor("the first session is stopped") { rig.fake.sessions.values.count { !it.stopped } == 1 }
+    }
+
+    @Test
+    fun `the same when the player asked for the burn-in and the ask fails`() = runBlocking {
+        insideAsSidecars("hdmv_pgs_subtitle")
+        rig.fake.defaultSubtitle = 1
+        val playback = repository(rig.signIn())
+        val first = playback.open(film, 0, audioIndex = null, subtitleIndex = null, versionId = null)
+        assertTrue(playback.nixieSilo.burnPictures(first))
+        assertTrue(playback.nixieSilo.carryOver(first, 9_000))
+        rig.fake.failNext("replan", FakeSilo.problem(422, "invalid_request"))
+        val source = playback.open(film, 9_000, audioIndex = null, subtitleIndex = 3, versionId = null)
+
+        assertTrue(source.subtitleNotShown)
+        assertNull(source.subtitleIndex)
+        assertEquals(2, rig.fake.starts.size)
+    }
+
+    // The review (a): Silo may answer the burn-in ask with a plan that shows no subtitle. That is "not shown" too:
+    // said, and never taken for the viewer turning subtitles off.
+
+    @Test
+    fun `a burn-in ask answered with no subtitle is said, not taken for subtitles off`() = runBlocking {
+        insideAsSidecars("hdmv_pgs_subtitle")
+        rig.fake.delivery = SiloDeliveries.REMUX_HLS
+        rig.fake.defaultSubtitle = 1
+        rig.fake.withoutBitmap = SiloPlayFake.SIDECAR_OFF
+        val source = repository(rig.signIn()).open(film, 0, audioIndex = null, subtitleIndex = null, versionId = null)
+
+        assertNull(source.subtitleIndex)
+        assertTrue(source.subtitleNotShown)
+        assertEquals(1, rig.fake.starts.size)
+    }
+
+    // The player may not list the file's picture track after all (it tells: burnPictures). Then, and only then, the
+    // subtitle is asked for as a burn-in, on the same session.
+
+    @Test
+    fun `a file's picture subtitle the player can't reach is asked for as a burn-in, once`() = runBlocking {
+        insideAsSidecars("hdmv_pgs_subtitle")
+        rig.fake.defaultSubtitle = 1
+        rig.fake.withoutBitmap = SiloPlayFake.SIDECAR_BURN
+        val playback = repository(rig.signIn())
+        val first = playback.open(film, 0, audioIndex = null, subtitleIndex = null, versionId = null)
+        assertEquals(SubtitleDelivery.Embedded, first.subtitles.single { it.track.index == 3 }.delivery)
+
+        assertTrue(playback.nixieSilo.burnPictures(first))
+        assertFalse("only once for a play", playback.nixieSilo.burnPictures(first))
+        assertTrue(playback.nixieSilo.carryOver(first, 9_000))
+        val source = playback.open(film, 9_000, audioIndex = null, subtitleIndex = 3, versionId = null)
+
+        assertEquals(3, source.subtitleIndex)
+        assertFalse(source.subtitleNotShown)
+        assertEquals(SubtitleDelivery.BurnIn, source.subtitles.single { it.track.index == 3 }.delivery)
+        assertEquals(1, rig.fake.starts.size)
+        val replan = rig.fake.sessions.getValue(source.playSessionId!!).replans.single()
+        assertEquals(SiloReplans.TRACK, replan.getValue("operation").jsonPrimitive.content)
+        assertEquals("no picture subtitles offered", setOf("false"), bitmapOffers(replan).toSet())
+    }
+
+    @Test
+    fun `Silo plans the file again for it - said, and nothing more is asked`() = runBlocking {
+        insideAsSidecars("hdmv_pgs_subtitle")
+        rig.fake.defaultSubtitle = 1
+        val playback = repository(rig.signIn())
+        val first = playback.open(film, 0, audioIndex = null, subtitleIndex = null, versionId = null)
+        assertTrue(playback.nixieSilo.burnPictures(first))
+        assertTrue(playback.nixieSilo.carryOver(first, 9_000))
+        val source = playback.open(film, 9_000, audioIndex = null, subtitleIndex = 3, versionId = null)
+
+        assertTrue(source.subtitleNotShown)
+        assertNull("not selected from the file a second time", source.subtitleIndex)
+        assertEquals(1, rig.fake.starts.size)
+        assertEquals(1, rig.fake.sessions.getValue(source.playSessionId!!).replans.size)
     }
 
     // Not the original file (a remux over HLS carries no subtitles inside): the stream is asked for again on the same

@@ -93,13 +93,17 @@ class SiloPlayFake(private val silo: FakeSilo) {
     /** TV 1.5.3: the codec of the second subtitle inside the file (Glacier's 4), when it differs from the first's. */
     @Volatile var secondEmbeddedCodec: String? = null
 
+    /** TV 1.5.3: the inventory's source word for the two subtitles inside the file (a real Silo's is not known). */
+    @Volatile var embeddedSource = "embedded"
+
     /** TV 1.5.3: the subtitle (Silo's combined ordinal) Silo shows by itself at a start that names none. */
     @Volatile var defaultSubtitle: Int? = null
 
     /**
      * TV 1.5.3: what Silo does with a picture subtitle once the request says the TV shows no picture subtitles by
      * itself (no delivery offers embedded_bitmap or sidecar_bitmap): [SIDECAR_FILE] plans as before (the offer is not
-     * looked at), [SIDECAR_BURN] burns it in, [SIDECAR_REFUSE] ends the request with subtitle_burn_in_source_unsupported.
+     * looked at), [SIDECAR_BURN] burns it in, [SIDECAR_REFUSE] ends the request with subtitle_burn_in_source_unsupported, [SIDECAR_OFF]
+     * plans the title with no subtitle.
      */
     @Volatile var withoutBitmap = SIDECAR_FILE
 
@@ -350,12 +354,13 @@ class SiloPlayFake(private val silo: FakeSilo) {
         val inventory = listOf(
             // Silo's combined order: the sidecar first, then the embedded ones
             """{"track_id":"file:$fileId:subtitle:0","combined_index":0,"source":"external","codec":"$sidecarCodec","language":"spa","label":"Español","forced":false,"default":false,"hearing_impaired":false,"delivery":"sidecar","url":"/api/v2/stream/${play.id}/subtitles/0?file_id=$fileId&embedded_stream_index=0"}""",
-            """{"track_id":"file:$fileId:subtitle:1","combined_index":1,"source":"embedded","codec":"$embeddedCodec","language":"eng","label":"English","forced":false,"default":false,"hearing_impaired":false,"delivery":"$inside","stream_index":3,"url":"/api/v2/stream/${play.id}/subtitles/1?file_id=$fileId&embedded_stream_index=1"}""",
-            """{"track_id":"file:$fileId:subtitle:2","combined_index":2,"source":"embedded","codec":"${secondEmbeddedCodec ?: embeddedCodec}","language":"ger","label":"Deutsch","forced":false,"default":false,"hearing_impaired":false,"delivery":"$inside","stream_index":4,"url":"/api/v2/stream/${play.id}/subtitles/2?file_id=$fileId&embedded_stream_index=2"}""",
+            """{"track_id":"file:$fileId:subtitle:1","combined_index":1,"source":"$embeddedSource","codec":"$embeddedCodec","language":"eng","label":"English","forced":false,"default":false,"hearing_impaired":false,"delivery":"$inside","stream_index":3,"url":"/api/v2/stream/${play.id}/subtitles/1?file_id=$fileId&embedded_stream_index=1"}""",
+            """{"track_id":"file:$fileId:subtitle:2","combined_index":2,"source":"$embeddedSource","codec":"${secondEmbeddedCodec ?: embeddedCodec}","language":"ger","label":"Deutsch","forced":false,"default":false,"hearing_impaired":false,"delivery":"$inside","stream_index":4,"url":"/api/v2/stream/${play.id}/subtitles/2?file_id=$fileId&embedded_stream_index=2"}""",
         )
         val asked = withoutBitmap == SIDECAR_BURN && noBitmap && picture(tracks.second)
         val burned = (burnIn && tracks.second == null) || (sidecarAnswer == SIDECAR_BURN && tracks.second == 0) || asked
-        val sub = tracks.second ?: 0.takeIf { burned }
+        val off = withoutBitmap == SIDECAR_OFF && noBitmap && picture(tracks.second)
+        val sub = (tracks.second ?: 0.takeIf { burned }).takeIf { !off }
         val subtitle = if (burned) {
             """{"mode":"burn_in","track_id":"file:$fileId:subtitle:$sub","inventory":[${inventory.joinToString(
                 ",",
@@ -401,6 +406,7 @@ class SiloPlayFake(private val silo: FakeSilo) {
         const val SIDECAR_FILE = "file"
         const val SIDECAR_BURN = "burn"
         const val SIDECAR_REFUSE = "refuse"
+        const val SIDECAR_OFF = "off"
         const val CANNOT_BURN = "subtitle_burn_in_source_unsupported"
     }
 }

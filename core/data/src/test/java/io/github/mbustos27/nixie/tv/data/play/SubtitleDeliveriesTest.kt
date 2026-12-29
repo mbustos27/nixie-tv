@@ -195,7 +195,7 @@ class SubtitleDeliveriesTest {
         )
         assertEquals(
             "1 subtitle tracks (1x picture sidecar from embedded (plan: render) -> Embedded); " +
-                "showing: picture sidecar from embedded (plan: render) -> Embedded, read from inside the played file",
+                "showing: picture sidecar from embedded (plan: render) -> Embedded, looked for inside the played file",
             SubtitleDeliveries.describe(rows, notShown = false, fromFile = true),
         )
     }

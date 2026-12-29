@@ -14,6 +14,7 @@ import io.github.glacier_jellyfin.androidtv.core.data.playback.SourceFile
 import io.github.glacier_jellyfin.androidtv.core.data.playback.SourceVideo
 import io.github.glacier_jellyfin.androidtv.core.data.playback.SubtitleDelivery
 import io.github.glacier_jellyfin.androidtv.core.log.Log
+import io.github.mbustos27.nixie.tv.data.play.NixieFilePicture
 import io.github.mbustos27.nixie.tv.data.play.SubtitleDeliveries
 import io.github.mbustos27.nixie.tv.subtitles.PictureSubtitles
 import java.net.URI
@@ -68,6 +69,7 @@ internal object SiloPlaySources {
             subtitleIndex = shown.index.takeIf { !notShown },
             subtitleNotShown = notShown,
             nixieFileSubtitles = inFile,
+            nixieFilePictures = filePictures(play, subtitles),
             audioTracks = tracks.audioTracks(),
             subtitles = subtitles,
             file = fileOf(plan, tracks, method, hls),
@@ -105,7 +107,7 @@ internal object SiloPlaySources {
         val index = shownSubtitle(play)?.takeIf { shown -> subtitles.any { it.track.index == shown } }
             ?: return Shown(null, notShown = false, fromFile = false)
         val entry = shownEntry(plan)
-        val inFile = entry != null && inFile(play, entry)
+        val inFile = entry != null && original(play)
         // TV 1.5.2: the plan shows a picture subtitle as a separate file, which the TV can't read: not shown, and said
         // so. Judged by the entry's delivery: one inside the file shows as before, whatever the plan's mode word.
         val shows = SubtitleDeliveries.siloShows(
@@ -122,12 +124,28 @@ internal object SiloPlaySources {
     }
 
     /**
-     * TV 1.5.3: [entry] is a subtitle stream of the file itself, and that file is what plays (`original_http`): the
-     * inventory says so (its source `embedded`), or the file's own track list does.
+     * TV 1.5.3: the original file is what plays (`original_http`), so a picture subtitle may be one of its own
+     * streams, and the player looks for it there (the review, M1: nothing rests on what Silo says of its source). Not
+     * once the player found none ([SiloPlay.burnPictures]).
      */
-    private fun inFile(play: SiloPlay, entry: SiloSubtitleEntry): Boolean =
-        play.plan.delivery == SiloDeliveries.ORIGINAL && !hls(play.plan) && entry.combinedIndex >= 0 &&
-            play.tracks.subtitleIndex(entry.combinedIndex) in fileSubtitles(play)
+    private fun original(play: SiloPlay): Boolean =
+        !play.burnPictures && play.plan.delivery == SiloDeliveries.ORIGINAL && !hls(play.plan)
+
+    /** TV 1.5.3: the picture subtitles the player looks for in the file, by index; null when it has none to look for. */
+    private fun filePictures(play: SiloPlay, subtitles: List<PlaybackSubtitle>): List<NixieFilePicture>? {
+        if (!original(play)) return null
+        val hinted = fileSubtitles(play)
+        val entries = play.plan.subtitle?.inventory.orEmpty().filter { it.combinedIndex >= 0 }
+            .associateBy { play.tracks.subtitleIndex(it.combinedIndex) }
+        // the plan's entry names the codec (the file's own track list may not)
+        return subtitles.filter { it.delivery == SubtitleDelivery.Embedded }.mapNotNull { subtitle ->
+            val index = subtitle.track.index
+            val entry = entries[index]
+            val picture = PictureSubtitles.isPicture(entry?.codec ?: subtitle.track.codec, entry?.url)
+            val language = entry?.language ?: subtitle.track.language
+            NixieFilePicture(index, language, entry?.streamIndex, index in hinted).takeIf { picture }
+        }.takeIf { it.isNotEmpty() }
+    }
 
     /**
      * TV 1.5.3: the Glacier indexes of every subtitle stream inside the file, in stream order (the file's own track
@@ -198,7 +216,7 @@ internal object SiloPlaySources {
                 entry.codec,
                 address,
                 hls,
-                inFile(play, entry),
+                original(play),
             )
             PlaybackSubtitle(
                 own[index] ?: trackOf(entry, index),
