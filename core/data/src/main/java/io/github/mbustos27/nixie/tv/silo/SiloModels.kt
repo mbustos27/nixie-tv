@@ -46,6 +46,9 @@ data class SiloCard(
     val genres: List<String> = emptyList(),
     @SerialName("content_rating") val contentRating: String? = null,
     @SerialName("rating_tmdb") val ratingTmdb: Double? = null,
+    /** The critics' score, 0 to 100, and the title's tags: what backs a rating ([SiloMade]). */
+    @SerialName("rating_rt_critic") val ratingCritics: Double? = null,
+    val keywords: List<String> = emptyList(),
     /** Minutes. */
     val runtime: Int? = null,
     @SerialName("duration_seconds") val durationSeconds: Double? = null,

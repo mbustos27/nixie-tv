@@ -84,6 +84,7 @@ import io.github.mbustos27.nixie.tv.detail.cardReturnPage
 import io.github.mbustos27.nixie.tv.detail.rememberCardReturn
 import io.github.mbustos27.nixie.tv.home.requestFocusWhenReady
 import io.github.mbustos27.nixie.tv.play.episodeCodeText
+import io.github.mbustos27.nixie.tv.silo.SiloMade
 
 private const val COLLECTION_BACKDROP = 740
 private const val TITLE_CLAMP = 22
@@ -96,6 +97,7 @@ fun CollectionDetail(
     viewModel: DetailViewModel,
 ) {
     val collection = details.item
+    val nixieMade = SiloMade.isMade(collection.id) // Nixie: one of Made by Nixie's
     val items = state.collectionItems
     // The header speaks of what is watched; music, people and the like in a collection only get their own rows.
     val watchable = items.filter { it.kind in WatchableInCollection }
@@ -157,7 +159,9 @@ fun CollectionDetail(
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
-                                        stringResource(R.string.collection_chip).uppercase(),
+                                        stringResource(
+                                            if (nixieMade) R.string.nixie_made else R.string.collection_chip, // Nixie
+                                        ).uppercase(),
                                         style = GlacierText.body(15, FontWeight.Bold).copy(letterSpacing = 0.09.em),
                                         // Nixie: text in a picked accent reads at 4.5:1 (asAccentText).
                                         color = accent.asAccentText(),
@@ -254,17 +258,27 @@ fun CollectionDetail(
                                         modifier = Modifier.focusRequester(playFocus),
                                     )
                                 }
-                                ActionButton(
-                                    onClick = viewModel::toggleFavorite,
-                                    icon = if (collection.isFavorite) GlacierIcons.HeartFilled else GlacierIcons.Heart,
-                                    on = collection.isFavorite,
-                                    contentDescription = stringResource(
-                                        if (collection.isFavorite) R.string.action_unfavorite else R.string.action_favorite,
-                                    ),
-                                    // Nixie (TV 1.4.2): never the page's first focus (it was, with nothing to play and
-                                    // while the titles loaded): a first OK must not change anything.
-                                )
-                                if (watchable.isNotEmpty()) {
+                                if (!nixieMade) { // Nixie: a made collection is no favorite of the server's
+                                    ActionButton(
+                                        onClick = viewModel::toggleFavorite,
+                                        icon = if (collection.isFavorite) {
+                                            GlacierIcons.HeartFilled
+                                        } else {
+                                            GlacierIcons.Heart
+                                        },
+                                        on = collection.isFavorite,
+                                        contentDescription = stringResource(
+                                            if (collection.isFavorite) {
+                                                R.string.action_unfavorite
+                                            } else {
+                                                R.string.action_favorite
+                                            },
+                                        ),
+                                        // Nixie (TV 1.4.2): never the page's first focus (it was, with nothing to play and
+                                        // while the titles loaded): a first OK must not change anything.
+                                    )
+                                }
+                                if (watchable.isNotEmpty() && !nixieMade) { // Nixie
                                     val allSeen = seen == watchable.size
                                     ActionButton(
                                         onClick = viewModel::togglePlayed,
@@ -304,7 +318,8 @@ fun CollectionDetail(
                     item(key = row.name) {
                         MediaRow(
                             title = stringResource(rowTitle(row, single = rows.size == 1)),
-                            subtitle = stringResource(R.string.collection_chronological).takeIf { row !in UndatedRows },
+                            subtitle = stringResource(R.string.collection_chronological)
+                                .takeIf { row !in UndatedRows && !nixieMade }, // Nixie
                             bottomPadding = if (index == rows.lastIndex) LAST_ROW_BOTTOM else null,
                             modifier = if (index == 0) Modifier.padding(top = FIRST_ROW_TOP.dp) else Modifier,
                         ) {

@@ -13,10 +13,11 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.double
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -26,7 +27,7 @@ import kotlinx.serialization.json.put
  * TV 1.1 (A): Silo's catalog in memory, with the rules the QA server and the OpenAPI have (the browse's
  * [SiloCatalogReader] in tests, every request in [seen] with its whole query):
  * - `GET catalog`: `source` (query, favorites, library_collection, user_collection), `library_id`, `type` (movie,
- *   series, episode, video), `genre`, `groups` (`watched is false`), `name_prefix`, one `sort` term, `limit` 1 to 200
+ *   series, episode, video), `genre`, `groups` (the rules the QA server took, any other a 422), `name_prefix`, one `sort` term, `limit` 1 to 200
  *   (else 422), a `cursor` signed over the query but `cursor`, `seek` and `skip_total` (another query's or a malformed
  *   one is a 400 `invalid_cursor`), the `window_cursor` that goes back as `cursor=` with `seek=`, `window_cursor=` as a
  *   parameter is a 422; `total` exact unless `skip_total=true` (0, an estimate); past the end an empty page.
@@ -47,6 +48,13 @@ class FakeSiloCatalog(override val owner: String = "acct|p-main") : SiloCatalogR
         val favorite: Boolean = false,
         val sortTitle: String? = null,
         val rating: String? = null,
+        val tmdb: Double? = null,
+        val critics: Int? = null,
+        val runtime: Int? = null,
+        val country: String? = null,
+        val maker: String? = null,
+        val keywords: List<String> = emptyList(),
+        val episodes: Pair<Int, Int>? = null, // watched, left
     )
 
     data class Seen(
@@ -98,6 +106,9 @@ class FakeSiloCatalog(override val owner: String = "acct|p-main") : SiloCatalogR
 
     /** Answers every total as Silo's estimate of this many (`total_exact: false`). */
     var estimate: Int? = null
+
+    /** Cards carry no picture (theirs are signed with a date long past). */
+    var unsigned = false
 
     /** The fence: changes when the window is given anew. */
     private var fence = 0
@@ -176,27 +187,41 @@ class FakeSiloCatalog(override val owner: String = "acct|p-main") : SiloCatalogR
         val kinds = kinds(query["type"])
         val source = query["source"] ?: "query"
         val members = query["collection_id"]?.let { id -> collections[id]?.third }
-        val rules = query["groups"]?.let { parse(it).jsonArray }.orEmpty()
-            .flatMap { g -> g.jsonObject["rules"]!!.jsonArray }.map { it.jsonObject }
-        fun values(field: String, op: String) = rules
-            .filter { it["field"]!!.jsonPrimitive.content == field && it["op"]!!.jsonPrimitive.content == op }
-            .map { it["value"]!!.jsonPrimitive }
-        val unwatched = values("watched", "is").any { it.booleanOrNull == false }
-        val favorited = values("favorited", "is").any { it.booleanOrNull == true }
-        val genreRule = values("genre", "contains").firstOrNull()?.content
-        val ratingRules = values("content_rating", "is_not").map { it.content }.toSet()
-        val notRated = if (ignoreRatingRules) emptySet() else ratingRules
+        val groups = query["groups"]?.let { parse(it).jsonArray }.orEmpty().map { it.jsonObject }
         return titles.filter { t ->
             t.type in kinds &&
                 (query["library_id"] == null || t.library == query["library_id"]) &&
                 (query["genre"] == null || query["genre"] in t.genres) &&
-                (genreRule == null || genreRule in t.genres) &&
-                (!unwatched || !t.watched) &&
-                (!favorited || t.favorite) &&
-                (t.rating ?: "") !in notRated &&
+                groups.all { g ->
+                    val rules = g["rules"]!!.jsonArray.map { keeps(t, it.jsonObject) }
+                    if (g["match"]!!.jsonPrimitive.content == "any") rules.any { it } else rules.all { it }
+                } &&
                 (source != "favorites" || t.favorite) &&
                 (source !in setOf("library_collection", "user_collection") || (members != null && t.id in members)) &&
                 (query["name_prefix"] == null || sortKey(t).startsWith(norm(query["name_prefix"]!!)))
+        }
+    }
+
+    private fun keeps(t: Title, rule: JsonObject): Boolean {
+        val value = rule["value"]!!.jsonPrimitive
+        fun number(of: Number?, test: (Double, Double) -> Boolean) = of != null && test(of.toDouble(), value.double)
+        val field = rule["field"]!!.jsonPrimitive.content
+        val op = rule["op"]!!.jsonPrimitive.content
+        return when ("$field $op") {
+            "watched is" -> t.watched == value.boolean
+            "favorited is" -> t.favorite == value.boolean
+            "genre contains" -> value.content in t.genres
+            "genre is_not" -> value.content !in t.genres
+            "content_rating is_not" -> ignoreRatingRules || (t.rating ?: "") != value.content
+            "country is" -> t.country == value.content
+            "studio is", "network is" -> t.maker == value.content
+            "year gte" -> number(t.year) { a, b -> a >= b }
+            "year lte" -> number(t.year) { a, b -> a <= b }
+            "runtime gte" -> number(t.runtime) { a, b -> a >= b }
+            "runtime lt" -> number(t.runtime) { a, b -> a < b }
+            "rating_tmdb gte" -> number(t.tmdb) { a, b -> a >= b }
+            "rating_rt_critic gte" -> number(t.critics) { a, b -> a >= b }
+            else -> refuse(422, "invalid_rule")
         }
     }
 
@@ -206,6 +231,7 @@ class FakeSiloCatalog(override val owner: String = "acct|p-main") : SiloCatalogR
         val order = when (field) {
             "title" -> byTitle
             "year", "release_date" -> compareBy<Title> { it.year ?: 0 }.then(byTitle)
+            "rating_tmdb" -> compareBy<Title> { it.tmdb ?: 0.0 }.then(byTitle)
             "added_at" -> compareBy<Title> { it.addedAt }.then(byTitle)
             else -> throw SiloError(SiloFailure.Other, 422, problem("invalid_sort_field"))
         }
@@ -270,14 +296,22 @@ class FakeSiloCatalog(override val owner: String = "acct|p-main") : SiloCatalogR
         t.sortTitle?.let { put("sort_title", it) }
         t.rating?.let { put("content_rating", it) }
         t.year?.let { put("year", it) }
+        t.tmdb?.let { put("rating_tmdb", it) }
+        t.critics?.let { put("rating_rt_critic", it) }
+        t.runtime?.let { put("runtime", it) }
+        put("keywords", JsonArray(t.keywords.map(::JsonPrimitive)))
         put("genres", JsonArray(t.genres.map(::JsonPrimitive)))
         put("added_at", t.addedAt)
-        put("poster_url", "/api/v2/artwork/${t.id}/poster/w500.webp?exp=1&sig=abc")
+        if (!unsigned) put("poster_url", "/api/v2/artwork/${t.id}/poster/w500.webp?exp=1&sig=abc")
         put(
             "user_state",
             buildJsonObject {
                 put("played", t.watched)
                 put("is_favorite", t.favorite)
+                t.episodes?.let { (seen, left) ->
+                    put("watched_count", seen)
+                    put("unplayed_count", left)
+                }
             },
         )
     }

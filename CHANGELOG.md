@@ -24,6 +24,12 @@ versions, Glacier's release notes up to that version are kept as the base.
 
 ## [Unreleased]
 
+### New
+- Collections has a Made by Nixie tab on Silo: collections Nixie makes each day from what the profile watched and what
+  the library holds. More like a title watched lately, what's next in its movie series, acclaimed titles not seen yet,
+  movies under 90 minutes, unfinished series, a holiday's picks in its season, and categories such as Japanese Horror
+  Movies or Sitcoms from the 1990s.
+
 ## [1.5.2] - 2026-12-28
 
 ### Install

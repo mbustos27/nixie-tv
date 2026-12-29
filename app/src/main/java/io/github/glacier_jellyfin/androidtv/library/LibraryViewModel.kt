@@ -104,12 +104,14 @@ data class LibraryState(
      * jump's letter starts a row; the list's first row then holds this many titles (0: rows from the top).
      */
     val rowPhase: Int = 0,
+    /** Nixie: the Collections page has the Made by Nixie tab (a Silo profile). */
+    val nixieMade: Boolean = false,
 ) {
     /** The music videos tab shows folders instead of the paged grid. */
     val inFolders: Boolean get() = query.scope == LibraryScope.MusicVideos && musicVideoView == MusicVideoView.Folders
 
     // Nixie (tv-home-two-rows): the Collections page has no other tab.
-    val scopes: List<LibraryScope> get() = NixieCollectionsPage.scopes(query) ?: LibraryQuery.scopes(
+    val scopes: List<LibraryScope> get() = NixieCollectionsPage.scopes(query, nixieMade) ?: LibraryQuery.scopes(
         query.kind,
         inGenre = query.genreId != null,
         musicVideos = musicVideos,
@@ -161,6 +163,7 @@ class LibraryViewModel @Inject constructor(
                 scope = remembered?.scope ?: LibraryQuery.defaultScope(kind),
             ),
             title = route.title,
+            nixieMade = sessions.session.value?.silo != null, // Nixie: Made by Nixie
             userName = sessions.session.value?.user?.name.orEmpty(),
             // Dropped again below when the tab turns out not to list folders.
             folderPath = remembered?.folderPath.orEmpty(),

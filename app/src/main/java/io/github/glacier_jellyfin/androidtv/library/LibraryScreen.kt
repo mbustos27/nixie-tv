@@ -751,8 +751,10 @@ fun LibraryScreen(
                                 // Nixie (tv-home-two-rows): the Collections page on a server with none says so.
                                 Text(
                                     stringResource(
+                                        // Nixie: with nothing made, the Made by Nixie tab's own words
                                         when {
                                             state.inFolders -> R.string.folder_empty
+                                            state.query.nixieMade -> R.string.nixie_made_none
                                             state.query.favoritesOnly && state.query.kind == LibraryKind.Music -> R.string.library_empty_music_favorites
                                             state.query.favoritesOnly -> R.string.library_empty_favorites
                                             state.query.unwatchedOnly -> R.string.library_empty_unwatched
@@ -1421,7 +1423,8 @@ private fun countText(
     kind: LibraryKind,
     count: Int,
 ): String = when (scope) {
-    LibraryScope.Collections -> pluralStringResource(R.plurals.count_collections, count, count)
+    // Nixie: the made ones are collections too
+    LibraryScope.Collections, LibraryScope.NixieMade -> pluralStringResource(R.plurals.count_collections, count, count)
 
     LibraryScope.Genres -> pluralStringResource(R.plurals.count_genres, count, count)
 
@@ -1452,6 +1455,7 @@ private val LibraryScope.label: Int
         LibraryScope.Songs -> R.string.scope_songs
         LibraryScope.MusicVideos -> R.string.scope_music_videos
         LibraryScope.Playlists -> R.string.scope_playlists
+        LibraryScope.NixieMade -> R.string.nixie_made // Nixie
     }
 
 private val MusicVideoView.label: Int

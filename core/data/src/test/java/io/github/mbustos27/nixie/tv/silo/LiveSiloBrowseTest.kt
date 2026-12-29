@@ -206,6 +206,42 @@ class LiveSiloBrowseTest {
         }
     }
 
+    @Test
+    fun `Made by Nixie on the QA server - every category's rules are taken, the lineup is made and opens`() =
+        runBlocking {
+            val live = System.getenv("NIXIE_LIVE_SILO") == "1"
+            assumeTrue("set NIXIE_LIVE_SILO=1 to run against the local QA Silo", live)
+            val (username, password) = credentials()
+            signIn(username, password)
+            try {
+                val silo = manager.session.value!!.silo!!
+                val reader = SiloCatalogReader.of(silo)
+                val refused = NixieMadeCatalog.categories.filter { category ->
+                    val native = SiloMade.Key(NixieMadeKind.Category, category.id).native
+                    val path = SiloPager.param(
+                        "${SiloCatalogQuery.CATALOG}?limit=1",
+                        "groups",
+                        category.groups().toString(),
+                    )
+                    runCatching { reader.get(path) }.isFailure || SiloMade.members(reader, native) { it } == null
+                }
+                assertEquals("categories Silo refuses", emptyList<String>(), refused.map { it.id })
+                val began = System.nanoTime()
+                val made = SiloMade.lineup(reader, null) { it }
+                val took = (System.nanoTime() - began) / 1_000_000
+                say("made: ${made.size} (${made.map { it.childCount }} titles) in $took ms")
+                made.forEach { tile ->
+                    val native = silo.ids.toNative(tile.id, SiloIdKind.Collection)!!
+                    assertEquals(tile.childCount, SiloMade.members(reader, native) { it }!!.size)
+                    assertEquals(tile.title, SiloDetails.collection(silo, native).title)
+                }
+                assertEquals("the tripwire stayed quiet", emptyList<String>(), SiloTripwire.trips)
+            } finally {
+                manager.signOut()
+                SiloMade.forget()
+            }
+        }
+
     // review fixes: a TV age limit of 12 goes to Silo as rules (list, letters and count agree, nothing over it shown),
     // and a favourites list's letters (the favorited rule) count what source=favorites lists
     private suspend fun ageLimitAndFavourites(silo: SiloSession, byTitle: LibraryQuery) {

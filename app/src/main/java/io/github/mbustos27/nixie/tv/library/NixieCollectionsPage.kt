@@ -59,9 +59,13 @@ object NixieCollectionsPage {
     /** The page's query, or null for any other library page. */
     fun query(collections: Boolean): LibraryQuery? = if (collections) LibraryQuery.nixieCollections() else null
 
-    /** The page's tabs: Collections only. Null for any other library page. */
-    fun scopes(query: LibraryQuery): List<LibraryScope>? =
-        listOf(LibraryScope.Collections).takeIf { query.nixieAllCollections }
+    /**
+     * The page's tabs: Collections, and on a Silo profile ([made]) Made by Nixie (SiloMade). Null for any other library
+     * page.
+     */
+    fun scopes(query: LibraryQuery, made: Boolean = false): List<LibraryScope>? =
+        listOfNotNull(LibraryScope.Collections, LibraryScope.NixieMade.takeIf { made })
+            .takeIf { query.nixieAllCollections }
 
     /** The top bar's entry for the page opened from it. */
     fun navTarget(collections: Boolean, kind: LibraryKind): NavTarget =
@@ -89,7 +93,7 @@ object NixieCollectionsPage {
 /**
  * tv-1.0-r1: the Collections page's order button in Glacier's toolbar, before the sort button and drawn like it: the
  * list's direction in words with its arrow (up going up, as the sort button's), flipped by one press of OK ([onFlip]:
- * the sort menu's own flip, so it is kept with the page's sort). Shown on the Collections page only.
+ * the sort menu's own flip, so it is kept with the page's sort). Shown on the Collections page's own tab only.
  */
 @Composable
 fun NixieOrderButton(
@@ -97,7 +101,7 @@ fun NixieOrderButton(
     onFlip: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (!query.nixieAllCollections) return
+    if (!query.nixieAllCollections || query.nixieMade) return
     val descending = query.orderDescending
     val accent = LocalAccent.current.main
     val interaction = remember { MutableInteractionSource() }

@@ -20,7 +20,9 @@ import io.github.glacier_jellyfin.androidtv.core.data.media.MediaItem
 import io.github.glacier_jellyfin.androidtv.core.data.media.NameOrder
 import io.github.glacier_jellyfin.androidtv.core.data.media.railLetter
 import io.github.glacier_jellyfin.androidtv.core.log.Log
+import io.github.mbustos27.nixie.tv.data.NixieHoliday
 import io.github.mbustos27.nixie.tv.data.library.NixieLibraryPaging
+import java.time.LocalDate
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
@@ -66,6 +68,9 @@ interface SiloCatalogReader {
     /** A read Silo takes as a POST (`catalog/letters`, `natural_idempotent`): a short pause is waited out as for a GET. */
     suspend fun post(path: String, body: JsonElement): JsonElement
 
+    /** Made by Nixie: an open holiday's picks on [today] ([SiloRows.allOfHoliday]). */
+    suspend fun holiday(holiday: NixieHoliday, today: LocalDate): List<MediaItem> = emptyList()
+
     companion object {
         fun of(silo: SiloSession): SiloCatalogReader = object : SiloCatalogReader {
             override val owner = "${silo.key}|${silo.acting.profileId}"
@@ -75,6 +80,9 @@ interface SiloCatalogReader {
             override suspend fun get(path: String) = silo.get(path)
 
             override suspend fun post(path: String, body: JsonElement) = silo.send("POST", path, body, waitBusy = true)
+
+            override suspend fun holiday(holiday: NixieHoliday, today: LocalDate) =
+                SiloRows.allOfHoliday(silo, holiday, today) { it }.first
         }
     }
 }
@@ -89,14 +97,18 @@ internal object SiloCatalogQuery {
     const val CATALOG = "/api/v2/catalog"
     const val LETTERS = "/api/v2/catalog/letters"
 
-    /** What Silo lists for a query: a catalog list, a list read whole in one answer (genres, collections), or none. */
-    enum class Shape { Catalog, Genres, Collections, None }
+    /**
+     * What Silo lists for a query: a catalog list, a list read whole in one answer (genres, collections), the day's Made by
+     * Nixie collections, or none.
+     */
+    enum class Shape { Catalog, Genres, Collections, Made, None }
 
     fun shape(query: LibraryQuery): Shape = when {
         type(query.kind) == null -> Shape.None
         query.scope == LibraryScope.All -> Shape.Catalog
         query.scope == LibraryScope.Genres -> Shape.Genres
         query.scope == LibraryScope.Collections -> Shape.Collections
+        query.scope == LibraryScope.NixieMade -> Shape.Made
         else -> Shape.None
     }
 
@@ -765,6 +777,10 @@ class SiloBrowse(ageFilter: AgeFilter? = null) {
         query: LibraryQuery,
         fresh: Boolean,
     ): List<MediaItem> {
+        // Made by Nixie: a list of its own order, kept for the day by SiloMade
+        if (SiloCatalogQuery.shape(query) == SiloCatalogQuery.Shape.Made) {
+            return SiloMade.lineup(reader, age?.hidden(), ::screen)
+        }
         val key = localKey(reader.owner, query) + "\n" + age?.hidden() // TV 1.2 (queue 1): kept per age limit too
         val most = if (fresh) LOCAL_FRESH_MS else SiloPager.KEPT_FOR_MS
         val kept = synchronized(lock) { locals[key] }
@@ -1102,6 +1118,9 @@ class SiloBrowse(ageFilter: AgeFilter? = null) {
         private const val MONTH_CHARS = 7
         private const val MONTHS = 12
 
+        /** A list entry that is only a name ([SiloMade]). */
+        internal fun plainItem(id: UUID, name: String): MediaItem = genreItem(id, name)
+
         private fun genreItem(id: UUID, name: String) = MediaItem(
             id = id,
             kind = ItemKind.Genre,
@@ -1234,7 +1253,13 @@ class SiloBrowse(ageFilter: AgeFilter? = null) {
             silo: SiloSession,
             id: UUID,
             ageFilter: AgeFilter?,
-        ): List<MediaItem> = collectionItems(SiloCatalogReader.of(silo), id).let { ageFilter?.screen(it) ?: it }
+        ): List<MediaItem> {
+            val reader = SiloCatalogReader.of(silo)
+            val screen: suspend (List<MediaItem>) -> List<MediaItem> = { ageFilter?.screen(it) ?: it }
+            val native = silo.ids.toNative(id, SiloIdKind.Collection)
+            native?.let { SiloMade.members(reader, it, screen) }?.let { return it }
+            return screen(collectionItems(reader, id))
+        }
 
         internal suspend fun collectionItems(reader: SiloCatalogReader, id: UUID): List<MediaItem> {
             val native = reader.mapper.ids.toNative(id, SiloIdKind.Collection) ?: return emptyList()

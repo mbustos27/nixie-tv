@@ -3,7 +3,9 @@
 package io.github.mbustos27.nixie.tv.library
 
 import android.app.Application
+import android.content.res.Configuration
 import androidx.lifecycle.SavedStateHandle
+import io.github.glacier_jellyfin.androidtv.core.data.Session
 import io.github.glacier_jellyfin.androidtv.core.data.SessionManager
 import io.github.glacier_jellyfin.androidtv.core.data.media.DetailRepository
 import io.github.glacier_jellyfin.androidtv.core.data.media.HomeRepository
@@ -29,12 +31,15 @@ import io.github.glacier_jellyfin.androidtv.navigation.navEntryIds
 import io.github.glacier_jellyfin.androidtv.navigation.navEvent
 import io.github.glacier_jellyfin.androidtv.navigation.navTargets
 import io.github.glacier_jellyfin.androidtv.ui.UiEvent
+import io.github.mbustos27.nixie.tv.silo.NixieMadeCatalog
+import io.github.mbustos27.nixie.tv.silo.NixieMadeKind
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.unmockkAll
+import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -53,6 +58,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /**
@@ -174,6 +180,43 @@ class CollectionsEntryTest {
         assertEquals(LibrarySortChoice(LibrarySort.DateAdded, true), sorts[LibraryKind.Movies.name])
     }
 
+    @Test
+    fun `on a Silo profile the page has a Made by Nixie tab, there and back`() {
+        val model = model(silo = true)
+        assertEquals(listOf(LibraryScope.Collections, LibraryScope.NixieMade), model.state.value.scopes)
+        assertEquals(LibraryScope.Collections, model.state.value.query.scope)
+
+        model.setScope(LibraryScope.NixieMade)
+        scheduler.advanceUntilIdle()
+        val made = model.state.value.query
+        coVerify { repository.firstPage(match { it.scope == LibraryScope.NixieMade && it.nixieAllCollections }, any()) }
+        assertEquals("no sort, toggle or rail over Nixie's own order", listOf(false, false, false), made.controls())
+
+        model.setScope(LibraryScope.Collections)
+        scheduler.advanceUntilIdle()
+        assertEquals(LibraryQuery.nixieCollections(), model.state.value.query)
+        assertEquals(listOf(true, true, true), model.state.value.query.controls())
+    }
+
+    private fun LibraryQuery.controls() = listOf(!listedByName, filterable, railed)
+
+    @Test
+    fun `every category has a name in English, German and Spanish`() {
+        val app = RuntimeEnvironment.getApplication()
+        assertEquals(NixieMadeCatalog.categories.map { it.id }.toSet(), NixieMadeText.categories.keys)
+        val names = listOf("en", "de", "es").map { language ->
+            val config = Configuration(app.resources.configuration).apply { setLocale(Locale.forLanguageTag(language)) }
+            val context = app.createConfigurationContext(config)
+            NixieMadeText.categories.values.map(context::getString)
+        }
+        names.forEach { assertEquals("no name twice", it.size, it.toSet().size) }
+        assertEquals("Japanische Horrorfilme", names[1][NixieMadeText.categories.keys.indexOf("horror_japan")])
+        val text = NixieMadeText(app)
+        assertEquals("More like Heat", text.title(NixieMadeKind.MoreLike, "Heat"))
+        assertEquals("Christmas", text.title(NixieMadeKind.Seasonal, "christmas"))
+        NixieMadeKind.entries.forEach { assertTrue(it.name, text.reason(it, "x").isNotEmpty()) }
+    }
+
     private fun collection(n: Int) = MediaItem(
         id = UUID.nameUUIDFromBytes("set-$n".toByteArray()),
         kind = ItemKind.Collection,
@@ -204,7 +247,7 @@ class CollectionsEntryTest {
         LibraryPage((from until minOf(from + count, SETS)).map(::collection), null, serverOrder = true)
 
     /** The top bar's Collections page, its first row drawn. */
-    private fun model(): LibraryViewModel {
+    private fun model(silo: Boolean = false): LibraryViewModel {
         repository = mockk(relaxed = true)
         coEvery { repository.firstPage(any(), any()) } answers { page(0, secondArg()) }
         coEvery { repository.page(any(), any(), any(), any(), any(), any()) } answers { page(secondArg(), thirdArg()) }
@@ -217,7 +260,10 @@ class CollectionsEntryTest {
             profile = firstArg<(ProfileSettings) -> ProfileSettings>().invoke(profile)
         }
         val sessions = mockk<SessionManager>(relaxed = true)
-        every { sessions.session } returns MutableStateFlow(null)
+        val session = mockk<Session>(relaxed = true) {
+            every { this@mockk.silo } returns mockk(relaxed = true)
+        }
+        every { sessions.session } returns MutableStateFlow(session.takeIf { silo })
         val details = mockk<DetailRepository>(relaxed = true)
         every { details.playedChanged } returns MutableSharedFlow()
         val playback = mockk<PlaybackRepository>(relaxed = true)

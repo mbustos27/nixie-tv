@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Nixie contributors -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- The Collections page's Made by Nixie tab. nixie_made_c_*: NixieMadeCatalog's categories. -->
+<resources>
+    <string name="nixie_made">Made by Nixie</string>
+    <string name="nixie_made_none">No collections made today. Nixie makes them from what this profile watched and what the library holds.</string>
+    <string name="nixie_made_next">Next in %1$s</string>
+    <string name="nixie_made_next_why">The movies of this series not watched yet, in order</string>
+    <string name="nixie_made_like">More like %1$s</string>
+    <string name="nixie_made_like_why">Titles the server finds close to %1$s, watched lately</string>
+    <string name="nixie_made_season_why">The server\'s picks for the season, best rated first</string>
+    <string name="nixie_made_acclaimed">Acclaimed, not seen yet</string>
+    <string name="nixie_made_acclaimed_why">Rated 7.5 or more, weighted by what backs each rating</string>
+    <string name="nixie_made_short">Under 90 minutes</string>
+    <string name="nixie_made_short_why">Feature films of 60 to 90 minutes, best rated first</string>
+    <string name="nixie_made_unfinished">Unfinished series</string>
+    <string name="nixie_made_unfinished_why">Episodes left, none watched for a month</string>
+    <string name="nixie_made_category_why">Not watched yet first, then best rated</string>
+    <string name="nixie_made_c_crime_dramas_70s">Crime Dramas from the 1970s</string>
+    <string name="nixie_made_c_crime_thrillers_80s">Crime Thrillers from the 1980s</string>
+    <string name="nixie_made_c_crime_comedies_uk">British Crime Comedies</string>
+    <string name="nixie_made_c_crime_thrillers_nordic">Scandinavian Crime Thrillers</string>
+    <string name="nixie_made_c_thrillers_korea">South Korean Thrillers</string>
+    <string name="nixie_made_c_horror_comedies_80s">Horror Comedies from the 1980s</string>
+    <string name="nixie_made_c_horror_japan">Japanese Horror Movies</string>
+    <string name="nixie_made_c_horror_korea">South Korean Horror Movies</string>
+    <string name="nixie_made_c_scifi_50s">Sci-Fi Movies from the 1950s</string>
+    <string name="nixie_made_c_scifi_dramas_10s">Sci-Fi Dramas from the 2010s</string>
+    <string name="nixie_made_c_scifi_action_80s">Sci-Fi Action from the 1980s</string>
+    <string name="nixie_made_c_fantasy_adventures_80s">Fantasy Adventures from the 1980s</string>
+    <string name="nixie_made_c_action_hong_kong_80s">Hong Kong Action from the 1980s</string>
+    <string name="nixie_made_c_action_thrillers_80s">Action Thrillers from the 1980s</string>
+    <string name="nixie_made_c_action_comedies_80s">Action Comedies from the 1980s</string>
+    <string name="nixie_made_c_war_comedies">War Comedies</string>
+    <string name="nixie_made_c_westerns_50s">Westerns from the 1950s</string>
+    <string name="nixie_made_c_spaghetti_westerns">Spaghetti Westerns from Italy</string>
+    <string name="nixie_made_c_romcoms_80s">Romantic Comedies from the 1980s</string>
+    <string name="nixie_made_c_comedies_uk_60s">British Comedies from the 1960s</string>
+    <string name="nixie_made_c_comedies_france_70s">French Comedies from the 1970s</string>
+    <string name="nixie_made_c_romantic_dramas_40s">Romantic Dramas from the 1940s</string>
+    <string name="nixie_made_c_historical_romances">Historical Romances</string>
+    <string name="nixie_made_c_docs_true_crime">True Crime Documentaries</string>
+    <string name="nixie_made_c_docs_history">History Documentaries</string>
+    <string name="nixie_made_c_animated_grown_ups">Animated Movies for Grown-Ups</string>
+    <string name="nixie_made_c_disney_animation_90s">Disney Animated Movies from the 1990s</string>
+    <string name="nixie_made_c_anime_scifi">Anime Sci-Fi Movies</string>
+    <string name="nixie_made_c_anime_fantasy">Anime Fantasy Movies</string>
+    <string name="nixie_made_c_tv_sitcoms_80s">Sitcoms from the 1980s</string>
+    <string name="nixie_made_c_tv_sitcoms_90s">Sitcoms from the 1990s</string>
+    <string name="nixie_made_c_tv_hbo_dramas_10s">HBO Dramas from the 2010s</string>
+    <string name="nixie_made_c_tv_amc_dramas">AMC Dramas</string>
+    <string name="nixie_made_c_tv_fx_dramas">FX Dramas</string>
+    <string name="nixie_made_c_tv_apple_dramas">Apple TV+ Dramas</string>
+    <string name="nixie_made_c_tv_netflix_crime">Netflix Crime Dramas</string>
+    <string name="nixie_made_c_tv_bbc_crime">BBC Crime Dramas</string>
+    <string name="nixie_made_c_tv_korean_dramas">South Korean TV Dramas</string>
+    <string name="nixie_made_c_tv_anime_mystery">Anime Mystery Thrillers</string>
+    <string name="nixie_made_c_tv_anime_horror_10s">Horror Anime from the 2010s</string>
+    <string name="nixie_made_c_tv_anime_sports">Sports Anime</string>
+    <string name="nixie_made_c_tv_adult_swim">Adult Swim Animated Comedies</string>
+    <string name="nixie_made_c_tv_cartoons_80s">Cartoons from the 1980s</string>
+    <string name="nixie_made_c_tv_apple_scifi">Sci-Fi Series from Apple TV+</string>
+    <string name="nixie_made_c_tv_hbo_fantasy">Fantasy Series from HBO</string>
+    <string name="nixie_made_c_tv_supernatural_horror">Supernatural Horror Series</string>
+    <string name="nixie_made_c_tv_hbo_mini">HBO Mini-Series</string>
+    <string name="nixie_made_c_tv_netflix_true_crime">Netflix True Crime Docuseries</string>
+</resources>

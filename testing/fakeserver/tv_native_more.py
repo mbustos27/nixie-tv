@@ -24,6 +24,9 @@ saw on the local QA server (docs/SILO-NATIVE.md):
   (the library's films and shows, newest first by when they were added, in pages: `limit`, `cursor`), and one Seasonal Picks
   row on Christmas: GET /sections/seasonal-themes, GET /profile/sections/settings, GET /home/sections/<HOLIDAY_ROW>/items
   (the library's films), so Home's watchlist and holiday rows and their See all show on the emulator.
+- Made by Nixie (SiloMade): GET /history?limit= (the profile's films and shows by their last play, each a card with `watch`), and
+  the `groups` rules it uses: genre is_not, year and runtime gte | lt | lte, rating_tmdb and rating_rt_critic gte, and studio,
+  network and country is.
 """
 import json
 import os
@@ -154,6 +157,11 @@ def _route(items_mod, sn, outer, h, method, r, sid):
         if profile is not None:
             _personal(items_mod, sn, outer, h, urllib.parse.unquote(m.group(1)))
         return True
+    if r == "/history" and method == "GET":
+        profile = sn.viewer(outer, h, sid)
+        if profile is not None:
+            _history(items_mod, sn, outer, h, profile)
+        return True
     if r == "/settings/values/effective" and method == "GET":
         profile = sn.viewer(outer, h, sid)
         if profile is not None:
@@ -277,6 +285,34 @@ def _setting(sn, outer, h, method, profile, key):
     return h._json(200, {"key": key, "value": own[key], "scope": "profile"})
 
 
+# ---- history (Made by Nixie)
+
+def _history(items_mod, sn, outer, h, profile):
+    h.route = "native-history"
+    if sn._unknown_params(h, {"limit", "cursor"} | sn.IMAGE_PARAMS):
+        return
+    limit = items_mod._limit(h)
+    if limit is None:
+        return sn.invalid(h, "query.limit", "out_of_range", "expected number <= 200")
+    widths = items_mod.sizes(h, "list")
+    if widths is None:
+        return sn.invalid(h, "query.image_size", "invalid_enum", "expected value to be one of \"small, medium, large, original\"")
+    lib = outer.lib
+    last = {}
+    for item_id, d in list(items_mod.store(outer, profile).items()):
+        item = lib.items.get(item_id)
+        if item and d.get("last_played") and (d.get("played") or d.get("position")):
+            title = item["series"] if item["kind"] == "episode" else item_id
+            last[title] = max(last.get(title) or d["last_played"], d["last_played"])
+    titles = sorted((t for t in last if lib.items[t]["kind"] in ("movie", "series")), key=lambda t: last[t], reverse=True)
+    cards = []
+    for t in titles[:limit]:
+        card = items_mod.card(outer, lib.items[t], profile, "list", widths=widths)
+        card["watch"] = {"watched_at": items_mod._utc(last[t]), "completed": True}
+        cards.append(card)
+    return h._json(200, {"items": cards, "page": {"has_more": False}})
+
+
 # ---- rules (groups)
 
 def _groups(text):
@@ -296,7 +332,9 @@ def _groups(text):
             if not isinstance(rule, dict) or set(rule) != RULE_KEYS:
                 return None, "a rule has field, op and value"
             ok = {("content_rating", "is"), ("content_rating", "is_not"), ("watched", "is"), ("favorited", "is"),
-                  ("genre", "contains")}
+                  ("genre", "contains"), ("genre", "is_not"), ("studio", "is"), ("network", "is"), ("country", "is"),
+                  ("rating_tmdb", "gte"), ("rating_rt_critic", "gte")}
+            ok |= {(field, op) for field in ("year", "runtime") for op in ("gte", "lt", "lte")}
             if (rule["field"], rule["op"]) not in ok:
                 return None, "%s %s is no rule this server takes" % (rule["field"], rule["op"])
     return groups, None
@@ -318,8 +356,15 @@ def _rule(items_mod, outer, profile, item, rule):
         return bool(items_mod.user_state(outer, profile, item)["played"]) == bool(value)
     if field == "favorited":
         return bool(items_mod.ud(outer, profile, item["Id"]).get("favorite")) == bool(value)
+    if field in ("year", "runtime", "rating_tmdb", "rating_rt_critic"):
+        if item["kind"] not in ("movie", "series"):
+            return False
+        has = item.get("year") if field == "year" else items_mod.sn._facts(outer, item).get(field)
+        return has is not None and {"gte": has >= value, "lt": has < value, "lte": has <= value}[op]
+    if field in ("studio", "network", "country"):
+        return str(value) in _facet_values(items_mod, items_mod.sn, outer, item, field)
     genres = item.get("genres") or (lib.items[item["series"]].get("genres") if item.get("series") in lib.items else []) or []
-    return str(value) in genres
+    return (str(value) in genres) == (op == "contains")
 
 
 def _keep(items_mod, outer, profile, item, groups, match="all"):

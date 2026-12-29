@@ -111,6 +111,7 @@ object SiloDetails {
      * 404 there) the library collection of that id among the profile's libraries' (`library/{id}/collections`).
      */
     internal suspend fun collection(silo: SiloSession, native: String): MediaItem {
+        SiloMade.card(SiloCatalogReader.of(silo), native)?.let { return it }
         val mapper = SiloMapper(silo.siloUrl, silo.ids)
         native.removePrefix(BOX_SET).takeIf { it != native }?.let { set ->
             val root = silo.get("$CATALOG/box-sets/${segment(set)}?image_size=large")

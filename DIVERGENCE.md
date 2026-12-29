@@ -1072,3 +1072,18 @@ Checks: `FirstFocusGate`, `TextFitGate` (the mark, Home's picture over the first
 | `core/data/.../playback/PlaybackRepository.kt` | Subtitles are mapped by Nixie's `SubtitleDeliveries` (a picture subtitle the server would send as a file is `BurnIn`, with no address); `openNow(burnAll)`: when the subtitle that shows is such a file, the server is asked once more with a profile that only burns subtitles in (`SubtitleBurnIn.Always`); `PlaybackSource.subtitleNotShown`; `nixieOpen` plays without the subtitle when Silo answers `subtitle_burn_in_source_unsupported`; one log line per play with the subtitles' kinds and deliveries | TV 1.5.2: 1.5.0 no longer side-loaded picture subtitles (PGS, VobSub, DVB) but still listed them as files, so picking one showed nothing and said nothing |
 | `app/.../player/PlayerViewModel.kt` | `open` says "These subtitles can't be shown on this TV yet" when the source is `subtitleNotShown`, and leaves the show's kept tracks as they were | TV 1.5.2: as above |
 | `core/player/.../SideloadFormat.kt`, `core/log` | What counts as a picture subtitle is Nixie's `PictureSubtitles` (`core/log`, the one module the player and the data layer share) | TV 1.5.2: one rule for the player and for both servers' answers |
+
+## Made by Nixie on the Collections page (Silo)
+
+Nixie's own: `silo/SiloMade.kt` (the day's lineup and each collection's titles), `silo/SiloMadeCatalog.kt` (the
+categories as Silo's rules), `library/NixieMadeText.kt` with `nixie_made_strings.xml` (their names), the tab in
+`library/NixieCollectionsPage.kt`, the branches in `silo/SiloBrowse.kt` and `silo/SiloDetails.kt`. Checks: `SiloMadeTest`,
+`CollectionsEntryTest`.
+
+| File | Change | Why |
+|---|---|---|
+| `core/data/.../media/LibraryRepository.kt` | `LibraryScope.NixieMade`; `LibraryQuery.nixieMade`, and with it no filters (`filterable`), no sort (`listedByName`) and no A–Z rail (`railed`) | The tab lists in Nixie's own order. Only a Silo profile has the tab, so nothing asks a Jellyfin server for it |
+| `app/.../library/LibraryViewModel.kt` | `LibraryState.nixieMade` (the profile is on Silo), passed to `NixieCollectionsPage.scopes` | The Collections page's second tab |
+| `app/.../library/LibraryScreen.kt` | The tab's label, its count in collections, and its own words when nothing was made | The same |
+| `app/.../detail/CollectionDetail.kt` | For one of these (`SiloMade.isMade`): the chip says Made by Nixie, no Favorite, no mark-all, no "chronological" over the titles | It is Nixie's list, not the server's: the server has nothing to mark a favorite, and its order is by what is left to watch and rating |
+| `app/.../GlacierApplication.kt` | `NixieMadeText.install(this)` (one line) | The data layer has no strings: the app gives it the names, in the app's language when one is made |

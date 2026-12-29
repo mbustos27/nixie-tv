@@ -42,7 +42,17 @@ import org.jellyfin.sdk.model.api.ItemSortBy
 import org.jellyfin.sdk.model.api.SortOrder
 
 /** The filter chips of the library screen. */
-enum class LibraryScope { All, Collections, Genres, Albums, Artists, Songs, MusicVideos, Playlists }
+enum class LibraryScope {
+    All,
+    Collections,
+    Genres,
+    Albums,
+    Artists,
+    Songs,
+    MusicVideos,
+    Playlists,
+    NixieMade, // Nixie: the Collections page's Made by Nixie tab (SiloMade)
+}
 
 enum class LibrarySort { DateAdded, Title, Artist, Album, Year, Rating, Runtime }
 
@@ -81,10 +91,13 @@ data class LibraryQuery(
             !favoritesOnly && !unwatchedOnly
 
     /** Genres are listed as they are: the toggles narrow titles, not genres. */
-    val filterable: Boolean get() = scope != LibraryScope.Genres
+    val filterable: Boolean get() = scope != LibraryScope.Genres && !nixieMade // Nixie: nor the made ones
 
     /** Genres are always listed by name, A to Z, whatever the other scopes sort by. */
-    val listedByName: Boolean get() = scope == LibraryScope.Genres
+    val listedByName: Boolean get() = scope == LibraryScope.Genres || nixieMade // Nixie: no sort of the user's
+
+    // Nixie: the Made by Nixie tab, in Nixie's own order
+    val nixieMade: Boolean get() = scope == LibraryScope.NixieMade
 
     /** The sorts the sort menu offers for this scope, in menu order. */
     val sorts: List<LibrarySort> get() = when (scope) {
@@ -146,8 +159,9 @@ data class LibraryQuery(
     val grouped: Boolean get() = !listedByName && sort != LibrarySort.Title
 
     /** An A–Z rail where the list goes by names: titles, or groups of artists or albums. */
-    val railed: Boolean get() = listedByName || sort == LibrarySort.Title || sort == LibrarySort.Artist ||
-        sort == LibrarySort.Album
+    val railed: Boolean get() = !nixieMade && ( // Nixie: the made ones go by no name
+        listedByName || sort == LibrarySort.Title || sort == LibrarySort.Artist || sort == LibrarySort.Album
+        )
 
     companion object {
         /** Nixie (tv-home-two-rows): where the Collections page keeps its sort and toggles. */

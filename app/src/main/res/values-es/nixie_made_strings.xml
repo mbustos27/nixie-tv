@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Nixie contributors -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- The Collections page's Made by Nixie tab. nixie_made_c_*: NixieMadeCatalog's categories. -->
+<resources>
+    <string name="nixie_made">Hechas por Nixie</string>
+    <string name="nixie_made_none">Hoy no hay colecciones. Nixie las hace con lo que ha visto este perfil y lo que hay en la biblioteca.</string>
+    <string name="nixie_made_next">Lo siguiente en %1$s</string>
+    <string name="nixie_made_next_why">Las películas de esta saga aún sin ver, en orden</string>
+    <string name="nixie_made_like">Más como %1$s</string>
+    <string name="nixie_made_like_why">Títulos que el servidor considera parecidos a %1$s, visto hace poco</string>
+    <string name="nixie_made_season_why">La selección del servidor para la temporada, primero lo mejor valorado</string>
+    <string name="nixie_made_acclaimed">Aclamadas, aún sin ver</string>
+    <string name="nixie_made_acclaimed_why">Valoradas con 7,5 o más, según lo que respalda cada nota</string>
+    <string name="nixie_made_short">Menos de 90 minutos</string>
+    <string name="nixie_made_short_why">Largometrajes de 60 a 90 minutos, primero los mejor valorados</string>
+    <string name="nixie_made_unfinished">Series sin terminar</string>
+    <string name="nixie_made_unfinished_why">Quedan episodios, ninguno visto en un mes</string>
+    <string name="nixie_made_category_why">Primero lo que no se ha visto, luego lo mejor valorado</string>
+    <string name="nixie_made_c_crime_dramas_70s">Dramas policíacos de los 70</string>
+    <string name="nixie_made_c_crime_thrillers_80s">Thrillers policíacos de los 80</string>
+    <string name="nixie_made_c_crime_comedies_uk">Comedias policíacas británicas</string>
+    <string name="nixie_made_c_crime_thrillers_nordic">Thrillers policíacos escandinavos</string>
+    <string name="nixie_made_c_thrillers_korea">Thrillers surcoreanos</string>
+    <string name="nixie_made_c_horror_comedies_80s">Comedias de terror de los 80</string>
+    <string name="nixie_made_c_horror_japan">Películas de terror japonesas</string>
+    <string name="nixie_made_c_horror_korea">Películas de terror surcoreanas</string>
+    <string name="nixie_made_c_scifi_50s">Películas de ciencia ficción de los 50</string>
+    <string name="nixie_made_c_scifi_dramas_10s">Dramas de ciencia ficción de los 2010</string>
+    <string name="nixie_made_c_scifi_action_80s">Acción y ciencia ficción de los 80</string>
+    <string name="nixie_made_c_fantasy_adventures_80s">Aventuras fantásticas de los 80</string>
+    <string name="nixie_made_c_action_hong_kong_80s">Acción de Hong Kong de los 80</string>
+    <string name="nixie_made_c_action_thrillers_80s">Thrillers de acción de los 80</string>
+    <string name="nixie_made_c_action_comedies_80s">Comedias de acción de los 80</string>
+    <string name="nixie_made_c_war_comedies">Comedias bélicas</string>
+    <string name="nixie_made_c_westerns_50s">Wésterns de los 50</string>
+    <string name="nixie_made_c_spaghetti_westerns">Spaghetti wésterns de Italia</string>
+    <string name="nixie_made_c_romcoms_80s">Comedias románticas de los 80</string>
+    <string name="nixie_made_c_comedies_uk_60s">Comedias británicas de los 60</string>
+    <string name="nixie_made_c_comedies_france_70s">Comedias francesas de los 70</string>
+    <string name="nixie_made_c_romantic_dramas_40s">Dramas románticos de los 40</string>
+    <string name="nixie_made_c_historical_romances">Romances históricos</string>
+    <string name="nixie_made_c_docs_true_crime">Documentales de crímenes reales</string>
+    <string name="nixie_made_c_docs_history">Documentales de historia</string>
+    <string name="nixie_made_c_animated_grown_ups">Películas de animación para adultos</string>
+    <string name="nixie_made_c_disney_animation_90s">Películas animadas de Disney de los 90</string>
+    <string name="nixie_made_c_anime_scifi">Películas de anime de ciencia ficción</string>
+    <string name="nixie_made_c_anime_fantasy">Películas de anime de fantasía</string>
+    <string name="nixie_made_c_tv_sitcoms_80s">Comedias de situación de los 80</string>
+    <string name="nixie_made_c_tv_sitcoms_90s">Comedias de situación de los 90</string>
+    <string name="nixie_made_c_tv_hbo_dramas_10s">Dramas de HBO de los 2010</string>
+    <string name="nixie_made_c_tv_amc_dramas">Dramas de AMC</string>
+    <string name="nixie_made_c_tv_fx_dramas">Dramas de FX</string>
+    <string name="nixie_made_c_tv_apple_dramas">Dramas de Apple TV+</string>
+    <string name="nixie_made_c_tv_netflix_crime">Dramas policíacos de Netflix</string>
+    <string name="nixie_made_c_tv_bbc_crime">Dramas policíacos de la BBC</string>
+    <string name="nixie_made_c_tv_korean_dramas">Series dramáticas surcoreanas</string>
+    <string name="nixie_made_c_tv_anime_mystery">Anime de misterio y suspenso</string>
+    <string name="nixie_made_c_tv_anime_horror_10s">Anime de terror de los 2010</string>
+    <string name="nixie_made_c_tv_anime_sports">Anime de deportes</string>
+    <string name="nixie_made_c_tv_adult_swim">Comedias animadas de Adult Swim</string>
+    <string name="nixie_made_c_tv_cartoons_80s">Dibujos animados de los 80</string>
+    <string name="nixie_made_c_tv_apple_scifi">Series de ciencia ficción de Apple TV+</string>
+    <string name="nixie_made_c_tv_hbo_fantasy">Series de fantasía de HBO</string>
+    <string name="nixie_made_c_tv_supernatural_horror">Series de terror sobrenatural</string>
+    <string name="nixie_made_c_tv_hbo_mini">Miniseries de HBO</string>
+    <string name="nixie_made_c_tv_netflix_true_crime">Series documentales de crímenes reales de Netflix</string>
+</resources>

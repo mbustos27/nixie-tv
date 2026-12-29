@@ -790,6 +790,27 @@ class SiloNativeProfileTests(unittest.TestCase):
         self.assertEqual((422, "body.sort"), (status, body["errors"][0]["location"]))
         self.assertEqual(200, self.profile_call(s, token, "/api/v2/catalog?type=movie&sort=-rating_tmdb&limit=5")[0])
 
+    def test_history_and_the_made_by_nixie_rules(self):
+        s = self.server()
+        token = self.login(s)["access_token"]
+        status, _, history = self.profile_call(s, token, "/api/v2/history?limit=200&image_size=medium")
+        self.assertEqual(200, status)
+        whens = [c["watch"]["watched_at"] for c in history["items"]]
+        self.assertTrue(whens)
+        self.assertEqual(sorted(whens, reverse=True), whens)
+        self.assertEqual(len(whens), len({c["content_id"] for c in history["items"]}))
+        rules = [{"field": "watched", "op": "is", "value": False}, {"field": "runtime", "op": "gte", "value": 60},
+                 {"field": "runtime", "op": "lt", "value": 90}, {"field": "rating_tmdb", "op": "gte", "value": 0.1}]
+        groups = [{"match": "all", "rules": rules}, {"match": "any", "rules": [{"field": "country", "op": "is", "value": "US"},
+                                                                              {"field": "country", "op": "is", "value": "GB"}]}]
+        status, _, page = self.profile_call(s, token, "/api/v2/catalog?type=movie&sort=-rating_tmdb&limit=100&groups=%s"
+                                            % urllib.request.quote(json.dumps(groups)))
+        self.assertEqual(200, status)
+        self.assertTrue(page["items"])
+        self.assertTrue(all(60 <= c["runtime"] < 90 and not c["user_state"]["played"] for c in page["items"]))
+        ratings = [c["rating_tmdb"] for c in page["items"]]
+        self.assertEqual(sorted(ratings, reverse=True), ratings)
+
     def test_collections_box_sets_and_facet_search(self):
         s = self.server()
         token = self.login(s)["access_token"]
