@@ -29,6 +29,9 @@ internal class FakeLink(
     /** Bandwidth tests asked for. */
     val tests = AtomicInteger()
 
+    /** Measurements begun: each asks for the small first block once, then maybe for a bigger one. */
+    val measurements = AtomicInteger()
+
     init {
         thread(isDaemon = true, name = "fake-link") {
             while (!socket.isClosed) {
@@ -50,6 +53,7 @@ internal class FakeLink(
             out.head("404 Not Found", 0)
             return
         }
+        if (size == FIRST_BLOCK) measurements.incrementAndGet()
         val rate = if (tests.incrementAndGet() > 1) laterBitsPerSecond ?: bitsPerSecond else bitsPerSecond
         Thread.sleep(firstByteMs)
         out.head("200 OK", size)
@@ -83,6 +87,7 @@ internal class FakeLink(
     override fun close() = socket.close()
 
     private companion object {
+        const val FIRST_BLOCK = 131_072
         const val CHUNK = 4_096
         const val READ_TIMEOUT_MS = 10_000
         val SIZE = Regex("[?&]Size=(\\d+)", RegexOption.IGNORE_CASE)
