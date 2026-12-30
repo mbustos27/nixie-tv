@@ -125,12 +125,15 @@ import io.github.glacier_jellyfin.androidtv.ui.yearText
 import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
 import io.github.mbustos27.nixie.tv.designsystem.underline
 import io.github.mbustos27.nixie.tv.home.nixieLibraryTarget
+import io.github.mbustos27.nixie.tv.home.requestFocusWhenReady
 import io.github.mbustos27.nixie.tv.library.GridArtSizes
+import io.github.mbustos27.nixie.tv.library.NIXIE_LIBRARY_ERROR
 import io.github.mbustos27.nixie.tv.library.NixieBarKeys
 import io.github.mbustos27.nixie.tv.library.NixieGridArt
 import io.github.mbustos27.nixie.tv.library.NixieGridCells
 import io.github.mbustos27.nixie.tv.library.NixieHeldDown
 import io.github.mbustos27.nixie.tv.library.NixieKeepRowsInPlace
+import io.github.mbustos27.nixie.tv.library.NixieLibraryNotice
 import io.github.mbustos27.nixie.tv.library.NixieOrderButton
 import io.github.mbustos27.nixie.tv.library.NixieOwnScope
 import io.github.mbustos27.nixie.tv.library.NixiePrefetchArt
@@ -141,6 +144,8 @@ import io.github.mbustos27.nixie.tv.library.nixieFocusFirst
 import io.github.mbustos27.nixie.tv.library.nixieHoldDown
 import io.github.mbustos27.nixie.tv.library.nixieListEnd
 import io.github.mbustos27.nixie.tv.library.nixieRowEnd
+import io.github.mbustos27.nixie.tv.library.nixieStopWords
+import io.github.mbustos27.nixie.tv.library.nixieWaitWords
 import io.github.mbustos27.nixie.tv.library.rememberGridArtSizes
 import io.github.mbustos27.nixie.tv.library.rememberHeldDown
 import java.time.YearMonth
@@ -447,6 +452,9 @@ fun LibraryScreen(
         }
         viewModel.jumpHandled()
     }
+    // Nixie (TV 1.5.4): Load the rest pressed: the last title takes the focus from the button before it goes.
+    var nixieRest by remember { mutableIntStateOf(0) }
+    LaunchedEffect(nixieRest) { if (nixieRest > 0) requestFocusWhenReady({ restoreFocus }) }
     // Nixie (tv-gate-b): Down on the last row of what is loaded waits for the titles below (HeldDown.kt).
     val heldDown = rememberHeldDown()
     val heldCard = { focusedId.takeUnless { inToolbar } }
@@ -679,24 +687,37 @@ fun LibraryScreen(
                         }
                     }
                     when {
-                        state.failed -> item(span = { GridItemSpan(maxLineSpan) }, key = "error") {
+                        state.failed -> item(span = { GridItemSpan(maxLineSpan) }, key = NIXIE_LIBRARY_ERROR) {
                             // Where the titles would be; below titles already there it only needs its own height.
-                            InFreeSpace(gridState, "error", fill = state.items.isEmpty()) {
+                            InFreeSpace(gridState, NIXIE_LIBRARY_ERROR, fill = state.items.isEmpty()) {
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(20.dp),
                                 ) {
                                     Text(
-                                        stringResource(R.string.library_error),
+                                        nixieStopWords(state), // Nixie (TV 1.5.4): and why
                                         style = GlacierText.body(21),
                                         color = GlacierColors.Mist,
                                         textAlign = TextAlign.Center,
                                     )
                                     PillButton(
-                                        stringResource(R.string.action_retry),
+                                        // Nixie (TV 1.5.4): with titles there the list goes on from them, the focus on
+                                        // the last one meanwhile (the button goes away with the error).
+                                        stringResource(
+                                            if (state.items.isEmpty() || state.inFolders) {
+                                                R.string.action_retry
+                                            } else {
+                                                R.string.nixie_library_load_rest
+                                            },
+                                        ),
                                         // The button goes away with the error: the titles take the focus, as on a first load.
                                         onClick = {
                                             keyPressed = false
+                                            state.items.lastOrNull()?.takeIf { !state.inFolders }?.let {
+                                                lastFocusId = it.id.toString()
+                                                restoreMark.mark(lastFocusId)
+                                                nixieRest++
+                                            }
                                             viewModel.retry()
                                         },
                                         primary = true,
@@ -715,6 +736,15 @@ fun LibraryScreen(
                                     verticalArrangement = Arrangement.spacedBy(28.dp),
                                 ) {
                                     SpinningDiamond(90)
+                                    // Nixie (TV 1.5.4): the server asked for a wait: until when.
+                                    state.nixieWaitUntil?.let {
+                                        Text(
+                                            nixieWaitWords(it),
+                                            style = GlacierText.body(21),
+                                            color = GlacierColors.Mist,
+                                            textAlign = TextAlign.Center,
+                                        )
+                                    }
                                     // A big list takes a while the first time: say how far it has come.
                                     progress?.takeIf { it.isFor(state.query) }?.let {
                                         Column(
@@ -846,6 +876,9 @@ fun LibraryScreen(
                 }
             }
         }
+
+        // Nixie (TV 1.5.4): how long the list waits for the server, or why it stopped, with titles on screen.
+        NixieLibraryNotice(state, gridState, Modifier.align(Alignment.BottomCenter).padding(bottom = 36.dp))
 
         MusicActionsSheet(viewModel.musicActions)
 

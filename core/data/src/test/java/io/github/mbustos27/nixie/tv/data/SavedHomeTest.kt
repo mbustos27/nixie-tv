@@ -78,6 +78,15 @@ class SavedHomeTest {
     }
 
     @Test
+    fun `TV 1_5_4 - a row never read comes back as not known, not as empty`() {
+        val accounts = MutableStateFlow(AccountState(servers = listOf(server), users = listOf(anna)))
+        saved(accounts).write(SavedHome.key(anna), page("A Quiet Harbor").copy(upNextKnown = false))
+        val back = saved(accounts).read(SavedHome.key(anna))!!
+        assertTrue(back.continueWatchingKnown)
+        assertFalse(back.upNextKnown)
+    }
+
+    @Test
     fun `a page saved before the two rows still opens Home with them`() {
         val accounts = MutableStateFlow(AccountState(servers = listOf(server), users = listOf(anna)))
         val key = SavedHome.key(anna)

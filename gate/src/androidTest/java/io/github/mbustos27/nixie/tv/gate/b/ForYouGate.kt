@@ -3,19 +3,16 @@
 package io.github.mbustos27.nixie.tv.gate.b
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import io.github.mbustos27.nixie.tv.gate.kit.Fixture
 import io.github.mbustos27.nixie.tv.gate.kit.Gate
 import io.github.mbustos27.nixie.tv.gate.kit.GateRule
 import io.github.mbustos27.nixie.tv.gate.kit.Nixie
 import io.github.mbustos27.nixie.tv.gate.kit.Remote
 import io.github.mbustos27.nixie.tv.gate.kit.Screen
-import io.github.mbustos27.nixie.tv.gate.kit.SignIn
+import io.github.mbustos27.nixie.tv.gate.kit.SiloFake
 import io.github.mbustos27.nixie.tv.gate.kit.Themes
 import io.github.mbustos27.nixie.tv.gate.kit.check
 import io.github.mbustos27.nixie.tv.gate.kit.fail
 import io.github.mbustos27.nixie.tv.gate.kit.waitUntil
-import java.net.HttpURLConnection
-import java.net.URL
 import kotlin.math.abs
 import org.json.JSONObject
 import org.junit.After
@@ -39,7 +36,7 @@ class ForYouGate {
 
     @Test fun forYouRows_focusGoesThroughThem_andComesBack() {
         tasteRows(ROWS)
-        signIn()
+        SiloFake.signIn()
         Themes.wear(Gate.theme)
 
         // Down from the top bar, through every For you row
@@ -81,7 +78,7 @@ class ForYouGate {
 
     @Test fun seeAll_opensTheRow_andBackReturnsToIt() {
         tasteRows(ROWS)
-        signIn()
+        SiloFake.signIn()
         Themes.wear(Gate.theme)
         val row = toForYou()
         val onHome = linkedSetOf(card())
@@ -109,7 +106,7 @@ class ForYouGate {
 
     @Test fun partOfATitlePlayed_backReturnsToItsCard_onHomeAndInSeeAll() {
         tasteRows(ROWS)
-        signIn()
+        SiloFake.signIn()
         Themes.wear(Gate.theme)
         val row = toForYou()
         val first = card()
@@ -140,7 +137,7 @@ class ForYouGate {
 
     @Test fun oneTasteCluster_hasOneRow_andNoGapBelowIt() {
         tasteRows(1)
-        signIn()
+        SiloFake.signIn()
         Themes.wear(Gate.theme)
         val row = toForYou()
         Remote.down()
@@ -198,19 +195,7 @@ class ForYouGate {
 
     /** Leaves the test user of the fake with [count] taste clusters. */
     private fun tasteRows(count: Int) {
-        val connection = (URL("${Fixture.silo.address}/__harness/tv-for-you").openConnection() as HttpURLConnection).apply {
-            connectTimeout = TIMEOUT_MS
-            readTimeout = TIMEOUT_MS
-            requestMethod = "POST"
-            doOutput = true
-            setRequestProperty("Content-Type", "application/json")
-        }
-        try {
-            connection.outputStream.use { it.write(JSONObject().put("rows", count).toString().toByteArray()) }
-            check(connection.responseCode == 200) { "the fake refused $count taste clusters (${connection.responseCode})" }
-        } finally {
-            connection.disconnect()
-        }
+        SiloFake.control("tv-for-you", JSONObject().put("rows", count))
     }
 
     /** The focused card's words, without the hint that comes and goes. */
@@ -225,27 +210,6 @@ class ForYouGate {
         return title?.takeIf { it.startsWith(FOR_YOU, ignoreCase = true) }?.lowercase()
     }
 
-    /** A Silo sign-in from fresh data: the code screen's "Use a password", then name and password. */
-    private fun signIn() {
-        val user = Fixture.siloUser
-        Nixie.clearData()
-        Nixie.launch()
-        SignIn.addServer(user.server)
-        Screen.waitFor(USE_A_PASSWORD, CONNECT_MS)
-        Remote.focusOn(USE_A_PASSWORD, { Remote.right() }, max = 2, keyName = "Right")
-        Remote.ok()
-        Screen.waitFor(USERNAME)
-        SignIn.typeIntoFocusedField(user.name)
-        // The keyboard's done key signs in with the name alone (a password is optional on Silo): refused, and the form
-        // is left in its typing state. Back ends that, then the password goes into its own field, below the name's.
-        Thread.sleep(SETTLE_MS)
-        if (Screen.shows(TYPING)) Remote.back()
-        Remote.up(FORM_UP)
-        Remote.focusOn(EMPTY_PASSWORD, { Remote.down() }, max = 2, keyName = "Down")
-        SignIn.typeIntoFocusedField(user.password)
-        SignIn.landHome()
-    }
-
     private companion object {
         const val ROWS = 3
         const val HOME_CARDS = 16
@@ -256,19 +220,11 @@ class ForYouGate {
         const val LEFT_MS = 6_000L
         const val READ_AGAIN_MS = 4_000L
         const val SLACK_PX = 8
-        const val TIMEOUT_MS = 20_000
         val COUNT = Regex("^(\\d+)\\+? titles?$", RegexOption.IGNORE_CASE)
         const val MAX_PRESSES = 8
         const val FOR_YOU = "Because you"
         const val HINT = "Hold OK for options"
-        const val USE_A_PASSWORD = "Use a password"
-        const val USERNAME = "USERNAME"
-        const val TYPING = "Typing"
-        const val SETTLE_MS = 3_000L
-        const val EMPTY_PASSWORD = "optional"
-        const val FORM_UP = 3
         val ROW_TITLES = listOf(FOR_YOU, "Continue watching", "Up next", "watchlist", "Christmas")
-        const val CONNECT_MS = 30_000L
         const val PAGE_MS = 20_000L
     }
 }

@@ -46,6 +46,9 @@ enum class HideFailure {
      * (desktop's "not sent" words: never "Silo refused it" or "didn't answer" for what Silo never saw).
      */
     NotSent,
+
+    /** TV 1.5.4: Silo no longer has the title (404 or 410): not a refusal. */
+    Gone,
 }
 
 /**

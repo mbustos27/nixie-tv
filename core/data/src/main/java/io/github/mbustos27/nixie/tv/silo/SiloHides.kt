@@ -9,6 +9,7 @@ import io.github.mbustos27.nixie.tv.data.ContinueWatchingRules
 import io.github.mbustos27.nixie.tv.data.HideFailure
 import io.github.mbustos27.nixie.tv.data.HideRow
 import io.github.mbustos27.nixie.tv.data.HideServer
+import io.github.mbustos27.nixie.tv.data.isGone
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.serialization.json.JsonObject
@@ -118,6 +119,7 @@ object SiloHides {
         e.failure == SiloFailure.Busy -> HideFailure.Busy
         e.failure == SiloFailure.Unreachable -> HideFailure.Unreachable
         e.status >= SERVER_FAULT -> HideFailure.Problem
+        isGone(e) -> HideFailure.Gone
         else -> HideFailure.Refused
     }
 

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Nixie contributors -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- TV 1.5.4: why a list stopped, how long the server asked Nixie to wait, and a mark on a title that is gone. -->
+<resources>
+    <string name="nixie_mark_gone">That title isn\'t on the server any more, so nothing changed.</string>
+    <string name="nixie_library_rest">The rest didn\'t load.</string>
+    <string name="nixie_library_load_rest">Load the rest</string>
+    <string name="nixie_library_refused">The server refused the list.</string>
+    <string name="nixie_library_busy">The server is busy just now.</string>
+    <string name="nixie_library_unreachable">The server couldn\'t be reached.</string>
+    <string name="nixie_library_gone">It isn\'t on the server any more.</string>
+    <string name="nixie_library_wait_moment">The server asked Nixie to wait a moment.</string>
+    <string name="nixie_library_wait_until">The server asked Nixie to wait until %1$s.</string>
+    <string name="nixie_library_wait_tomorrow">The server asked Nixie to wait until %1$s tomorrow.</string>
+    <string name="nixie_home_row_unread">This row couldn\'t be loaded just now.</string>
+    <string name="nixie_cw_gone">That title isn\'t on the server any more</string>
+    <string name="nixie_hide_not_hidden_gone">Couldn\'t hide %1$s: Silo doesn\'t have it any more.</string>
+</resources>

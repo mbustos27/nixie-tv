@@ -33,6 +33,8 @@ class NixieServerList(
     private val state: MutableStateFlow<LibraryState>,
     // TV-S13: the grid's page, a jump's first.
     private val pageSize: Int,
+    // TV 1.5.4: a jump's page waits out the server's pauses, as the list's do.
+    private val pauses: NixieLibraryPauses = NixieLibraryPauses(state),
 ) {
     private var countJob: Job? = null
 
@@ -67,14 +69,18 @@ class NixieServerList(
     private suspend fun landOn(letter: Char): Boolean? {
         val query = state.value.query
         state.update { it.copy(loading = true, failed = false) }
-        val page = runSuspendCatching { repository.page(query, 0, pageSize, fromLetter = letter) }
+        val read = runSuspendCatching { pauses.page { repository.page(query, 0, pageSize, fromLetter = letter) } }
             .onFailure { Log.w(TAG, "Loading library failed", it) }
-            .getOrNull()
+        val page = read.getOrNull()
         state.update {
             when {
                 it.query != query -> it
 
-                page == null -> it.copy(loading = false, failed = true)
+                page == null -> it.copy(
+                    loading = false,
+                    failed = true,
+                    nixieStop = read.exceptionOrNull()?.let(pauses::stopFor),
+                )
 
                 page.items.isEmpty() -> it.copy(loading = false)
 
@@ -187,12 +193,17 @@ class NixieServerList(
     suspend fun loadFrom(start: Int, fromServer: Boolean): Boolean {
         val before = state.value
         state.update { it.copy(loading = true, failed = false) }
-        val page = runSuspendCatching {
-            repository.page(before.query, start, pageSize, fromServer, before.total, overlap = false)
-        }.onFailure { Log.w(TAG, "Loading library failed", it) }.getOrNull()
+        val read = runSuspendCatching {
+            pauses.page { repository.page(before.query, start, pageSize, fromServer, before.total, overlap = false) }
+        }.onFailure { Log.w(TAG, "Loading library failed", it) }
+        val page = read.getOrNull()
         state.update {
             when {
-                page == null -> it.copy(loading = false, failed = true)
+                page == null -> it.copy(
+                    loading = false,
+                    failed = true,
+                    nixieStop = read.exceptionOrNull()?.let(pauses::stopFor),
+                )
 
                 it.query != before.query -> it
 

@@ -79,6 +79,8 @@ data class HomeState(
     // Nixie (tv-home-two-rows): each row's answer is known (saved or from the server), so an empty one says so.
     val nixieContinueWatchingIn: Boolean = false,
     val nixieUpNextIn: Boolean = false,
+    // Nixie (TV 1.5.4): the rows whose read failed with nothing known of them: they say so, never that they are empty.
+    val nixieUnread: Set<NixieRow> = emptySet(),
     // Nixie (tv-1.0-fixes): no profile is signed in (its server was removed, say): Home asks nothing and gives way.
     val nixieSignedOut: Boolean = false,
     // Nixie (TV 1.5.0): how often the For you rows were ranked again on a wake; they start at their first card then.
@@ -349,13 +351,40 @@ class HomeViewModel @Inject constructor(
 
     /** Keeps Home as [content] has it, for the next start. */
     private suspend fun nixieSave(savedKey: String, content: HomeContent) {
+        val page = nixieKept(content)
+        withContext(nixieSaver) { nixieSaved.write(savedKey, page) }
+    }
+
+    /** Nixie (TV 1.5.4): one write after the other, in the order asked. */
+    private val nixieSaver = Dispatchers.IO.limitedParallelism(1)
+
+    private fun nixieKept(content: HomeContent): SavedHomePage {
         // Nixie (TV 1.2, B8): no card of a show hidden now, or after its row was asked (a cold start would show it).
         val rows = content.copy(
-            continueWatching = nixieHides.saved(HideRow.ContinueWatching, nixieAnswer.first, nixieContinueHidesAsked),
+            // Nixie (TV 1.5.4): less what was removed too.
+            continueWatching = nixieHides.saved(
+                HideRow.ContinueWatching,
+                nixieRemovals.saved(nixieAnswer.first, nixieAnswer.second),
+                nixieContinueHidesAsked,
+            ),
             upNext = nixieHides.saved(HideRow.UpNext, nixieUpNextAnswer, nixieUpNextHidesAsked),
         )
-        val page = SavedHomePage(rows, repository.liveTv.value)
-        withContext(Dispatchers.IO) { nixieSaved.write(savedKey, page) }
+        // Nixie (TV 1.5.4): a row never read is not kept as an empty one.
+        val now = _state.value
+        return SavedHomePage(rows, repository.liveTv.value, now.nixieContinueWatchingIn, now.nixieUpNextIn)
+    }
+
+    /**
+     * Nixie (TV 1.5.4): a card removed or hidden, or put back: the saved page follows at once. It was written by a load
+     * only, so Home opened again (the app started anew) showed the card until the server's answer.
+     */
+    private fun nixieKeepShown() {
+        val session = sessions.session.value ?: return
+        viewModelScope.launch {
+            val key = nixieSavedKey(session.server.id, session.user.userId)
+            val page = nixieKept(_state.value.content ?: return@launch)
+            viewModelScope.launch(nixieSaver) { nixieSaved.write(key, page) }
+        }
     }
 
     /**
@@ -390,14 +419,24 @@ class HomeViewModel @Inject constructor(
     private fun nixieDraw(p: HomeProgress) {
         val content = nixieShown(p.content) // Nixie (TV 1.2, B8): less what was hidden too
         _state.update { state ->
-            // A row the server answered is known, as is one the saved page showed.
+            // A row the server answered is known, as is one the saved page showed. Nixie (TV 1.5.4): not one that failed.
+            val continueIn = state.nixieContinueWatchingIn || p.continueWatchingAnswered
+            val upNextIn = state.nixieUpNextIn || p.upNextAnswered
             val known = state.copy(
-                nixieContinueWatchingIn = state.nixieContinueWatchingIn || p.continueWatchingIn,
-                nixieUpNextIn = state.nixieUpNextIn || p.upNextIn,
+                nixieContinueWatchingIn = continueIn,
+                nixieUpNextIn = upNextIn,
+                nixieUnread = setOfNotNull(
+                    NixieRow.ContinueWatching.takeIf { p.continueWatchingIn && !continueIn },
+                    NixieRow.UpNext.takeIf { p.upNextIn && !upNextIn },
+                ),
             )
             when {
                 // Something is on screen already (saved, or an earlier load): each answer replaces its row.
-                state.content != null -> if (p.failed) state else known.copy(content = content, loading = false)
+                state.content != null -> if (p.failed) {
+                    state.copy(nixieUnread = known.nixieUnread)
+                } else {
+                    known.copy(content = content, loading = false)
+                }
 
                 p.failed -> state.copy(loading = false, failed = true)
 
@@ -422,9 +461,9 @@ class HomeViewModel @Inject constructor(
             it.copy(
                 loading = false,
                 content = nixieShown(page.content),
-                // Both rows are on the saved page, empty or not.
-                nixieContinueWatchingIn = true,
-                nixieUpNextIn = true,
+                // Both rows are on the saved page, empty or not. Nixie (TV 1.5.4): unless one was never read.
+                nixieContinueWatchingIn = page.continueWatchingKnown,
+                nixieUpNextIn = page.upNextKnown,
             )
         }
         nixieStartLine.step("Home: drawn from what was saved", nixieTimes.sinceBegan())
@@ -444,6 +483,7 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             nixieRemovals.changes.collect {
                 _state.update { state -> state.copy(content = state.content?.let(::nixieShown)) }
+                if (it > 0) nixieKeepShown() // Nixie (TV 1.5.4)
             }
         }
         nixieFollowHides() // Nixie (TV 1.2, B8)
@@ -458,6 +498,7 @@ class HomeViewModel @Inject constructor(
                     RemovalNotice.NotRemoved -> R.string.nixie_cw_not_removed
                     RemovalNotice.ChangedSince -> R.string.nixie_cw_changed_since
                     RemovalNotice.NotPutBack -> R.string.nixie_cw_not_put_back
+                    RemovalNotice.Gone -> R.string.nixie_cw_gone // TV 1.5.4
                 }
                 _events.send(UiEvent.Toast(text))
             }
@@ -569,6 +610,7 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             nixieHides.changes.collect {
                 _state.update { state -> state.copy(content = state.content?.let(::nixieShown)) }
+                if (it > 0) nixieKeepShown() // Nixie (TV 1.5.4)
             }
         }
         // An Undo Silo took: the rows are asked again (the show's cards where Silo puts them now).
@@ -637,10 +679,11 @@ class HomeViewModel @Inject constructor(
                 HideFailure.Unreachable -> R.string.nixie_hide_not_hidden_unreachable
                 HideFailure.Problem -> R.string.nixie_hide_not_hidden_problem
                 HideFailure.NotSent -> R.string.nixie_hide_not_hidden_not_sent
+                HideFailure.Gone -> R.string.nixie_hide_not_hidden_gone // TV 1.5.4
             }
 
             is HideNotice.NotShownAgain -> when (notice.why) {
-                HideFailure.Refused -> R.string.nixie_hide_not_back_refused
+                HideFailure.Refused, HideFailure.Gone -> R.string.nixie_hide_not_back_refused
                 HideFailure.Busy -> R.string.nixie_hide_not_back_busy
                 HideFailure.Unreachable -> R.string.nixie_hide_not_back_unreachable
                 HideFailure.Problem -> R.string.nixie_hide_not_back_problem

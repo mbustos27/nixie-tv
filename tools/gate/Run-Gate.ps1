@@ -51,7 +51,7 @@ param(
     # 1.0.1: the transcode-refusing fake (RefusedTranscodeGate)
     [int]$FakePort = 8516,
     [int]$FakeTestKbps = 400,
-    # TV 1.5: the Silo-native fake (ForYouGate)
+    # TV 1.5: the Silo-native fake (ForYouGate, LibraryRestGate)
     [int]$SiloFakePort = 8520,
     [string]$FakeMediaRoot = 'F:\Dev\nixie-gate-fake-media',
     [string]$Mpv,
@@ -134,7 +134,7 @@ $fakeProcess = $null
 $fakeInfo = $null
 $siloProcess = $null
 # TV 1.5: the Silo checks need no Jellyfin; a run of only them starts none.
-$needsJellyfin = [bool]($targets | Where-Object { $_ -notmatch 'ForYouGate' })
+$needsJellyfin = [bool]($targets | Where-Object { $_ -notmatch 'ForYouGate|LibraryRestGate' })
 $failed = 0; $passed = 0; $broken = $false
 try {
     # --- 3. the servers ------------------------------------------------------------------------------------------------
@@ -193,8 +193,8 @@ try {
         Say "refusing test server up at $fakeUrl (transcodes refused, link test at $FakeTestKbps kbit/s)"
     }
 
-    # --- 3c. the Silo-native fake (TV 1.5), only for ForYouGate ---------------------------------------------------------
-    if ($targets | Where-Object { $_ -match 'ForYouGate' }) {
+    # --- 3c. the Silo-native fake (TV 1.5), only for those two ---------------------------------------------------------
+    if ($targets | Where-Object { $_ -match 'ForYouGate|LibraryRestGate' }) {
         $siloUrl = "http://127.0.0.1:$SiloFakePort"
         $taken = try { Invoke-RestMethod "$siloUrl/System/Info/Public" -TimeoutSec 2 | Out-Null; $true } catch { $false }
         if ($taken) { throw "port $SiloFakePort answers already: the Silo test server must be this run's own (pass -SiloFakePort)" }

@@ -35,7 +35,13 @@ import kotlinx.serialization.json.Json
  * Nixie (tv-home-start, tv-home-two-rows): Home as it last showed for a profile: its two rows (Continue watching, Up
  * next), and the top bar's libraries and whether Live TV was offered.
  */
-data class SavedHomePage(val content: HomeContent, val liveTv: Boolean)
+data class SavedHomePage(
+    val content: HomeContent,
+    val liveTv: Boolean,
+    // TV 1.5.4: whether the row's answer had come when it was saved: one that failed is not known to be empty
+    val continueWatchingKnown: Boolean = true,
+    val upNextKnown: Boolean = true,
+)
 
 /**
  * Nixie (tv-home-start): Home as it last showed, kept per profile in memory and on the device, so the next Home (the
@@ -172,6 +178,8 @@ private data class Page(
     // TV 1.5: Silo's For you rows; none in an older page
     val forYou: List<SavedForYou> = emptyList(),
     val more: List<String> = emptyList(),
+    // TV 1.5.4: rows never read when the page was saved (SavedHomePage); an older page says nothing of it
+    val unread: List<String> = emptyList(),
 )
 
 /** TV 1.2 (B7): a seasonal row as saved: its holiday's key, its titles and Silo's rows it came from. */
@@ -254,6 +262,10 @@ private object Codec {
                 SavedForYou(row.key, row.label, row.items.map { it.saved() }, row.more)
             },
             more = nixieExtras.more.sorted(),
+            unread = listOfNotNull(
+                NixieRowIds.CONTINUE.takeUnless { page.continueWatchingKnown },
+                NixieRowIds.UP_NEXT.takeUnless { page.upNextKnown },
+            ),
         )
     }
 
@@ -278,6 +290,8 @@ private object Codec {
             ),
         ),
         liveTv = page.liveTv,
+        continueWatchingKnown = NixieRowIds.CONTINUE !in page.unread,
+        upNextKnown = NixieRowIds.UP_NEXT !in page.unread,
     )
 
     private fun Library.saved() = SavedLibrary(id.toString(), name, kind.name, itemCount, imageUrl)

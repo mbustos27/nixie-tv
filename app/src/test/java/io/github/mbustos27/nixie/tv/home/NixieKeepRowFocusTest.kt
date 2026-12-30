@@ -91,6 +91,21 @@ class NixieKeepRowFocusTest {
     }
 
     @Test
+    fun `TV 1_5_4 - cards that come in and move ahead of the focused one leave the focus on its title`() {
+        row()
+        compose.onNodeWithTag("continue-f").requestFocus()
+        compose.waitForIdle()
+        // One update: a new title first, another moved to the front, one gone.
+        keys = listOf("continue-new", "continue-h") + (keys - "continue-h" - "continue-c")
+        compose.waitForIdle()
+        compose.onNodeWithTag("continue-f").assertIsFocused()
+        // The focused title itself moves to the front (played on elsewhere).
+        keys = listOf("continue-f") + (keys - "continue-f")
+        compose.waitForIdle()
+        compose.onNodeWithTag("continue-f").assertIsFocused()
+    }
+
+    @Test
     fun `the focused card going away hands the focus to its neighbour`() {
         row()
         compose.onNodeWithTag("continue-f").requestFocus()

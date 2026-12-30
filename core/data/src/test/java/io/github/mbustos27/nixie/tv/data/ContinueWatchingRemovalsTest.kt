@@ -4,6 +4,8 @@ package io.github.mbustos27.nixie.tv.data
 
 import io.github.glacier_jellyfin.androidtv.core.data.media.ItemKind
 import io.github.glacier_jellyfin.androidtv.core.data.media.MediaItem
+import io.github.mbustos27.nixie.tv.silo.SiloError
+import io.github.mbustos27.nixie.tv.silo.SiloFailure
 import java.time.LocalDateTime
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
@@ -29,6 +31,7 @@ class ContinueWatchingRemovalsTest {
     private class FakeServer(var state: MutableMap<UUID, ResumeSnapshot>) : RemovalServer {
         val calls = mutableListOf<Pair<UUID, Long>>()
         var fail = false
+        var failure: Exception? = null
 
         /** A slow server: while set, a position waits for it before the server takes it. */
         var slow: CompletableDeferred<Unit>? = null
@@ -37,6 +40,7 @@ class ContinueWatchingRemovalsTest {
 
         override suspend fun setPosition(itemId: UUID, positionTicks: Long) {
             slow?.await()
+            failure?.let { throw it }
             if (fail) error("server down")
             calls += itemId to positionTicks
             state[itemId] = state.getValue(itemId).copy(positionTicks = positionTicks)
@@ -264,6 +268,31 @@ class ContinueWatchingRemovalsTest {
         assertFalse(a.id in removals.pending.value)
         assertEquals(listOf(a, c), removals.visible(listOf(a, c), removals.stamp()))
         assertEquals(listOf(RemovalNotice.NotRemoved), notices)
+    }
+
+    @Test
+    fun `TV 1_5_4 - a removed title the server no longer has stays out, and is not told as refused`() = runTest {
+        val (server, removals) = setup()
+        val notices = mutableListOf<RemovalNotice>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { removals.notices.toList(notices) }
+        val asked = removals.stamp()
+        server.failure = SiloError(SiloFailure.Other, 404)
+        removals.remove(a, index = 0)
+        runCurrent()
+        assertEquals(listOf(c), removals.visible(listOf(a, c), asked))
+        assertEquals(listOf(RemovalNotice.Gone), notices)
+    }
+
+    @Test
+    fun `TV 1_5_4 - a page saved now leaves out a card being removed, and has it again after its Undo`() = runTest {
+        val (_, removals) = setup()
+        val asked = removals.stamp()
+        removals.remove(b, index = 1)
+        runCurrent()
+        assertEquals(listOf(a, c), removals.saved(listOf(a, b, c), asked))
+        removals.undo(b.id)
+        runCurrent()
+        assertEquals(listOf(a, b, c), removals.saved(listOf(a, b, c), asked))
     }
 
     @Test

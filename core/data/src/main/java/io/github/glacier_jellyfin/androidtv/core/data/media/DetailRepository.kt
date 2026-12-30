@@ -54,6 +54,9 @@ class DetailRepository @Inject constructor(
     /** A title the user added to or removed from the favorites: lists of favorites are stale. */
     val favoriteChanged: SharedFlow<UUID> = _favoriteChanged.asSharedFlow()
 
+    /** Nixie (TV 1.5.4): the profile is a Silo one (no favorite for a collection there). */
+    val nixieOnSilo: Boolean get() = sessions.session.value?.silo != null
+
     suspend fun details(id: UUID): ItemDetails = withContext(Dispatchers.IO) {
         val session = requireSession()
         session.silo?.let { return@withContext SiloDetails.details(it, id, serverPreferences) } // Nixie (TV 1.1, C)

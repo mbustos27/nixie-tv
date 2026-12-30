@@ -1,0 +1,157 @@
+// SPDX-FileCopyrightText: 2026 Nixie contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.github.mbustos27.nixie.tv.library
+
+import android.app.Application
+import io.github.glacier_jellyfin.androidtv.library.LibraryViewModel
+import io.github.mbustos27.nixie.tv.jellyfin.ServerBusyException
+import io.github.mbustos27.nixie.tv.library.NixieLibraryStop.Why
+import io.github.mbustos27.nixie.tv.silo.SiloError
+import io.github.mbustos27.nixie.tv.silo.SiloFailure
+import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.jellyfin.sdk.api.client.exception.InvalidStatusException
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * TV 1.5.4 (parity with desktop 1.23.8 to 1.23.10): a library waits out the pause the server asks for and goes on, keeps
+ * what is loaded when it stops, says why, and Load the rest goes on from there.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class LibraryPausesTest {
+    private val scheduler = TestCoroutineScheduler()
+    private val dispatcher = StandardTestDispatcher(scheduler)
+    private val bed = LibraryPauseBed()
+
+    @Before
+    fun setUp() = Dispatchers.setMain(dispatcher)
+
+    @After
+    fun tearDown() = Dispatchers.resetMain()
+
+    private fun pause(seconds: Int) = SiloError(SiloFailure.Busy, 429, retryAfterMs = seconds * 1_000L)
+
+    private fun opened(): LibraryViewModel = bed.model(dispatcher).also {
+        scheduler.runCurrent()
+        bed.asked.clear()
+    }
+
+    @Test
+    fun `a pause past the client's own ten seconds is waited out, then the same page asked once more`() {
+        val model = opened()
+        bed.failures += pause(45)
+        model.loadMore()
+        scheduler.runCurrent()
+        assertNotNull("the page says that it waits", model.state.value.nixieWaitUntil)
+        assertFalse(model.state.value.failed)
+        scheduler.advanceTimeBy(44_900)
+        assertEquals("not asked before the pause is over", listOf(70), bed.asked)
+        scheduler.advanceTimeBy(1_000)
+        scheduler.runCurrent()
+        assertEquals(listOf(70, 70), bed.asked)
+        assertEquals(140, model.state.value.items.size)
+        assertNull(model.state.value.nixieWaitUntil)
+        assertFalse(model.state.value.failed)
+    }
+
+    @Test
+    fun `Jellyfin's Retry-After is waited out as well`() {
+        val model = opened()
+        bed.failures += ServerBusyException(503, 20)
+        model.loadMore()
+        scheduler.advanceTimeBy(21_000)
+        assertEquals(140, model.state.value.items.size)
+    }
+
+    @Test
+    fun `a longer pause stops the list with its time, and Load the rest goes on from what is loaded`() {
+        val model = opened()
+        bed.failures += pause(300)
+        model.loadMore()
+        scheduler.runCurrent()
+        val stopped = model.state.value
+        assertTrue(stopped.failed)
+        assertEquals(70, stopped.items.size)
+        assertEquals(Why.Paused, stopped.nixieStop?.why)
+        assertNotNull(stopped.nixieStop?.until)
+
+        // asked while 5 minutes are still to go: waited for, never sent early
+        bed.failures += pause(290)
+        model.retry()
+        scheduler.runCurrent()
+        assertEquals("what is loaded stays", 70, model.state.value.items.size)
+        assertNotNull(model.state.value.nixieWaitUntil)
+        scheduler.advanceTimeBy(289_000)
+        assertEquals(listOf(70, 70), bed.asked)
+        scheduler.advanceTimeBy(2_000)
+        assertEquals("never from the top", listOf(70, 70, 70), bed.asked)
+        assertEquals(140, model.state.value.items.size)
+        assertNull(model.state.value.nixieStop)
+    }
+
+    @Test
+    fun `a server that keeps asking for pauses is asked at most four times for a page`() {
+        val model = opened()
+        repeat(9) { bed.failures += pause(30) }
+        model.loadMore()
+        scheduler.advanceTimeBy(600_000)
+        assertEquals(4, bed.asked.size)
+        assertEquals(Why.Paused, model.state.value.nixieStop?.why)
+        assertEquals(70, model.state.value.items.size)
+    }
+
+    @Test
+    fun `a new list ends the old one's wait`() {
+        val model = opened()
+        bed.failures += pause(60)
+        model.loadMore()
+        scheduler.runCurrent()
+        model.toggleUnwatchedOnly()
+        scheduler.runCurrent()
+        assertNull(model.state.value.nixieWaitUntil)
+        scheduler.advanceTimeBy(70_000)
+        assertEquals("the old page is not asked again", listOf(70, 0), bed.asked)
+    }
+
+    @Test
+    fun `with nothing loaded Try again starts at the top`() {
+        bed.failures += IOException("away")
+        val model = bed.model(dispatcher)
+        scheduler.runCurrent()
+        assertEquals(Why.Unreachable, model.state.value.nixieStop?.why)
+        model.retry()
+        scheduler.runCurrent()
+        assertEquals(listOf(0, 0), bed.asked)
+        assertEquals(70, model.state.value.items.size)
+    }
+
+    @Test
+    fun `the reason is the server's`() {
+        fun why(e: Throwable) = NixieLibraryPauses.whyOf(e)
+        assertEquals(Why.Refused, why(SiloError(SiloFailure.Refused, 401)))
+        assertEquals(Why.Refused, why(InvalidStatusException(403)))
+        assertEquals(Why.Gone, why(SiloError(SiloFailure.Other, 404)))
+        assertEquals(Why.Busy, why(InvalidStatusException(500)))
+        assertEquals(Why.Busy, why(ServerBusyException(503, null)))
+        assertEquals(Why.Unreachable, why(SiloError(SiloFailure.Unreachable)))
+        assertEquals(Why.Outdated, why(SiloError(SiloFailure.UpgradeRequired, 426)))
+        assertEquals(Why.Other, why(SiloError(SiloFailure.Malformed, 200)))
+    }
+}

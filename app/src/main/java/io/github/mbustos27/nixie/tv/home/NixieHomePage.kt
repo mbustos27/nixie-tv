@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -98,6 +99,7 @@ object NixieHomeTags {
     const val CONTINUE_EMPTY = "nixie-home-continue-empty"
     const val UP_NEXT_EMPTY = "nixie-home-up-next-empty"
     const val ALL_EMPTY = "nixie-home-empty"
+    const val UNREAD = "nixie-home-unread"
     const val ROWS = "nixie-home-rows"
     const val HERO = "nixie-hero"
 }
@@ -137,6 +139,8 @@ fun NixieHomePage(
     // TV 1.2 (B8): the cards whose Undo card stands for a hidden show, and their Undo
     hidden: Set<UUID> = emptySet(),
     onUndoHide: (NixieRow, MediaItem) -> Unit = { _, _ -> },
+    // TV 1.5.4: the rows that couldn't be read, with nothing known of them: they say so, not that they are empty
+    unread: Set<NixieRow> = emptySet(),
 ) {
     // The focused card's id, kept across a return from another page so the hero comes back on it.
     var focusedId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -219,6 +223,7 @@ fun NixieHomePage(
                                 EmptyLine(R.string.nixie_home_cw_empty, NixieHomeTags.CONTINUE_EMPTY)
                             }
                         }
+                        unreadLine(continueWatching.isEmpty() && NixieRow.ContinueWatching in unread)
                         items(continueWatching, key = { it.id }) { item ->
                             val key = nixieRowKey(NixieRow.ContinueWatching, item.id)
                             // A removed card shows its Undo card for a while.
@@ -266,6 +271,7 @@ fun NixieHomePage(
                                 EmptyLine(R.string.nixie_home_up_next_empty, NixieHomeTags.UP_NEXT_EMPTY)
                             }
                         }
+                        unreadLine(upNext.isEmpty() && NixieRow.UpNext in unread)
                         items(upNext, key = { it.id }) { item ->
                             if (item.id in hidden) { // TV 1.2 (B8)
                                 val key = nixieRowKey(NixieRow.UpNext, item.id)
@@ -442,6 +448,11 @@ private fun EmptyLine(text: Int, tag: String) {
         color = GlacierColors.Mist,
         modifier = Modifier.testTag(tag).padding(vertical = 6.dp),
     )
+}
+
+/** TV 1.5.4: a row that couldn't be read and has nothing to show says so. */
+private fun LazyListScope.unreadLine(shown: Boolean) {
+    if (shown) item(key = "unread") { EmptyLine(R.string.nixie_home_row_unread, NixieHomeTags.UNREAD) }
 }
 
 /** Both rows empty: what to do next, in place of the rows. */

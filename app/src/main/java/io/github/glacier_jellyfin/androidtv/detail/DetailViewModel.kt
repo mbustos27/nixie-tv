@@ -147,6 +147,9 @@ class DetailViewModel @Inject constructor(
     /** Settings › Appearance: a collection's movies and shows in one row. */
     val collectionMoviesWithShows: Boolean get() = settings.settings.value.appearance.collectionMoviesWithShows
 
+    /** Nixie (TV 1.5.4): whether a collection's page offers Favorite: Silo keeps none for a collection. */
+    val nixieCollectionHeart: Boolean get() = !repository.nixieOnSilo
+
     /** Nixie (tv103): Settings › Playback › Look up trailers on TMDB (on by default). */
     val nixieTmdbTrailers: Boolean get() = settings.settings.value.nixiePlay.tmdbTrailers
     private var themeSongLoaded = false
@@ -883,6 +886,9 @@ class DetailViewModel @Inject constructor(
                 .onSuccess { toast(if (played) R.string.marked_watched else R.string.marked_unwatched) }
                 .onFailure {
                     Log.w(TAG, "Marking the collection failed", it)
+                    // Nixie (TV 1.5.4): as they were, then as the server has them (some may have been taken): with a
+                    // reload that failed too, the titles stayed marked.
+                    _state.update { state -> state.copy(collectionItems = MarkFailed.putBack(state.collectionItems, items)) }
                     toast(MarkFailed.message(it)) // Nixie (TV 1.2.0)
                 }
             val details = _state.value.details ?: return@launch

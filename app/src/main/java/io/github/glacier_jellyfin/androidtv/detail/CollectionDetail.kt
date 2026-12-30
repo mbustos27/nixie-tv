@@ -254,16 +254,26 @@ fun CollectionDetail(
                                         modifier = Modifier.focusRequester(playFocus),
                                     )
                                 }
-                                ActionButton(
-                                    onClick = viewModel::toggleFavorite,
-                                    icon = if (collection.isFavorite) GlacierIcons.HeartFilled else GlacierIcons.Heart,
-                                    on = collection.isFavorite,
-                                    contentDescription = stringResource(
-                                        if (collection.isFavorite) R.string.action_unfavorite else R.string.action_favorite,
-                                    ),
-                                    // Nixie (TV 1.4.2): never the page's first focus (it was, with nothing to play and
-                                    // while the titles loaded): a first OK must not change anything.
-                                )
+                                if (viewModel.nixieCollectionHeart) { // Nixie (TV 1.5.4): Silo has none for a collection
+                                    ActionButton(
+                                        onClick = viewModel::toggleFavorite,
+                                        icon = if (collection.isFavorite) {
+                                            GlacierIcons.HeartFilled
+                                        } else {
+                                            GlacierIcons.Heart
+                                        },
+                                        on = collection.isFavorite,
+                                        contentDescription = stringResource(
+                                            if (collection.isFavorite) {
+                                                R.string.action_unfavorite
+                                            } else {
+                                                R.string.action_favorite
+                                            },
+                                        ),
+                                        // Nixie (TV 1.4.2): never the page's first focus (it was, with nothing to play and
+                                        // while the titles loaded): a first OK must not change anything.
+                                    )
+                                }
                                 if (watchable.isNotEmpty()) {
                                     val allSeen = seen == watchable.size
                                     ActionButton(

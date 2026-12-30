@@ -1077,3 +1077,16 @@ Checks: `FirstFocusGate`, `TextFitGate` (the mark, Home's picture over the first
 | `app/.../player/FrameRateMatch.kt` | `MatchFrameRate` hands over to `NixieFrameRate.matches` (`DisplayModeHold`): the video's picture mode is kept for 12 s after the player closes, a next video that fits it changes nothing, one that needs another mode switches straight to it; the TV's own mode comes back when nothing follows, when the app leaves the screen and when the setting changes | TV 1.5.3: Glacier gave the mode back the moment the player left, so every exit was a black screen and the next episode's start another |
 | `app/.../settings/SettingsScreen.kt` | Switching Match frame rate calls `NixieFrameRate.settingChanged` | TV 1.5.3: a mode held after a video goes back at once |
 | `app/.../player/PlayerViewModel.kt` | `applyTracks`: a picture subtitle that is a stream of the played file goes through `nixieFilePicture` (`FilePictureSubtitles`: matched to the player's picture tracks; a track the player does not list is asked for as a burn-in through `SiloPlayback.burnPictures` and a reopen, or said) | TV 1.5.3: the file's own PGS is what should show; counting every embedded stream would pick the wrong track where the player lists other text tracks than the server |
+
+### TV 1.5.4: the desktop's 1.23.8 to 1.23.11 fixes the TV needed
+
+Nixie's own: `library/NixieLibraryPauses.kt` (the wait for a pause the server asks for, why a list stopped, their words and
+the notice over the grid), `res/values*/nixie_tv154_strings.xml`. Tests: `LibraryPausesTest`, `LibraryRestFocusTest`,
+`HomeKeptRowsTest`, `SiloCollectionsFailedTest`, `MarkFailedTest`.
+
+| File | Change | Why |
+|---|---|---|
+| `app/.../library/LibraryViewModel.kt` | `LibraryState.nixieStop` and `nixieWaitUntil`; every page goes through `NixieLibraryPauses.page`; `retry()` with titles loaded goes on from the last one | A pause over 10 s stopped a big list, and Try again started it from the top |
+| `app/.../library/LibraryScreen.kt` | The error says why (`nixieStopWords`), its button is "Load the rest" with titles there and leaves the focus on the last one (`nixieRest`); the loader and `NixieLibraryNotice` say how long the list waits | The page never said why it stopped |
+| `app/.../detail/DetailViewModel.kt`, `CollectionDetail.kt`, `core/data/.../media/DetailRepository.kt` (`nixieOnSilo`) | No Favorite on a Silo collection (`nixieCollectionHeart`); a collection's Watched that failed puts its titles back before they are read again | Silo keeps no favorite for a collection, so it always failed as "couldn't reach the server"; the titles stayed marked when the read after it failed too |
+| `app/.../home/HomeViewModel.kt`, `HomeScreen.kt` | `HomeState.nixieUnread`: a row whose read failed with nothing known of it says so, and is kept as unread (`SavedHomePage.upNextKnown`); `nixieKeepShown` saves the page after a removal, a hide or their Undo | A failed row was shown and kept as an empty one; a removed card was back on the next start until the server answered |
