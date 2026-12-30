@@ -24,11 +24,46 @@ versions, Glacier's release notes up to that version are kept as the base.
 
 ## [Unreleased]
 
+## [1.5.4] - 2026-12-30
+
+### Install
+- On the TV: type `is.gd/nixietv` into Downloader or a similar downloader app, or enter the code `6673217` in
+  Downloader. Either way you get the newest release. Nixie 1.1.0 and newer also offer this update by themselves when
+  you come back to them, unless their update check is off in Settings › System
+- Or download `Nixie-TV-1.5.4.apk` below and install it over 1.5.3 or an older Nixie with a file manager on the box,
+  or from a computer with `adb install -r Nixie-TV-1.5.4.apk`. `Nixie-TV-1.5.4.apk.sha256` is its checksum
+  (SECURITY.md shows how to compare). Your sign-ins and settings stay
+
 ### New
-- Collections has a Made by Nixie tab on Silo: collections Nixie makes each day from what the profile watched and what
-  the library holds. More like a title watched lately, what's next in its movie series, acclaimed titles not seen yet,
-  movies under 90 minutes, unfinished series, a holiday's picks in its season, and categories such as Japanese Horror
-  Movies or Sitcoms from the 1990s.
+- Silo: Collections has a Made by Nixie tab. Nixie makes these collections on the TV each day, from what you watched
+  and what the library holds: more like a title you watched lately, what's next in its movie series, acclaimed titles
+  you haven't seen, movies under 90 minutes, unfinished series, a holiday's picks in its season, and categories that
+  change every week, such as Japanese Horror Movies or Sitcoms from the 1990s
+
+### Improved
+- When a list stops loading, it says why. Load the rest goes on from the last title, not from the top
+- Changing the quality or the audio track is quicker while picture subtitles (PGS, VobSub, DVB) are drawn into the
+  picture by the server
+
+### Fixed
+- A big library no longer stops when the server asks Nixie to wait. It says so, waits, and goes on by itself. After a
+  long wait or several in a row it stops, and keeps what it has
+- Collections no longer says there are none when they couldn't be loaded
+- A collection you marked as watched goes back to how it was when the server didn't take it
+- Silo: a collection's page no longer offers Favorite. Silo has no favorites for collections, so it always failed
+- Home: a row that couldn't be loaded says so, and is no longer shown as empty
+- Home: a title you removed or hid no longer comes back for a moment the next time Nixie starts
+- When a title is no longer on the server, Nixie says that, not that the server refused
+- Silo: a title watched to its end shows as watched on Home right away
+- Silo: a title could fail to start while the last one was still closing
+- Picture subtitles that only the server can draw no longer make every next episode start twice
+- Picture subtitles inside the video file are no longer given up on too early, and ones that can't be shown are no
+  longer marked as on
+- Live TV, trailers and music started right after a movie no longer go black for a moment while they play
+- Going Home during a movie and starting another title changes the TV's picture mode once, not twice
+
+### Known issues
+- VobSub and DVB subtitles, and the server drawing subtitles into the picture, were tested with stand-ins only
 
 ## [1.5.3] - 2026-12-28
 
