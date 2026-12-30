@@ -33,14 +33,16 @@ fun Modifier.blockKeysWhile(
     takeFocus: Boolean = false,
     pass: Set<Key> = emptySet(),
 ): Modifier {
-    if (!active) return this
-    val requester = remember { FocusRequester() }
     // Taking focus from a control the user already holds would drop it for good
     // once the loader leaves (a filter chip on a reload), so only grab it when empty.
     var hasFocus by remember { mutableStateOf(false) }
+    // Nixie (TV 1.5.5): followed before the loader comes too. Followed only from then on, it could still say "empty" as
+    // the loader looked, and the button pressed (sort, a filter, a tab) lost the focus.
+    val followed = onFocusChanged { hasFocus = it.hasFocus }
+    if (!active) return followed
+    val requester = remember { FocusRequester() }
     if (takeFocus) LaunchedEffect(Unit) { if (!hasFocus) runCatching { requester.requestFocus() } }
-    return this
-        .onFocusChanged { hasFocus = it.hasFocus }
+    return followed
         .then(if (takeFocus) Modifier.focusRequester(requester).focusable() else Modifier)
         .onPreviewKeyEvent { it.key != Key.Back && it.key != Key.Escape && it.key !in pass }
 }

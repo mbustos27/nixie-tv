@@ -45,6 +45,7 @@ versions, Glacier's release notes up to that version are kept as the base.
   here too
 - When another episode's page couldn't be loaded, Try again no longer shows the last episode's Play while it loads
 - Subtitles the server refuses no longer stop the film: it plays without them and says so
+- In a library, the sort, a filter or a tab you press keeps the focus while the list loads again
 - After a jump to a letter, titles above that didn't load are asked for again, and the list below keeps loading
 - Back on Home, a row that couldn't be loaded is read again, and its message goes
 - Nixie no longer says a title is gone when only a web page in front of the server answered

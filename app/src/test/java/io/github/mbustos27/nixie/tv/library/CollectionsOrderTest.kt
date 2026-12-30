@@ -6,9 +6,14 @@ import android.app.Application
 import android.view.KeyEvent.ACTION_DOWN
 import android.view.KeyEvent.ACTION_UP
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
+import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.KeyEvent
@@ -20,6 +25,7 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -50,6 +56,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.unmockkAll
 import java.util.UUID
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -78,6 +85,12 @@ class CollectionsOrderTest {
 
     /** The profile's settings as the page saves them. */
     private var saved = ProfileSettings()
+
+    /** What the server's next first page waits for; null: it answers at once. */
+    private var coming: CompletableDeferred<Unit>? = null
+
+    /** The server's next first page doesn't come. */
+    private var fails = false
 
     @After
     fun tearDown() = unmockkAll()
@@ -162,6 +175,76 @@ class CollectionsOrderTest {
         compose.onNodeWithTag(NixieCollectionsPage.ORDER_TAG).assertDoesNotExist()
     }
 
+    /**
+     * TV 1.5.5 (the gate's order button check): the answers took a while, as a server's do. The list was empty meanwhile
+     * and the focus left the button that was pressed, for the page's tab or the bar.
+     */
+    @Test
+    fun `the button pressed keeps the focus while the turned list is on its way, and after`() {
+        var model by mutableStateOf(collections())
+        compose.setContent {
+            CompositionLocalProvider(LocalInputModeManager provides DpadMode) {
+                GlacierTheme { key(model) { LibraryScreen(onNavigate = {}, viewModel = model) } }
+            }
+        }
+        compose.waitForIdle()
+        assertKeepsFocus("A to Z", after = "Z to A")
+        assertKeepsFocus("Unwatched")
+        assertKeepsFocus("Favorites")
+        // A sort picked in the menu: the focus is back on the sort button.
+        assertKeepsFocus("Title", after = "Release year", keys = listOf(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN))
+        // A movie library's tabs.
+        coming = null
+        model = collections(page = false)
+        compose.waitForIdle()
+        assertKeepsFocus("Collections")
+        assertKeepsFocus("Genres")
+        assertKeepsFocus("All")
+    }
+
+    @Test
+    fun `Try again on a page with no titles leaves the focus on the page, then on the first title`() {
+        fails = true
+        val model = collections()
+        compose.setContent {
+            CompositionLocalProvider(LocalInputModeManager provides DpadMode) {
+                GlacierTheme { LibraryScreen(onNavigate = {}, viewModel = model) }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("Try again").requestFocus()
+        compose.waitForIdle()
+        fails = false
+        val answer = CompletableDeferred<Unit>().also { coming = it }
+        press(KEYCODE_DPAD_CENTER)
+        // the loader has it: the page's keys are held, Back works
+        assertEquals(1, compose.onAllNodes(isFocused()).fetchSemanticsNodes().size)
+        press(KEYCODE_DPAD_UP)
+        answer.complete(Unit)
+        compose.waitForIdle()
+        compose.onNodeWithText(name(1)).assertIsFocused()
+    }
+
+    /** OK on the toolbar's [button] after [keys]: the focus is on what says [after], its list on the way and there. */
+    private fun assertKeepsFocus(
+        button: String,
+        after: String = button,
+        keys: List<Int> = emptyList(),
+    ) {
+        // the top bar has a Favorites and a Collections too, above the toolbar's
+        val named = compose.onAllNodesWithText(button)
+        val nodes = named.fetchSemanticsNodes()
+        named[nodes.indices.maxBy { nodes[it].boundsInRoot.top }].requestFocus()
+        compose.waitForIdle()
+        val answer = CompletableDeferred<Unit>().also { coming = it }
+        keys.forEach(::press)
+        press(KEYCODE_DPAD_CENTER)
+        assertEquals("$button, its list on the way", after, focusedText())
+        answer.complete(Unit)
+        compose.waitForIdle()
+        assertEquals("$button, its list there", after, focusedText())
+    }
+
     /** The grid's first card (top left) is [name]. */
     private fun assertFirstCard(name: String) {
         val first = (1..COLLECTIONS).map(::name).mapNotNull { title ->
@@ -190,7 +273,9 @@ class CollectionsOrderTest {
         val repository = mockk<LibraryRepository>(relaxed = true)
         val sets = (1..COLLECTIONS).map(::collection)
         fun ordered(query: LibraryQuery) = if (query.orderDescending) sets.asReversed() else sets
-        coEvery { repository.firstPage(any(), any()) } answers {
+        coEvery { repository.firstPage(any(), any()) } coAnswers {
+            coming?.await()
+            if (fails) error("no answer")
             LibraryPage(ordered(firstArg()).take(secondArg()), COLLECTIONS, serverOrder = true)
         }
         coEvery { repository.page(any(), any(), any(), any(), any(), any()) } answers {
