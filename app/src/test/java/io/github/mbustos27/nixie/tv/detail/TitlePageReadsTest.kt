@@ -74,6 +74,7 @@ class TitlePageReadsTest {
     private val filmId = UUID(8, 1)
     private val showId = UUID(8, 2)
     private val season1 = Season(UUID(8, 3), 1, "Season 1", 2)
+    private val season2 = Season(UUID(8, 4), 2, "Season 2", 2)
     private val episodes = (1..2).map { item(UUID(8, 10L + it), ItemKind.Episode, "Chapter $it", number = it) }
 
     private val stopped = MutableSharedFlow<UUID>(extraBufferCapacity = 8)
@@ -258,6 +259,62 @@ class TitlePageReadsTest {
         assertFalse(has(resume))
     }
 
+    /** Episode 1's page; the server has it as [first] says, and episode 2 as next once it is watched. */
+    private fun showFirstEpisode(first: () -> MediaItem): DetailViewModel {
+        val model = show(episodes[0].id)
+        coEvery { repository.details(episodes[0].id) } answers { page(first()) }
+        coEvery { repository.nextEpisode(showId) } answers { episodes[if (first().played) 1 else 0] }
+        return model
+    }
+
+    @Test
+    fun `an episode marked watched right after its stop stays the page's episode`() {
+        var first = episodes[0]
+        val model = showFirstEpisode { first }
+        val old = CompletableDeferred<ItemDetails>()
+        var reads = 0
+        coEvery { repository.details(episodes[0].id) } coAnswers { if (++reads == 1) old.await() else page(first) }
+        coEvery { repository.setPlayed(episodes[0].id, true) } coAnswers {
+            first = first.copy(played = true)
+            playedChanged.tryEmit(episodes[0].id)
+        }
+        stopped.tryEmit(episodes[0].id)
+        settle()
+        model.togglePlayed()
+        settle()
+        assertTrue("the stop is read again", reads >= 2)
+        assertEquals(episodes[0].id, model.state.value.item?.id)
+        assertTrue(model.state.value.item!!.played)
+    }
+
+    @Test
+    fun `an episode marked on another page stays this page's, and only a stop at its end moves on`() {
+        var first = episodes[0]
+        val model = showFirstEpisode { first }
+        first = first.copy(played = true)
+        playedChanged.tryEmit(episodes[0].id)
+        settle()
+        assertEquals(episodes[0].id, model.state.value.item?.id)
+        assertTrue(model.state.value.item!!.played)
+        stopped.tryEmit(episodes[0].id)
+        settle()
+        assertEquals("watched to the end", episodes[1].id, model.state.value.item?.id)
+    }
+
+    @Test
+    fun `a season picked twice whose episodes are refused never lists the other season's`() {
+        next = episodes[0]
+        val model = show(showId)
+        assertEquals(episodes, model.state.value.episodes)
+        coEvery { repository.episodes(showId, season2.id) } throws IOException("away")
+        model.selectSeason(season2)
+        model.selectSeason(season2)
+        settle()
+        assertEquals(season2.id, model.state.value.season?.id)
+        assertTrue(model.state.value.episodes.isEmpty())
+        assertTrue(has(R.string.nixie_episodes_unread))
+    }
+
     @Test
     fun `a refused season list says so, with no Play when nothing can play, and Try again shows the seasons`() {
         away += listOf("seasons", "next")
@@ -332,9 +389,17 @@ class TitlePageReadsTest {
         settle()
         assertTrue(has(R.string.detail_error))
         assertEquals(again, focused())
-        away.clear()
+        val answer = CompletableDeferred<Unit>()
+        coEvery { repository.details(episodes[1].id) } coAnswers {
+            answer.await()
+            page(episodes[1])
+        }
         press(KeyEvent.KEYCODE_DPAD_CENTER)
-        settle()
+        assertFalse("not the last one's page while it is read", has(play))
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals("nothing plays", emptyList<Any>(), opened)
+        answer.complete(Unit)
+        settle(1_200)
         assertEquals(episodes[1].id, model.state.value.item?.id)
         press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf<Any>(PlayerRoute(episodes[1].id.toString(), false)), opened)
