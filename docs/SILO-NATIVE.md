@@ -236,14 +236,19 @@ Desktop 1.11's rules (fluentfin-mpv `docs\SILO-PLAYBACK.md`), as the TV has them
   subtitle with mode `render` and the entry's delivery `sidecar`, a file the TV can't read. The TV's offer says
   `embedded_bitmap` for `original_http`, so on such a plan every picture subtitle is `Embedded` and the player looks
   for it among the picture tracks it finds in the file (`PlaybackSource.nixieFilePictures`, `FilePictureSubtitles`:
-  the plan's `stream_index` when all of them line up with the player's track numbers, else language and order, else
-  the one track of its language, else order). What Silo says about a subtitle being a stream of the file (the
+  the plan's `stream_index` when all of them line up with the player's track numbers, else, where a language is
+  missing, the order when the counts agree and no pair names two languages, else language and order, else the one
+  track of its language). What Silo says about a subtitle being a stream of the file (the
   version's `external`, the entry's `source`) is a hint for that match only: a real Silo's words for it are not
   known. A track the player does not list is asked for as a burn-in (`burnPictures`, then a `track_change` whose
   offer has no `embedded_bitmap`), as is a picture subtitle of a plan that is not the original file (`burnedIn`).
   Whatever fails in that ask (a refusal, an error, a timeout), and an answer that shows no subtitle, ends in the title
-  playing without it, and the player says so. Not yet seen on a real Silo: which rule finds the track on the TV, and
-  what Silo answers to the burn-in ask.
+  playing without it, and the player says so. On a real Silo a PGS of the file was found by `stream_index`; not yet
+  seen on one: what Silo answers to the burn-in ask.
+  TV 1.5.4: the player waits for a track list with the subtitle until it is ready and a second more before it counts
+  as not there. A burn-in that worked, or was refused, is remembered for the show's next episode (`PictureAsks`, until
+  the app ends), which then asks once; a pick of the viewer's is always asked in full. A replan of a play whose picture
+  subtitle was burned in goes straight to a burn-in while the file can't come back (`burnsPictures`).
 - **Replans:** the player's `reopen` carries the session over (`carryOver`), and the next open of the title is
   `playback/{id}/replan`: `seek_reanchor` (a seek outside the plan's window, or a link about to run out),
   `track_change`, `quality_change` (the plan's highest rung within a stall's budget: Glacier's ladder doesn't carry

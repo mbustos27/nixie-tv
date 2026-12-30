@@ -98,11 +98,48 @@ class FilePictureSubtitlesTest {
     }
 
     @Test
-    fun `no languages anywhere - by order when the counts agree`() {
-        val pictures = listOf(picture(3, null), picture(4, "eng"))
-        val player = listOf(Listed("1", null, text), Listed("2", "fr", pgs), Listed("3", "it", pgs))
+    fun `a language missing somewhere - by order when the counts agree and no pair names two languages`() {
+        val pictures = listOf(picture(3, null), picture(4, "eng"), picture(5, null))
+        val player = listOf(
+            Listed("1", "fr", text),
+            Listed("2", "fr", pgs),
+            Listed("3", null, pgs),
+            Listed("4", "it", pgs),
+        )
         assertEquals(Match(1, "order"), FilePictureSubtitles.match(pictures, 3, player))
         assertEquals(Match(2, "order"), FilePictureSubtitles.match(pictures, 4, player))
+        assertEquals(Match(3, "order"), FilePictureSubtitles.match(pictures, 5, player))
+    }
+
+    // TV 1.5.4 (the 1.5.3 review, S2): with languages missing, the counts can agree by chance.
+
+    @Test
+    fun `the counts agree but the order would show another language - no match`() {
+        val pictures = listOf(picture(3, null), picture(4, "eng"))
+        val player = listOf(Listed("1", null, pgs), Listed("2", "it", pgs))
+        assertNull("the one at its place is Italian", FilePictureSubtitles.match(pictures, 4, player))
+    }
+
+    @Test
+    fun `the server leaves a language out that the file has - its place counts, not the language alone`() {
+        // the nameless one is English too: by language alone the second of the server's would be the file's first
+        val pictures = listOf(picture(3, null), picture(4, "eng"), picture(5, "eng"))
+        val player = listOf(Listed("1", "en", pgs), Listed("2", "en", pgs), Listed("3", null, pgs))
+        assertEquals(Match(1, "order"), FilePictureSubtitles.match(pictures, 4, player))
+        assertEquals(Match(2, "order"), FilePictureSubtitles.match(pictures, 5, player))
+    }
+
+    @Test
+    fun `two subtitles without a language and one such track - which of them it is can't be known`() {
+        val pictures = listOf(picture(3, null), picture(4, null))
+        val player = listOf(Listed("1", null, pgs))
+        assertNull(FilePictureSubtitles.match(pictures, 3, player))
+        assertNull(FilePictureSubtitles.match(pictures, 4, player))
+        assertEquals(
+            "the only one without",
+            Match(0, "language and order"),
+            FilePictureSubtitles.match(listOf(picture(3, null), picture(4, "eng")), 3, player),
+        )
     }
 
     @Test
@@ -135,6 +172,8 @@ class FilePictureSubtitlesTest {
         assertEquals("de", FilePictureSubtitles.language("ger"))
         assertEquals("de", FilePictureSubtitles.language("DEU"))
         assertEquals("fr", FilePictureSubtitles.language("fre"))
+        assertEquals("he", FilePictureSubtitles.language("heb"))
+        assertEquals("he", FilePictureSubtitles.language("iw"))
         assertEquals("", FilePictureSubtitles.language("und"))
         assertEquals("", FilePictureSubtitles.language(null))
         assertEquals("xyz", FilePictureSubtitles.language("xyz"))

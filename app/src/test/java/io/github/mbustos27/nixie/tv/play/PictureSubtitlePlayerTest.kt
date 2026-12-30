@@ -4,7 +4,12 @@ package io.github.mbustos27.nixie.tv.play
 
 import android.app.Application
 import androidx.lifecycle.SavedStateHandle
+import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.Player
+import androidx.media3.common.TrackGroup
+import androidx.media3.common.TrackSelectionParameters
+import androidx.media3.common.Tracks
 import androidx.media3.exoplayer.ExoPlayer
 import io.github.glacier_jellyfin.androidtv.R
 import io.github.glacier_jellyfin.androidtv.core.data.media.DetailRepository
@@ -32,9 +37,13 @@ import io.github.glacier_jellyfin.androidtv.core.player.GlacierPlayer
 import io.github.glacier_jellyfin.androidtv.player.PlayerViewModel
 import io.github.glacier_jellyfin.androidtv.player.VersionChooser
 import io.github.glacier_jellyfin.androidtv.ui.UiEvent
+import io.github.mbustos27.nixie.tv.data.play.NixieFilePicture
+import io.github.mbustos27.nixie.tv.data.play.PictureAsks
 import io.github.mbustos27.nixie.tv.data.skips.LearnedSkipStore
 import io.github.mbustos27.nixie.tv.data.skips.SkipChain
 import io.github.mbustos27.nixie.tv.data.skips.SkipLearner
+import io.github.mbustos27.nixie.tv.endsWithTest
+import io.github.mbustos27.nixie.tv.resetMainAfterWork
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.every
@@ -53,7 +62,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -114,6 +122,15 @@ class PictureSubtitlePlayerTest {
     private val selections = TrackSelections()
     private val listeners = mutableListOf<Player.Listener>()
     private val events = mutableListOf<UiEvent>()
+
+    /** What the player lists of the file, how it stands, and what is selected in it. */
+    private var tracks = Tracks.EMPTY
+    private var playerState = Player.STATE_BUFFERING
+    private var selected = TrackSelectionParameters.Builder().build()
+    private val asks = PictureAsks { "profile" }
+
+    /** Silo takes a burn-in ask (TV 1.5.3's burnPictures), each counted. */
+    private var burnIns = 0
     private val listening = CoroutineScope(Dispatchers.Unconfined)
 
     @Before
@@ -122,7 +139,7 @@ class PictureSubtitlePlayerTest {
     @After
     fun tearDown() {
         listening.cancel()
-        Dispatchers.resetMain()
+        resetMainAfterWork(scheduler)
         unmockkAll()
     }
 
@@ -177,6 +194,20 @@ class PictureSubtitlePlayerTest {
         return details
     }
 
+    private fun exo(): ExoPlayer {
+        val exo = mockk<ExoPlayer>(relaxed = true)
+        every { exo.currentPosition } returns 0
+        every { exo.duration } returns 2_832_000L
+        every { exo.bufferedPosition } returns BUFFERED_MS
+        every { exo.playWhenReady } returns true
+        every { exo.currentTracks } answers { tracks }
+        every { exo.playbackState } answers { playerState }
+        every { exo.trackSelectionParameters } answers { selected }
+        every { exo.trackSelectionParameters = any() } answers { selected = firstArg() }
+        every { exo.addListener(capture(listeners)) } just Runs
+        return exo
+    }
+
     private fun player(): PlayerViewModel {
         val settings = mockk<SettingsRepository>(relaxed = true)
         every { settings.settings } answers { MutableStateFlow(profile) }
@@ -191,6 +222,11 @@ class PictureSubtitlePlayerTest {
             asked += arg<Int?>(3)
             next.removeFirstOrNull() ?: if (arg<Int?>(3) == pictures.index) burned else source
         }
+        every { playback.nixiePictures } returns asks
+        every { playback.nixieSilo.burnPictures(any()) } answers {
+            burnIns++
+            true
+        }
         coEvery { playback.segments(any()) } returns emptyList()
         every { playback.device } returns mockk(relaxed = true)
         every { playback.iec61937 } returns false
@@ -199,12 +235,7 @@ class PictureSubtitlePlayerTest {
         coEvery { skips.withLocalSources(any(), any(), any()) } answers { secondArg() }
         coEvery { skips.lookupOnline(any(), any(), any()) } returns emptyList()
         every { skips.learnedKey(any()) } returns null
-        val exo = mockk<ExoPlayer>(relaxed = true)
-        every { exo.currentPosition } returns 0
-        every { exo.duration } returns 2_832_000L
-        every { exo.bufferedPosition } returns BUFFERED_MS
-        every { exo.playWhenReady } returns true
-        every { exo.addListener(capture(listeners)) } just Runs
+        val exo = exo()
         val glacierPlayback = mockk<GlacierPlayback>(relaxed = true)
         every { glacierPlayback.player } returns exo
         every { glacierPlayback.canHandOver } returns true
@@ -226,7 +257,7 @@ class PictureSubtitlePlayerTest {
             versions,
             mockk(relaxed = true),
             skips,
-        )
+        ).endsWithTest()
         listening.launch { model.events.collect { events += it } }
         scheduler.advanceTimeBy(TICKS_MS)
         scheduler.runCurrent()
@@ -308,6 +339,156 @@ class PictureSubtitlePlayerTest {
         assertEquals("only the start asked the server", listOf<Int?>(null), asked)
         assertEquals(english.index, model.state.value.subtitleIndex)
         assertFalse(notice() in events)
+    }
+
+    // TV 1.5.4 (the 1.5.3 review, S5): a picture subtitle looked for inside the played file (nixieFilePicture), in the
+    // player itself. Media3 lists a subtitle it parses as its own cue format, with the file's format in the codecs.
+
+    private val inFile = source.copy(
+        subtitleIndex = pictures.index,
+        subtitles = listOf(source.subtitles[0], PlaybackSubtitle(pictures, SubtitleDelivery.Embedded, null)),
+        nixieFilePictures = listOf(NixieFilePicture(pictures.index, "spa", null, hinted = true)),
+    )
+    private val video = Format.Builder().setId("1").setSampleMimeType("video/hevc").build()
+    private val pgs = Format.Builder().setId("4").setLanguage("es")
+        .setSampleMimeType("application/x-media3-cues").setCodecs("application/pgs").build()
+
+    private fun lists(vararg formats: Format) {
+        tracks = Tracks(
+            formats.map {
+                Tracks.Group(TrackGroup(it), false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(false))
+            },
+        )
+        listeners.toList().forEach { it.onTracksChanged(tracks) }
+        scheduler.runCurrent()
+    }
+
+    private fun pass(ms: Long) {
+        scheduler.advanceTimeBy(ms)
+        scheduler.runCurrent()
+    }
+
+    private fun shownInPlayer() = selected.overrides.keys.map { it.getFormat(0).id }
+
+    @Test
+    fun `a picture subtitle of the file is selected in the player, and nothing more is asked`() {
+        profile = ProfileSettings(showTracks = mapOf(seriesId.toString() to LastTracks(subtitle = pictures.toKey())))
+        burned = inFile
+        val model = player()
+        lists(video, pgs)
+        playerState = Player.STATE_READY
+        pass(60_000)
+
+        assertEquals(listOf("4"), shownInPlayer())
+        assertEquals(0, burnIns)
+        assertEquals(listOf<Int?>(pictures.index), asked)
+        assertEquals(pictures.index, model.state.value.subtitleIndex)
+        assertEquals(pictures.toKey(), kept()?.subtitle)
+        assertFalse(notice() in events)
+    }
+
+    @Test
+    fun `a first track list without the subtitle and one with it after - no burn-in is asked for in between`() {
+        profile = ProfileSettings(showTracks = mapOf(seriesId.toString() to LastTracks(subtitle = pictures.toKey())))
+        burned = inFile
+        player()
+        lists(video)
+        pass(20_000) // a slow link: the player is still loading
+        assertEquals("not while the player isn't ready", 0, burnIns)
+        playerState = Player.STATE_READY
+        pass(600)
+        lists(video, pgs)
+        pass(60_000)
+
+        assertEquals(0, burnIns)
+        assertEquals("the title was opened once", listOf<Int?>(pictures.index), asked)
+        assertEquals(listOf("4"), shownInPlayer())
+    }
+
+    @Test
+    fun `a file whose tracks never hold it - one burn-in ask, once the player is ready`() {
+        profile = ProfileSettings(showTracks = mapOf(seriesId.toString() to LastTracks(subtitle = pictures.toKey())))
+        next += inFile
+        burned = source.copy(subtitleIndex = pictures.index)
+        val model = player()
+        lists(video)
+        playerState = Player.STATE_READY
+        pass(60_000)
+
+        assertEquals(1, burnIns)
+        assertEquals("opened again with it, once", listOf<Int?>(7, 7), asked)
+        assertEquals(pictures.index, model.state.value.subtitleIndex)
+        assertFalse(notice() in events)
+    }
+
+    @Test
+    fun `one picked, not in the file, not burned in - said once, and not kept`() {
+        val offered = inFile.copy(subtitleIndex = null)
+        next += offered
+        burned = source.copy(subtitleIndex = null, subtitleNotShown = true)
+        val model = player()
+        lists(video)
+        playerState = Player.STATE_READY
+        pass(2_000)
+        model.pickSubtitle(pictures.index, "Spanish")
+        pass(60_000)
+
+        assertEquals(1, burnIns)
+        assertEquals(1, events.count { it == notice() })
+        assertNull("the next episode doesn't ask for it", kept()?.subtitle)
+        assertNull(selections.get(episodeId))
+        assertNull(profile.nixieSubtitles)
+    }
+
+    @Test
+    fun `one picked and found in the file is kept`() {
+        next += inFile.copy(subtitleIndex = null)
+        val model = player()
+        lists(video, pgs)
+        playerState = Player.STATE_READY
+        model.pickSubtitle(pictures.index, "Spanish")
+        pass(2_000)
+
+        assertEquals(listOf("4"), shownInPlayer())
+        assertEquals(pictures.toKey(), kept()?.subtitle)
+        assertEquals(pictures.index, selections.get(episodeId)?.subtitle)
+        assertEquals(pictures.toKey(), profile.nixieSubtitles?.track)
+    }
+
+    @Test
+    fun `found, turned off and picked again - it is selected again and kept again`() {
+        next += inFile.copy(subtitleIndex = null)
+        val model = player()
+        lists(video, pgs)
+        playerState = Player.STATE_READY
+        model.pickSubtitle(pictures.index, "Spanish")
+        pass(2_000)
+        model.pickSubtitle(null, "Off")
+        pass(2_000)
+        assertNull(kept()?.subtitle)
+        model.pickSubtitle(pictures.index, "Spanish")
+        pass(2_000)
+
+        assertEquals(listOf("4"), shownInPlayer())
+        assertEquals(pictures.toKey(), kept()?.subtitle)
+        assertEquals(pictures.index, selections.get(episodeId)?.subtitle)
+    }
+
+    @Test
+    fun `the last episode's could not be burned in - this one is not asked for as a burn-in, and it is said`() {
+        profile = ProfileSettings(showTracks = mapOf(seriesId.toString() to LastTracks(subtitle = pictures.toKey())))
+        asks.opens(episodeId, seriesId.toString(), pictures, kept = true)
+        asks.came(episodeId, PictureAsks.Way.NotShown)
+        burned = inFile
+        val model = player()
+        lists(video)
+        playerState = Player.STATE_READY
+        pass(60_000)
+
+        assertEquals(0, burnIns)
+        assertEquals(listOf<Int?>(pictures.index), asked)
+        assertEquals(1, events.count { it == notice() })
+        assertNull("off from here", model.state.value.subtitleIndex)
     }
 
     private fun notice() = UiEvent.Toast(R.string.nixie_subtitles_not_shown)

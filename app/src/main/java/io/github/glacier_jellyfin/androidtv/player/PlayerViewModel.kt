@@ -72,6 +72,7 @@ import io.github.glacier_jellyfin.androidtv.navigation.PlayerRoute
 import io.github.glacier_jellyfin.androidtv.ui.UiEvent
 import io.github.mbustos27.nixie.tv.data.play.CreditsRule
 import io.github.mbustos27.nixie.tv.data.play.NextEpisodeRule
+import io.github.mbustos27.nixie.tv.data.play.PictureAsks
 import io.github.mbustos27.nixie.tv.data.play.PlaybackUnavailableException
 import io.github.mbustos27.nixie.tv.data.play.afterPick
 import io.github.mbustos27.nixie.tv.data.play.ifKept
@@ -695,11 +696,15 @@ class PlayerViewModel @Inject constructor(
                     .takeIf { fromLastTitle && remembered?.subtitle == null }
                     .ifKept(preferences)
                 PlayerReturn.app.asked() // Nixie (TV-S12): counted on a way back
+                val wanted = remembered?.subtitle ?: kept.subtitleIn(item.tracks) ?: subtitle
+                // Nixie (TV 1.5.4): what a kept picture subtitle came to in the last episode is not asked twice (PictureAsks)
+                val wantedTrack = item.tracks?.subtitles?.firstOrNull { it.index == wanted }
+                playback.nixiePictures.opens(itemId, item.showKey(), wantedTrack, kept = fromLastTitle)
                 val opened = playback.open(
                     itemId,
                     start,
                     remembered?.audio ?: audio,
-                    remembered?.subtitle ?: kept.subtitleIn(item.tracks) ?: subtitle,
+                    wanted,
                     segments,
                     versionId,
                     reuse = retry,
@@ -1103,7 +1108,8 @@ class PlayerViewModel @Inject constructor(
         _state.update { it.copy(trackPanel = null, subtitleIndex = index) }
         // Nixie (TV 1.5.2): a burned-in pick is kept (for the title, the show and the profile) once the new stream
         // shows it (nixieSubtitlesOf): one the server won't burn in is not asked for again on every next episode.
-        if (to == SubtitleDelivery.BurnIn) {
+        // TV 1.5.4: so is one looked for inside the played file, once the player found it there (nixieFilePicture).
+        if (to == SubtitleDelivery.BurnIn || current.nixieInFile(index)) {
             nixiePicked = index
         } else {
             nixiePicked = null
@@ -1117,7 +1123,7 @@ class PlayerViewModel @Inject constructor(
             reopen(audio = _state.value.audioIndex, subtitle = index)
         } else {
             source = current.copy(subtitleIndex = index)
-            applyTracks()
+            if (!applyTracks()) tracksPending = true // Nixie (TV 1.5.4): the player's tracks may still be coming
             playback.reportProgress(current.copy(subtitleIndex = index), position())
         }
     }
@@ -1848,7 +1854,9 @@ class PlayerViewModel @Inject constructor(
         val subtitle = current.subtitles.firstOrNull { it.track.index == _state.value.subtitleIndex }
         when (subtitle?.delivery) {
             // Nixie (TV 1.5.3): a picture subtitle of the played file is found among the player's picture tracks
-            SubtitleDelivery.Embedded -> if (!nixieFilePicture(player, current, subtitle.track.index)) {
+            SubtitleDelivery.Embedded -> if (current.nixieInFile(subtitle.track.index)) {
+                return nixieFilePicture(player, current, subtitle.track.index)
+            } else {
                 current.subtitleOrdinal(subtitle.track.index)?.let { TrackControl.selectEmbeddedText(player, it) }
             }
 
@@ -1865,41 +1873,73 @@ class PlayerViewModel @Inject constructor(
      * ([PlaybackSource.nixieFilePictures]): matched to the picture tracks the player found in the file and selected
      * there ([FilePictureSubtitles]). When the player lists no fitting track, the title opens again with the subtitle
      * asked for as a burn-in (Silo, once per play); when that can't be asked, the title plays without it and the
-     * player says so. False: not such a subtitle, Glacier's rule applies.
+     * player says so. TV 1.5.4: not on the first track list without it: a list with it may still follow. False until
+     * then, so each new list is looked at ([nixieFileWait]).
      */
     private fun nixieFilePicture(
         player: Player,
         current: PlaybackSource,
         index: Int,
     ): Boolean {
-        val pictures = current.nixieFilePictures?.takeIf { list -> list.any { it.index == index } } ?: return false
         val key = current.playSessionId to index
-        val match = FilePictureSubtitles.select(player, pictures, index)
+        val match = FilePictureSubtitles.select(player, current.nixieFilePictures.orEmpty(), index)
         if (match != null) {
+            nixieFileWait?.cancel()
             if (nixieFilePictureSaid != key) {
                 Log.i(
                     TAG,
                     "Subtitles: read from the file, found by ${match.rule} (${FilePictureSubtitles.counts(player)})",
                 )
+                playback.nixiePictures.came(itemId, null)
             }
+            if (nixieFilePictureSaid != key || nixiePicked == index) nixieKeepShown(_state.value.audioIndex, index)
             nixieFilePictureSaid = key
             return true
         }
-        if (nixieFilePictureSaid == key) return true
-        nixieFilePictureSaid = key
-        Log.w(TAG, "Subtitles: no rule found it in the file (${FilePictureSubtitles.counts(player)})")
-        if (playback.nixieSilo.burnPictures(current)) {
-            nixiePicked = null
-            reopen(audio = _state.value.audioIndex, subtitle = index)
-        } else {
-            TrackControl.disableText(player)
-            viewModelScope.launch { _events.send(UiEvent.Toast(R.string.nixie_subtitles_not_shown)) }
+        if (nixieFileWait?.isActive == true && nixieFileWaitFor == key) return false
+        nixieFileWait?.cancel()
+        nixieFileWaitFor = key
+        nixieFileWait = viewModelScope.launch {
+            // Ready: the file's start is read, so its tracks are known; then a moment for a list on its way.
+            while (player.playbackState != Player.STATE_READY) delay(TICK_MS)
+            delay(FilePictureSubtitles.LIST_WAIT_MS)
+            val now = source ?: return@launch
+            val same = now.playSessionId to _state.value.subtitleIndex == key && _state.value.player === player
+            if (same) nixieNotInFile(player, now, index)
         }
-        return true
+        return false
     }
 
-    /** Nixie (TV 1.5.3): the play and subtitle [nixieFilePicture] last logged or gave up on, said once. */
+    /** Nixie (TV 1.5.4): the player's track lists hold no [index]: a burn-in is asked for, or it is said. */
+    private fun nixieNotInFile(
+        player: Player,
+        current: PlaybackSource,
+        index: Int,
+    ) {
+        tracksPending = false
+        Log.w(TAG, "Subtitles: no rule found it in the file (${FilePictureSubtitles.counts(player)})")
+        // the last episode's answer: the server can't burn it in, so it isn't asked again (PictureAsks)
+        val asks = playback.nixiePictures.way(itemId) != PictureAsks.Way.NotShown
+        if (asks && playback.nixieSilo.burnPictures(current)) {
+            reopen(audio = _state.value.audioIndex, subtitle = index)
+            return
+        }
+        nixiePicked = null
+        source = current.copy(subtitleIndex = null, subtitleNotShown = true)
+        _state.update { it.copy(subtitleIndex = null) }
+        TrackControl.disableText(player)
+        viewModelScope.launch { _events.send(UiEvent.Toast(R.string.nixie_subtitles_not_shown)) }
+    }
+
+    /** Nixie (TV 1.5.3): the play and subtitle [nixieFilePicture] last found and logged, once per open. */
     private var nixieFilePictureSaid: Pair<String?, Int>? = null
+
+    /** Nixie (TV 1.5.4): waits for a track list with the subtitle [nixieFileWaitFor] before it counts as not there. */
+    private var nixieFileWait: Job? = null
+    private var nixieFileWaitFor: Pair<String?, Int>? = null
+
+    /** Nixie (TV 1.5.4): the subtitle [index] is one the player looks for inside the played file. */
+    private fun PlaybackSource.nixieInFile(index: Int?): Boolean = nixieFilePictures.orEmpty().any { it.index == index }
 
     private fun remember(audio: Int?, subtitle: Int?) {
         trackSelections.set(itemId, TrackSelection(audio, subtitle, versionId))
@@ -1922,16 +1962,24 @@ class PlayerViewModel @Inject constructor(
      * a subtitle that can't be shown one to ask for again at every next episode.
      */
     private fun nixieSubtitlesOf(opened: PlaybackSource) {
-        val picked = nixiePicked
-        nixiePicked = null
         if (opened.subtitleNotShown) {
+            nixiePicked = null
             viewModelScope.launch { _events.send(UiEvent.Toast(R.string.nixie_subtitles_not_shown)) }
             return
         }
-        recordTracks(opened.audioIndex, opened.subtitleIndex)
-        if (picked != null && picked == opened.subtitleIndex) {
-            trackSelections.set(itemId, TrackSelection(opened.audioIndex, picked, versionId))
-            nixieKeepSubtitles(opened.subtitles.firstOrNull { it.track.index == picked }?.track?.toKey())
+        // TV 1.5.4: one looked for inside the file is not shown yet: kept once the player found it (nixieFilePicture)
+        nixieFilePictureSaid = null
+        if (!opened.nixieInFile(opened.subtitleIndex)) nixieKeepShown(opened.audioIndex, opened.subtitleIndex)
+    }
+
+    /** Nixie (TV 1.5.2): [subtitle] shows (null: none does): kept for the show, and the viewer's pick for the title too. */
+    private fun nixieKeepShown(audio: Int?, subtitle: Int?) {
+        val picked = nixiePicked
+        nixiePicked = null
+        recordTracks(audio, subtitle)
+        if (picked != null && picked == subtitle) {
+            trackSelections.set(itemId, TrackSelection(audio, picked, versionId))
+            nixieKeepSubtitles(source?.subtitles?.firstOrNull { it.track.index == picked }?.track?.toKey())
         }
     }
 
@@ -2143,6 +2191,7 @@ class PlayerViewModel @Inject constructor(
 
     private fun releasePlayer() {
         ticker?.cancel()
+        nixieFileWait?.cancel() // Nixie (TV 1.5.4)
         stallWatch?.cancel()
         recovery?.cancel()
         handoverJob?.cancel()

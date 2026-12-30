@@ -197,8 +197,25 @@ class SiloPlayback(
         return true
     }
 
-    /** TV 1.5.3: the play carried over for [itemId] takes its picture subtitles as burn-ins ([burnPictures]). */
-    fun burnsPictures(itemId: UUID): Boolean = carried.get()?.takeIf { it.itemId == itemId }?.burnPictures == true
+    /**
+     * TV 1.5.3: the play carried over for [ask]'s title takes its picture subtitles as burn-ins ([burnPictures]).
+     * TV 1.5.4: also one whose picture subtitle Silo burned in when asked, while the file itself can't come back: at a
+     * lower rung, or when its picture or container never played here. One replan then, not two. Else (the
+     * full quality again, another subtitle) it is asked as usual, so the file and its own subtitle can play.
+     */
+    fun burnsPictures(ask: SiloOpen): Boolean {
+        val play = carried.get()?.takeIf { it.itemId == ask.itemId } ?: return false
+        if (play.burnPictures) return true
+        val shown = SiloPlaySources.shownSubtitle(play)
+        val same = play.plan.subtitle?.mode == "burn_in" && shown != null && (ask.subtitleIndex ?: shown) == shown
+        return play.askedBurned && same &&
+            (play.neverOriginal || qualityFor(capOf(ask), play.plan) != SiloPlay.AUTO)
+    }
+
+    /** TV 1.5.4: [source] was opened with a burn-in ask: its next replans may go straight to one ([burnsPictures]). */
+    fun askedBurned(source: PlaybackSource) {
+        play(source)?.askedBurned = true
+    }
 
     /**
      * TV 1.5.3: [source]'s plan shows a picture subtitle as a separate file, which the TV can't read. Its session is
@@ -212,7 +229,11 @@ class SiloPlayback(
             TAG,
             "The shown subtitle is a picture file this TV can't read (${play.plan.delivery}): asked as a burn-in",
         )
+        // no cap held it, and yet the file's picture or container did not play here: no replan brings the file
+        val neverOriginal = play.offer.bandwidthCapKbps == null && play.plan.changesPicture()
         val again = stopIfFailed(play) { replan(play, ask, SiloReplans.TRACK) }
+        play.askedBurned = true
+        play.neverOriginal = neverOriginal
         Log.i(
             TAG,
             if (again.subtitleNotShown) {
@@ -1082,6 +1103,10 @@ class SiloPlayback(
             val fits = rated.filter { it.bitrateKbps!! <= kbps }.maxByOrNull { it.bitrateKbps!! }
             return (fits ?: rated.minByOrNull { it.bitrateKbps!! } ?: plan.qualities.last()).label
         }
+
+        // the plan converts the picture, or repackages the file for its container: its sound is not the only reason
+        private fun SiloPlan.changesPicture() =
+            decisionReason == "container_remux" || transformations.any { it.name.startsWith("video_") }
 
         /**
          * The review (1.1.1): a play is held below Silo's own choice only when Nixie capped it ([offer]'s bandwidth cap:

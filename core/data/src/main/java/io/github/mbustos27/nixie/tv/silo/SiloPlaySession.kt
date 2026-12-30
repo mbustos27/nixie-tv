@@ -196,6 +196,12 @@ class SiloPlay internal constructor(
     @Volatile var burnPictures: Boolean = false
         internal set
 
+    /** TV 1.5.4: Silo was asked for this play's picture subtitle as a burn-in ([SiloPlayback.burnsPictures]). */
+    @Volatile internal var askedBurned = false
+
+    /** TV 1.5.4: before that ask, with no cap, the plan already changed the file's picture or container. */
+    @Volatile internal var neverOriginal = false
+
     /** The next carried replan's operation, when the player's reason is known (a seek, a link, a failure). */
     @Volatile internal var hint: String? = null
 
