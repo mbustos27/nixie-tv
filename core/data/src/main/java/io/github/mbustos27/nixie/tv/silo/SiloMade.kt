@@ -218,6 +218,9 @@ object SiloMade {
         now = System::currentTimeMillis
     }
 
+    /** Tests: every making under way is over. */
+    internal suspend fun settle() = makings.values.forEach { it.join() }
+
     /** Whether [id] is one of these: its page has no favorite and no mark-all, and its titles no release order. */
     fun isMade(id: UUID): Boolean = id in ids
 

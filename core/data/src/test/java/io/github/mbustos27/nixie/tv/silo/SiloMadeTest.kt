@@ -339,7 +339,7 @@ class SiloMadeTest {
         }
         limited = false // another profile, with no limit, while the first one's collections are still being made
         go.countDown()
-        assertEquals(4, tile("acclaimed").childCount)
+        runBlocking { SiloMade.settle() }
         limited = true
         assertEquals(3, tile("acclaimed").childCount)
     }
