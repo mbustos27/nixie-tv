@@ -106,6 +106,49 @@ class HomeKeptRowsTest {
     }
 
     @Test
+    fun `TV 1_5_5 - back on Home, a row that couldn't be read is read again and its message goes`() {
+        nextUp = { throw IOException("away") }
+        val model = home()
+        settle { !model.state.value.loading && model.state.value.nixieUnread.isNotEmpty() }
+        var asked = 0
+        nextUp = {
+            asked++
+            listOf(dto(films[2]))
+        }
+        positions[films[2].id] = 0
+        model.settleRun()
+        model.nixieReturned()
+        settle { model.state.value.content?.upNext?.isNotEmpty() == true }
+        assertEquals(emptySet<NixieRow>(), model.state.value.nixieUnread)
+        model.settleRun()
+        model.nixieReturned()
+        model.settleRun()
+        assertEquals("nothing failed: nothing is asked again", 1, asked)
+    }
+
+    @Test
+    fun `TV 1_5_5 - back on a Home that couldn't load at all, it loads`() {
+        val answers = resume
+        nextUp = { throw IOException("away") }
+        resume = { throw IOException("away") }
+        val model = model()
+        settle { model.state.value.failed }
+        model.settleRun()
+        resume = answers
+        nextUp = { emptyList() }
+        model.nixieReturned()
+        settle { model.state.value.nixieSettled }
+        assertFalse(model.state.value.failed)
+        assertEquals(listOf("Film 1", "Film 2", "Film 3"), model.row())
+    }
+
+    /** A moment for the load to run to its end (its last parts change nothing on the page). */
+    private fun HomeViewModel.settleRun() {
+        val until = System.currentTimeMillis() + 300
+        settle { System.currentTimeMillis() > until && !state.value.loading }
+    }
+
+    @Test
     fun `a failed Continue watching keeps the titles it had, on screen and for the next start`() {
         val model = home()
         resume = { throw IOException("away") }

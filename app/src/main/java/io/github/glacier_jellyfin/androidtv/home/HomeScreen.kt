@@ -184,6 +184,7 @@ fun HomeScreen(
     // Nixie: also on a return to the front with Home still composed (a quick Back), and asking for a few
     // frames, as a lazy row may draw the card a moment later (NixieHomeFocus).
     val nixieReturns = rememberReturns { lastFocus }
+    LaunchedEffect(nixieReturns.count) { viewModel.nixieReturned() } // Nixie (TV 1.5.5): rows that failed, again
     LaunchedEffect(hasContent, nixieReturns.count) {
         // Nixie (tv-home-two-rows): the top bar's Home came back to this Home (nixieBackToHome): what it shows stays,
         // the focus goes to the bar as on an arrival, the rows start at their first card, and only they are asked again.

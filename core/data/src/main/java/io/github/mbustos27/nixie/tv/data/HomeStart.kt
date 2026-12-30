@@ -128,7 +128,11 @@ data class HomeProgress(
     val upNextAnswered: Boolean = false,
     /** TV 1.5 (For you): all but the For you rows answered or failed, so the page can be saved without waiting for them. */
     val nixieRestIn: Boolean = false,
-)
+) {
+    /** TV 1.5.5: a row (or both) couldn't be read: Home on screen again reads them anew. */
+    val missed: Boolean
+        get() = failed || (continueWatchingIn && !continueWatchingAnswered) || (upNextIn && !upNextAnswered)
+}
 
 /**
  * Nixie (tv-home-start, tv-home-two-rows): Home is two rows, Continue watching and then Up next (the owner, 2026-11-22),

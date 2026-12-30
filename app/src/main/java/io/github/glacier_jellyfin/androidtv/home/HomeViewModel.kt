@@ -152,6 +152,7 @@ class HomeViewModel @Inject constructor(
     private var nixieAgain: Job? = null // Nixie (TV 1.5.0): the For you rows ranked again (nixieAwake)
     private var nixieDue: (() -> Boolean)? = null // Nixie (TV 1.5.0): that ranking is still to come; its inRow
     private var nixieAllIn = false // Nixie (TV 1.5): a load ran to its end, every part of Home asked
+    private var nixieMissed = false // Nixie (TV 1.5.5): the last load didn't get both rows (nixieReturned)
     val nixieTimes = NixieHomeTimes(
         nixieStartLine,
         profile = { sessions.session.value?.let { "${it.server.id}/${it.user.userId}" } },
@@ -202,6 +203,15 @@ class HomeViewModel @Inject constructor(
     fun nixieBackHere() {
         if (_state.value.content == null) return
         nixieRows(retry = false, topBar = !nixieAllIn)
+    }
+
+    /**
+     * Nixie (TV 1.5.5): Home is on screen again (Back from a page, the app to the front). Rows whose last read failed
+     * are read again, a Home that couldn't load at all as a whole; with none, or a load under way, nothing is asked.
+     */
+    fun nixieReturned() {
+        if (!nixieMissed || nixieRun?.isActive == true) return
+        if (_state.value.content == null) load() else nixieRows(retry = false, topBar = !nixieAllIn)
     }
 
     /**
@@ -320,6 +330,7 @@ class HomeViewModel @Inject constructor(
                 topBar = topBar,
             ).collect { p ->
                 last = p
+                nixieMissed = p.missed // Nixie (TV 1.5.5)
                 if (landed.continueWatching(p)) {
                     nixieAnswer = p.content.continueWatching to asked
                     nixieContinueHidesAsked = hidesAsked
