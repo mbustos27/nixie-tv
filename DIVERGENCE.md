@@ -1111,6 +1111,11 @@ the notice over the grid), `res/values*/nixie_tv154_strings.xml`. Tests: `Librar
 
 ### TV 1.5.5: the desktop's 1.24.1 fixes the TV needed
 
+Back from the player puts a title's page on Play (or Resume), and from the show's page an episode's on Go to show:
+`ReturnFocus` on both in `DetailScreen.kt`, dropped by a key pressed on the page. The page is composed anew on the way
+back with its first focus spent, and the focus went to the first thing on it. `DetailState.nixieMovedTo`: a page that
+moves to the next episode after a stop leaves the focus where the person has it (`TitlePageReadsTest`).
+
 Nixie's own: `detail/UnreadSeasons.kt` (what a show's page couldn't read, its Try again and the focus),
 `res/values*/nixie_tv155_strings.xml`. Tests: `TitlePageReadsTest`, `MarkFailedTest`.
 

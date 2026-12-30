@@ -11,7 +11,11 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -34,6 +38,11 @@ class ReturnFocus internal constructor(private val mark: MutableIntState) {
         mark.intValue = handovers.get()
     }
 
+    /** TV 1.5.5: the person moved on, on the page: a press that opened nothing takes the focus no more. */
+    internal fun forget() {
+        mark.intValue = NOT_OPENED
+    }
+
     companion object {
         private val handovers = AtomicInteger(0)
 
@@ -44,6 +53,12 @@ class ReturnFocus internal constructor(private val mark: MutableIntState) {
 
         internal fun handoversSoFar(): Int = handovers.get()
     }
+}
+
+/** TV 1.5.5: on the page's root: a key pressed on the page drops the returns of [buttons] still waiting. */
+fun Modifier.returnFocusPage(vararg buttons: ReturnFocus): Modifier = onPreviewKeyEvent { event ->
+    if (event.type == KeyEventType.KeyDown) buttons.forEach { it.forget() }
+    false
 }
 
 @Composable

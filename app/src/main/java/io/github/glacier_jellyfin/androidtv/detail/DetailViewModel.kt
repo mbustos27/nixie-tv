@@ -108,6 +108,8 @@ data class DetailState(
     val nixieEpisodesUnread: Boolean = false,
     /** Nixie (TV 1.5.5): the season [episodes] are of; [season] is the one picked, before its episodes are in. */
     val nixieEpisodesOf: UUID? = null,
+    /** Nixie (TV 1.5.5): the episode the page moved to by itself after a stop, not one picked on it. */
+    val nixieMovedTo: UUID? = null,
 ) {
     val item: MediaItem? get() = details?.item
 }
@@ -199,7 +201,7 @@ class DetailViewModel @Inject constructor(
             _state.update {
                 // Nixie (TV 1.5.5): Try again after another episode didn't load: not the last one's page, with its Play.
                 val shown = if (it.failed) null else it.details
-                it.copy(loading = true, failed = false, details = shown)
+                it.copy(loading = true, failed = false, details = shown, nixieMovedTo = null)
             }
             try {
                 val loaded = repository.details(itemId)
@@ -350,7 +352,10 @@ class DetailViewModel @Inject constructor(
                     loaded = target
                 }
                 val (details, selection) = withVersion(loaded)
-                _state.update { it.copy(details = details, selection = selection) }
+                _state.update {
+                    val moved = if (it.details?.item?.id != details.item.id) details.item.id else it.nixieMovedTo
+                    it.copy(details = details, selection = selection, nixieMovedTo = moved)
+                }
                 when (details.item.kind) {
                     ItemKind.Series -> {
                         val seasons = repository.seasons(details.item.id)

@@ -5,7 +5,20 @@ package io.github.mbustos27.nixie.tv.detail
 import android.app.Application
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.platform.LocalInputModeManager
@@ -159,13 +172,43 @@ class TitlePageReadsTest {
             mockk<WatchedServer>(relaxed = true),
         )
         compose.mainClock.autoAdvance = false // the page's motion never rests
-        compose.setContent {
-            CompositionLocalProvider(LocalInputModeManager provides Dpad) {
-                GlacierTheme { DetailScreen(onNavigate = { opened += it.route }, onBack = {}, viewModel = model) }
-            }
-        }
+        compose.setContent { Screen(model) }
         settle(2_000)
         return model
+    }
+
+    @Composable
+    private fun Screen(model: DetailViewModel) {
+        CompositionLocalProvider(LocalInputModeManager provides Dpad) {
+            // as navigation does it: the page is composed anew on the way back, with its saved state
+            val saved = rememberSaveableStateHolder()
+            if (onTop) {
+                val top = remember { FocusRequester() }
+                Box(Modifier.fillMaxSize().focusRequester(top).focusable())
+                LaunchedEffect(Unit) { top.requestFocus() }
+            } else {
+                saved.SaveableStateProvider("page") {
+                    GlacierTheme {
+                        DetailScreen(onNavigate = { opened += it.route }, onBack = {}, viewModel = model)
+                    }
+                }
+            }
+        }
+    }
+
+    /** Another page (the player, a show's page) is over this one. */
+    private var onTop by mutableStateOf(false)
+
+    /** OK on what has the focus, which opens another page; then Back. */
+    private fun openAndComeBack(whileOpen: () -> Unit = {}) {
+        val before = opened.size
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals("a page opened", before + 1, opened.size)
+        onTop = true
+        settle()
+        whileOpen()
+        onTop = false
+        settle()
     }
 
     private fun stopPartWay() {
@@ -299,6 +342,83 @@ class TitlePageReadsTest {
         stopped.tryEmit(episodes[0].id)
         settle()
         assertEquals("watched to the end", episodes[1].id, model.state.value.item?.id)
+    }
+
+    @Test
+    fun `back from the player an episode's page is on Play, and on Resume once the stop is read`() {
+        var first = episodes[0]
+        showFirstEpisode { first }
+        assertTrue(focused(), focused().contains("E1"))
+        val play = focused()
+        openAndComeBack()
+        assertEquals("back at once", play, focused())
+        openAndComeBack()
+        first = first.copy(progress = 0.4f, remainingMinutes = 60)
+        stopped.tryEmit(first.id)
+        settle()
+        assertTrue(has(R.string.nixie_play_from_start))
+        assertTrue("on '${focused()}'", focused() != play && focused().contains("E1"))
+    }
+
+    @Test
+    fun `back from the player a film's page is on Play, and on Resume once the stop is read`() {
+        show(filmId)
+        assertEquals(play, focused())
+        openAndComeBack()
+        assertEquals("back at once", play, focused())
+        openAndComeBack()
+        stopPartWay()
+        assertEquals(resume, focused())
+        press(KeyEvent.KEYCODE_DPAD_RIGHT) // Play from the start
+        openAndComeBack()
+        assertEquals(resume, focused())
+    }
+
+    @Test
+    fun `a person who moved after Back is not pulled to the next episode's Play`() {
+        var first = episodes[0]
+        val model = showFirstEpisode { first }
+        openAndComeBack()
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        val mark = focused()
+        first = first.copy(played = true)
+        stopped.tryEmit(first.id)
+        settle()
+        assertEquals(episodes[1].id, model.state.value.item?.id)
+        assertEquals("not pulled back", mark, focused())
+    }
+
+    @Test
+    fun `played to the end the next episode's Play has the focus`() {
+        var first = episodes[0]
+        val model = showFirstEpisode { first }
+        openAndComeBack {
+            first = first.copy(played = true)
+            stopped.tryEmit(first.id)
+            settle()
+        }
+        assertEquals(episodes[1].id, model.state.value.item?.id)
+        assertTrue("on '${focused()}'", focused().contains("E2"))
+    }
+
+    @Test
+    fun `back from the show or season, the link or button that opened it has the focus`() {
+        show(episodes[0].id)
+        press(KeyEvent.KEYCODE_DPAD_UP)
+        val season = focused()
+        openAndComeBack()
+        assertEquals(season, focused())
+        press(KeyEvent.KEYCODE_DPAD_LEFT)
+        val link = focused()
+        openAndComeBack()
+        assertEquals(link, focused())
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        repeat(3) { press(KeyEvent.KEYCODE_DPAD_RIGHT) }
+        assertEquals(app.getString(R.string.nixie_go_to_show), focused())
+        openAndComeBack()
+        assertEquals(app.getString(R.string.nixie_go_to_show), focused())
+        press(KeyEvent.KEYCODE_DPAD_UP)
+        assertEquals("Up from the buttons is still the trail", season, focused())
     }
 
     @Test
