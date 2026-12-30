@@ -7,11 +7,16 @@ import androidx.compose.runtime.Composer
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.CompositionTracer
 import androidx.compose.runtime.InternalComposeTracingApi
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -20,6 +25,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.lifecycle.SavedStateHandle
 import io.github.glacier_jellyfin.androidtv.core.data.SessionManager
 import io.github.glacier_jellyfin.androidtv.core.data.media.DetailRepository
@@ -256,6 +262,110 @@ class LibraryMovesTest {
         compose.onNodeWithText("Film %05d".format(JUMPED - 1)).assertExists()
     }
 
+    /**
+     * TV 1.5.5 (the gate's last film check): a jump near the list's end, Left into the grid and Down at once, its place
+     * and the rows above it answered at any of those presses.
+     */
+    @Test
+    fun `the rows that come in above a jump's letter leave the focused title in place at any press`() {
+        for (presses in 0..DOWNS_TO_END) {
+            for (rowsLate in listOf(false, true)) {
+                assertFocusStays(presses, rowsLate)
+            }
+        }
+    }
+
+    private var shown by mutableStateOf<LibraryViewModel?>(null)
+
+    private fun assertFocusStays(presses: Int, rowsLate: Boolean) {
+        val placed = CompletableDeferred<Int>()
+        val above = CompletableDeferred<Unit>()
+        val model = model(also = { repository ->
+            coEvery { repository.page(any(), any(), any(), any(), any(), any()) } coAnswers {
+                val start = secondArg<Int>()
+                if (start < LAST_LETTER) above.await()
+                LibraryPage((start until minOf(start + thirdArg<Int>(), TOTAL)).map(::title), TOTAL, serverOrder = true)
+            }
+            coEvery { repository.page(any(), any(), any(), any(), any(), any(), 'M') } answers {
+                val start = LAST_LETTER + secondArg<Int>()
+                LibraryPage((start until minOf(start + thirdArg<Int>(), TOTAL)).map(::title), null, serverOrder = true)
+            }
+            coEvery { repository.serverPosition(any(), any(), any()) } coAnswers { placed.await() }
+        })
+        show(model)
+        model.jumpToLetter('M', COLUMNS)
+        compose.waitForIdle()
+        compose.onNodeWithText("Film %05d".format(LAST_LETTER)).requestFocus()
+        compose.waitForIdle()
+        if (!rowsLate) above.complete(Unit)
+        repeat(presses) { down() }
+        placed.complete(LAST_LETTER)
+        compose.waitForIdle()
+        if (rowsLate) {
+            down()
+            above.complete(Unit)
+            compose.waitForIdle()
+        }
+        val at = minOf(LAST_LETTER + COLUMNS * (presses + if (rowsLate) 1 else 0), TOTAL - COLUMNS)
+        val what = "$presses presses, ${if (rowsLate) "one more before the rows" else "the rows at once"}"
+        val node = compose.onNodeWithText("Film %05d".format(at))
+        assertTrue("$what: the focus left $at", runCatching { node.assertIsFocused() }.isSuccess)
+        assertTrue("$what: $at is off the screen", runCatching { node.assertIsDisplayed() }.isSuccess)
+        down()
+        down()
+        val last = compose.onNodeWithText("Film %05d".format(TOTAL - COLUMNS))
+        if (at + 2 * COLUMNS >= TOTAL) assertTrue("$what: the end", runCatching { last.assertIsFocused() }.isSuccess)
+    }
+
+    /** The page of [model], in place of the last one shown. */
+    private fun show(model: LibraryViewModel) {
+        if (shown == null) {
+            compose.setContent {
+                CompositionLocalProvider(LocalInputModeManager provides DpadMode) {
+                    GlacierTheme { shown?.let { key(it) { LibraryScreen(onNavigate = {}, viewModel = it) } } }
+                }
+            }
+        }
+        shown = model
+        compose.waitForIdle()
+    }
+
+    private fun down() {
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        compose.waitForIdle()
+    }
+
+    /**
+     * TV 1.5.5 (the gate's last film check): the letter's page took a while, and the person went into the titles
+     * meanwhile. The cards went with the old list and the focus with them: no card had it.
+     */
+    @Test
+    fun `a jump that lands with the focus among the titles puts it on the letter's first title`() {
+        for (presses in 0..DOWNS_TO_END) {
+            val landing = CompletableDeferred<Unit>()
+            val model = model(also = { repository ->
+                coEvery { repository.page(any(), any(), any(), any(), any(), any(), 'M') } coAnswers {
+                    landing.await()
+                    val start = LAST_LETTER + secondArg<Int>()
+                    val films = start until minOf(start + thirdArg<Int>(), TOTAL)
+                    LibraryPage(films.map(::title), null, serverOrder = true)
+                }
+                coEvery { repository.serverPosition(any(), any(), any()) } returns LAST_LETTER
+            })
+            show(model)
+            model.jumpToLetter('M', COLUMNS)
+            compose.waitForIdle()
+            repeat(presses) { down() }
+            landing.complete(Unit)
+            compose.waitForIdle()
+            val node = compose.onNodeWithText("Film %05d".format(LAST_LETTER))
+            assertTrue("$presses presses: no focus on the letter", runCatching { node.assertIsFocused() }.isSuccess)
+            node.assertIsDisplayed()
+            down()
+            compose.onNodeWithText("Film %05d".format(LAST_LETTER + COLUMNS)).assertIsFocused()
+        }
+    }
+
     private object Idle : CompositionTracer {
         override fun isTraceInProgress() = false
 
@@ -282,5 +392,9 @@ class LibraryMovesTest {
         /** TV-S13: where the jump lands (a row's start), and the grid's columns on a 960 dp wide screen. */
         const val JUMPED = 70
         const val COLUMNS = 7
+
+        /** TV 1.5.5: a letter near the end, its five rows, and the presses to its last one. */
+        const val LAST_LETTER = 105
+        const val DOWNS_TO_END = 4
     }
 }

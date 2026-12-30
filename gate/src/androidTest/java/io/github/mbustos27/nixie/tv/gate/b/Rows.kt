@@ -80,6 +80,9 @@ object Keys {
 
     fun right() = press(KeyEvent.KEYCODE_DPAD_RIGHT, "Right")
 
+    /** OK, with no waiting of its own (a key right after it). */
+    fun ok() = press(KeyEvent.KEYCODE_DPAD_CENTER, "OK")
+
     /** Back, with no waiting of its own (BackGate times what follows it). */
     fun back() = press(KeyEvent.KEYCODE_BACK, "Back")
 
@@ -157,6 +160,18 @@ object Rows {
      * to the last row and Right along it. Returns that last walk.
      */
     fun gridEndByRail(): Walk {
+        val letter = toRailsEnd()
+        Remote.ok()
+        Keys.go { Keys.left() }
+        val inGrid = focus()
+        check(!inGrid.onRail && inGrid.text.isNotEmpty()) { "Left from the rail's '${letter.text}' did not go into the grid; focus on $inGrid" }
+        toLastRow(max = 120)
+        walk(max = 12, keyName = "Left", waitMs = GRID_WAIT_MS) { Keys.left() }
+        return walk(max = 12, waitMs = GRID_WAIT_MS)
+    }
+
+    /** From a grid's row: Right to its A–Z rail and Down to the last letter, which has the focus then. */
+    fun toRailsEnd(): Focus {
         // The rail comes once the grid's first screen is done (later on a busy emulator): wait for it first.
         val width = Gate.device.displayWidth
         check(waitUntil(GRID_WAIT_MS * 4) { Screen.seen().any { it.text == "Z" && it.bounds.left > width * RAIL_SHARE } }) {
@@ -168,13 +183,7 @@ object Rows {
         }
         val letter = untilStill(max = 40, keyName = "Down") { Keys.down() }
         check(letter.onRail) { "Down along the A–Z rail left it for $letter" }
-        Remote.ok()
-        Keys.go { Keys.left() }
-        val inGrid = focus()
-        check(!inGrid.onRail && inGrid.text.isNotEmpty()) { "Left from the rail's '${letter.text}' did not go into the grid; focus on $inGrid" }
-        toLastRow(max = 120)
-        walk(max = 12, keyName = "Left", waitMs = GRID_WAIT_MS) { Keys.left() }
-        return walk(max = 12, waitMs = GRID_WAIT_MS)
+        return letter
     }
 
     /**

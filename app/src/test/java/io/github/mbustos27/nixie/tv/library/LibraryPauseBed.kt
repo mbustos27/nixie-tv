@@ -32,6 +32,9 @@ internal class LibraryPauseBed {
     /** A title marked watched, or its playback ended. */
     val played = MutableSharedFlow<UUID>(extraBufferCapacity = 8)
 
+    /** Films the server no longer lists. */
+    val gone = mutableSetOf<Int>()
+
     /** Where each page asked for started. */
     val asked = mutableListOf<Int>()
 
@@ -42,7 +45,8 @@ internal class LibraryPauseBed {
         asked += start
         limits += limit
         failures.removeFirstOrNull()?.let { throw it }
-        return LibraryPage((start until minOf(start + limit, TOTAL)).map(::film), TOTAL, serverOrder = true)
+        val listed = (0 until TOTAL) - gone
+        return LibraryPage(listed.drop(start).take(limit).map(::film), listed.size, serverOrder = true)
     }
 
     fun model(dispatcher: CoroutineDispatcher): LibraryViewModel {

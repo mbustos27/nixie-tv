@@ -119,6 +119,21 @@ class RowsGate {
         check(Rows.fullySeen(walk.last, walk, screenWidth)) { "the last film '$expected' was reached but not fully on screen (${walk.last.bounds})" }
     }
 
+    /** TV 1.5.5: keys pressed while an A–Z jump's titles are on their way: it lands with the focus on one of them. */
+    @Test fun library_keysBeforeAJumpLands_keepTheFocus() {
+        Pages.home()
+        Pages.library(Pages.MOVIES_ENTRY, Pages.MOVIES)
+        Rows.toRailsEnd()
+        Keys.ok()
+        Keys.left()
+        repeat(2) { Keys.down() }
+        Thread.sleep(LANDED_MS)
+        val landed = focus()
+        check(landed.text.isNotEmpty() && !landed.onRail) { "a jump that landed after Left and Down left no title with the focus: $landed" }
+        // "The Zephyr" is filed under Z
+        check(Regex("\\bZ").containsMatchIn(landed.text)) { "a jump to Z left the focus on $landed" }
+    }
+
     @Test fun collections_reachesItsLastCollection() {
         Pages.home()
         val expected = ServerFacts.lastCollection(Fixture.basics)
@@ -219,6 +234,10 @@ class RowsGate {
 
     private companion object {
         const val SEEN_WORDS = 28
+
+        /** A jump's titles, and those above them, are in by then. */
+        const val LANDED_MS = 4_000L
+
         /** Home's rows ask for 16 titles (HomeRepository.ROW_LIMIT). */
         const val HOME_ROW_LIMIT = 16
         const val VISIBLE_CARDS = 5

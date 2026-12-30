@@ -22,9 +22,12 @@ import io.github.glacier_jellyfin.androidtv.library.LibraryScreen
 import io.github.mbustos27.nixie.tv.silo.SiloError
 import io.github.mbustos27.nixie.tv.silo.SiloFailure
 import io.mockk.unmockkAll
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -100,6 +103,52 @@ class LibraryRestFocusTest {
         compose.onNodeWithText(LibraryPauseBed.name(LAST + COLUMNS)).assertIsFocused()
     }
 
+    @Test
+    fun `a jump among the titles takes the focus along, and a title that goes leaves it on the one in its place`() {
+        val model = bed.model(Dispatchers.Unconfined)
+        compose.setContent {
+            CompositionLocalProvider(LocalInputModeManager provides DpadMode) {
+                GlacierTheme { LibraryScreen(onNavigate = {}, viewModel = model) }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText(LibraryPauseBed.name(0)).assertIsFocused()
+        // by the index: its titles come first, then where it lands
+        model.jumpToLetter('F', COLUMNS)
+        compose.waitForIdle()
+        compose.onNodeWithText(LibraryPauseBed.name(JUMPED)).assertIsFocused()
+
+        // read again in place, without the focused title
+        bed.gone += JUMPED
+        bed.played.tryEmit(UUID.randomUUID())
+        compose.waitForIdle()
+        compose.onNodeWithText(LibraryPauseBed.name(JUMPED)).assertDoesNotExist()
+        compose.onNodeWithText(LibraryPauseBed.name(JUMPED + 1)).assertIsFocused()
+    }
+
+    @Test
+    fun `a title's focus is lost when nothing on the page took it, not on its way to the rail or the bar`() {
+        val focus = NixieTitleFocus()
+        focus.on(5)
+        focus.left(gone = false)
+        focus.page(has = false)
+        assertEquals(5, focus.lost)
+        focus.page(has = true)
+        assertNull("the rail took it", focus.lost)
+
+        // gone with its list: the bar taking it is Android's doing, not the person's
+        focus.on(3)
+        focus.left(gone = true)
+        focus.page(has = false)
+        focus.page(has = true)
+        assertEquals(3, focus.lost)
+        assertTrue(focus.wanted)
+
+        focus.settled()
+        assertNull(focus.lost)
+        assertFalse(focus.wanted)
+    }
+
     private object DpadMode : InputModeManager {
         override val inputMode: InputMode = InputMode.Keyboard
 
@@ -108,6 +157,9 @@ class LibraryRestFocusTest {
 
     private companion object {
         const val UNWATCHED = "Unwatched"
+
+        /** Where the bed's jump lands. */
+        const val JUMPED = 140
         const val FRAMES_MS = 500L
         const val MOST_KEYS = 6
         const val COLUMNS = 7

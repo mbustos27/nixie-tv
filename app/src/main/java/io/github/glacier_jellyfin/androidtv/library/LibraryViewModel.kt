@@ -326,6 +326,7 @@ class LibraryViewModel @Inject constructor(
                             offset = start,
                             total = page.total ?: it.total,
                             loading = false,
+                            jumpTo = it.jumpTo?.plus(it.offset - start), // Nixie (TV 1.5.5): not landed on yet
                         )
                     }
                 }

@@ -134,16 +134,19 @@ import io.github.mbustos27.nixie.tv.library.NixieGridCells
 import io.github.mbustos27.nixie.tv.library.NixieHeldDown
 import io.github.mbustos27.nixie.tv.library.NixieKeepRowsInPlace
 import io.github.mbustos27.nixie.tv.library.NixieLibraryNotice
+import io.github.mbustos27.nixie.tv.library.NixieLostTitle
 import io.github.mbustos27.nixie.tv.library.NixieOrderButton
 import io.github.mbustos27.nixie.tv.library.NixieOwnScope
 import io.github.mbustos27.nixie.tv.library.NixiePrefetchArt
 import io.github.mbustos27.nixie.tv.library.NixieRestoreMark
+import io.github.mbustos27.nixie.tv.library.NixieTitleFocus
 import io.github.mbustos27.nixie.tv.library.nixieBackToBar
 import io.github.mbustos27.nixie.tv.library.nixieBackToPage
 import io.github.mbustos27.nixie.tv.library.nixieFocusFirst
 import io.github.mbustos27.nixie.tv.library.nixieHoldDown
 import io.github.mbustos27.nixie.tv.library.nixieListEnd
 import io.github.mbustos27.nixie.tv.library.nixieRowEnd
+import io.github.mbustos27.nixie.tv.library.nixieScroll
 import io.github.mbustos27.nixie.tv.library.nixieStopWords
 import io.github.mbustos27.nixie.tv.library.nixieWaitFocus
 import io.github.mbustos27.nixie.tv.library.nixieWaitWords
@@ -434,8 +437,10 @@ fun LibraryScreen(
         }
         runCatching { restoreFocus.requestFocus() }
     }
+    val titleFocus = remember { NixieTitleFocus() } // Nixie (TV 1.5.5)
     LaunchedEffect(state.jumpTo) {
         val index = state.jumpTo ?: return@LaunchedEffect
+        val onTitles = titleFocus.wanted // Nixie (TV 1.5.5): gone among the titles before it landed
         // Only the grid moves: the focus stays on the rail so the user can pick the next
         // letter, and Left then enters the grid at the first title of this one.
         jumpTarget = state.items.getOrNull(index)?.id?.toString()
@@ -443,15 +448,30 @@ fun LibraryScreen(
         // A group's first title: its heading comes into view with it.
         val position = positions.getOrNull(index)
             ?.let { if (startsGroup(state.items, index)) it - 1 else it } ?: return@LaunchedEffect
-        gridState.scrollToItem(position)
-        withFrameNanos { }
-        // Settle the row where focused rows sit, not under the nav.
-        val row = gridState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == position }
-        if (row != null) {
-            val top = row.offset.y - gridState.layoutInfo.viewportStartOffset
-            gridState.scrollBy((top - with(density) { ROW_PIVOT.dp.toPx() }))
+        // Nixie (TV 1.5.5): a key pressed as it lands ends the scroll, not the landing.
+        nixieScroll {
+            gridState.scrollToItem(position)
+            withFrameNanos { }
+            // Settle the row where focused rows sit, not under the nav.
+            val row = gridState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == position }
+            if (row != null) {
+                val top = row.offset.y - gridState.layoutInfo.viewportStartOffset
+                gridState.scrollBy((top - with(density) { ROW_PIVOT.dp.toPx() }))
+            }
         }
+        if (onTitles) requestFocusWhenReady({ jumpFocus }) // Nixie (TV 1.5.5): on the letter's first title then
         viewModel.jumpHandled()
+    }
+    NixieLostTitle(titleFocus, taken = { viewModel.state.value.jumpTo != null || sheet != null }) { at ->
+        val same = state.items.indexOfFirst { it.id.toString() == focusedId }
+        val index = if (same >= 0) same else minOf(at, state.items.lastIndex)
+        val id = state.items.getOrNull(index)?.id?.toString() ?: return@NixieLostTitle
+        lastFocusId = id
+        restoreMark.mark(id)
+        if (gridState.layoutInfo.visibleItemsInfo.none { it.key.toString() == id }) {
+            nixieScroll { gridState.scrollToItem(currentPositions[index]) }
+        }
+        requestFocusWhenReady({ restoreFocus })
     }
     // Nixie (TV 1.5.4): Load the rest pressed: the last title takes the focus from the button before it goes.
     var nixieRest by remember { mutableIntStateOf(0) }
@@ -472,6 +492,7 @@ fun LibraryScreen(
             nixieArrived = true
             focusedId = id
             lastFocusId = id
+            titleFocus.on(index) // Nixie (TV 1.5.5)
             // After a jump far down the list starts there: the titles before it load on the way back up.
             // Nixie (TV-S2): read when focused, so a new page leaves the card's modifiers as they were.
             if (offsetNow.value > 0 && index < lookahead) viewModel.loadBefore(columns)
@@ -487,10 +508,11 @@ fun LibraryScreen(
         { item -> viewModel.play(item, songsTitle) }
     }
 
+    val page = Modifier.fillMaxSize().onFocusChanged { titleFocus.page(it.hasFocus) } // Nixie (TV 1.5.5)
     // The first load covers the page: the remote must not reach the toolbar or the navigation behind it.
     Box(
         // Nixie (TV 1.5.4): not while the server's pause is waited out (minutes, maybe): the tabs and filters work.
-        Modifier.fillMaxSize().nixieWaitFocus(state, activeChip, sortButtonFocus).blockKeysWhile(
+        page.nixieWaitFocus(state, activeChip, sortButtonFocus).blockKeysWhile(
             !state.failed && state.loading && state.items.isEmpty() && folder == null && state.nixieWaitUntil == null,
             takeFocus = true,
             // Nixie (TV 1.5.0): Back went up to the bar while the titles load: its entries work.
@@ -532,7 +554,13 @@ fun LibraryScreen(
                         .fillMaxSize()
                         .focusRequester(gridFocus)
                         // Nixie (TV 1.4, grid): the focus leaves the grid: the card left holds restoreFocus for the way back.
-                        .onFocusChanged { if (!it.hasFocus) restoreMark.mark(lastFocusId) }
+                        .onFocusChanged {
+                            if (!it.hasFocus) {
+                                restoreMark.mark(lastFocusId)
+                                // Nixie (TV 1.5.5): with its title, or to the rail or the bar?
+                                titleFocus.left(viewModel.state.value.lost(focusedId))
+                            }
+                        }
                         .nixieHoldDown(
                             heldDown,
                             gridState,
@@ -563,6 +591,7 @@ fun LibraryScreen(
                             ).onFocusChanged {
                                 inToolbar = it.hasFocus
                                 if (it.hasFocus) {
+                                    titleFocus.settled() // Nixie (TV 1.5.5)
                                     toolbarScope.launch { gridState.animateScrollToItem(0) }
                                 }
                             },
@@ -1402,6 +1431,9 @@ private fun letterOf(item: MediaItem): Char? = when (val group = item.group) {
     null -> railLetter(if (item.kind == ItemKind.Song) item.title else NameOrder.title(item.title, item.sortName))
     else -> null
 }
+
+/** Nixie (TV 1.5.5): there are titles, and [id]'s is not one of them now. */
+private fun LibraryState.lost(id: String?): Boolean = items.isNotEmpty() && items.none { it.id.toString() == id }
 
 /** Whether the title at [index] is the first of its group, so its heading goes before it. */
 private fun startsGroup(items: List<MediaItem>, index: Int): Boolean =
