@@ -4,6 +4,7 @@ package io.github.mbustos27.nixie.tv.data
 
 import io.github.glacier_jellyfin.androidtv.core.data.media.MediaItem
 import io.github.glacier_jellyfin.androidtv.core.jellyfin.runSuspendCatching
+import io.github.mbustos27.nixie.tv.silo.SiloError
 import java.time.LocalDateTime
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import org.jellyfin.sdk.api.client.exception.InvalidStatusException
 
 /** What the server had for an item: what an Undo puts back, and how newer progress is told apart. */
 data class ResumeSnapshot(
@@ -58,7 +60,19 @@ enum class RemovalNotice {
 
     /** The server did not take the Undo. */
     NotPutBack,
+
+    /** TV 1.5.4: the server no longer has the title: its card stays out. */
+    Gone,
 }
+
+/** TV 1.5.4: whether [error] says that the server no longer has the title (404 or 410), rather than that it refused. */
+internal fun isGone(error: Throwable): Boolean = when (error) {
+    is SiloError -> error.status
+    is InvalidStatusException -> error.status
+    else -> 0
+} in GONE_ANSWERS
+
+private val GONE_ANSWERS = setOf(404, 410)
 
 /**
  * Nixie: Remove from Continue Watching, with an Undo (desktop Nixie 1.2.0). Jellyfin has no
@@ -140,6 +154,15 @@ class ContinueWatchingRemovals(
         return kept.withPending((pending.values + back).distinctBy { it.item.id }).distinctBy { it.id }
     }
 
+    /**
+     * TV 1.5.4: an answer asked at [askedAt] as a page saved now keeps it: as [visible], less what is being removed (a
+     * page saved before a removal brought the card back when Home opened again).
+     */
+    fun saved(items: List<MediaItem>, askedAt: Long): List<MediaItem> {
+        val pending = _pending.value
+        return visible(items, askedAt).filterNot { it.id in pending }
+    }
+
     fun remove(item: MediaItem, index: Int) {
         val who = profile() ?: return
         if (item.id in _pending.value) return
@@ -148,6 +171,7 @@ class ContinueWatchingRemovals(
         setPending { it + (item.id to PendingRemoval(item, index, who)) }
         // Removed again while the Undo of the last removal is on its way: this trip waits for it.
         val earlier = undoing[item.id]
+        var gone = false
         val trip = scope.async {
             earlier?.first?.join()
             runSuspendCatching {
@@ -158,13 +182,16 @@ class ContinueWatchingRemovals(
                 val before = if (original != null && undoAllowed(original, now)) original else now
                 server.setPosition(item.id, 0)
                 before
-            }.getOrNull()
+            }.onFailure { gone = isGone(it) }.getOrNull()
         }
         trips[item.id] = trip
         timers[item.id] = scope.launch {
             val before = trip.await()
             if (before == null) {
+                if (gone) done[item.id] = ++counter // TV 1.5.4
                 setPending { it - item.id }
+                if (gone) _notices.tryEmit(RemovalNotice.Gone)
+                if (gone) return@launch
                 _notices.tryEmit(RemovalNotice.NotRemoved)
                 return@launch
             }

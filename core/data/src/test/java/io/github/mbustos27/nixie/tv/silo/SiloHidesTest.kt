@@ -332,7 +332,9 @@ class SiloHidesTest {
         assertEquals(HideFailure.Refused, server.hide(card, HideRow.ContinueWatching))
         silo.routes[route] = { HomeSilo.problem(500, "internal") }
         assertEquals(HideFailure.Problem, server.hide(card, HideRow.ContinueWatching))
-        assertEquals("each sent once", 2, silo.seen.count { "${it.method} ${it.path}" == route })
+        silo.routes[route] = { HomeSilo.problem(404, "not_found") }
+        assertEquals("gone, not refused", HideFailure.Gone, server.hide(card, HideRow.ContinueWatching))
+        assertEquals("each sent once", 3, silo.seen.count { "${it.method} ${it.path}" == route })
         assertEquals(HideFailure.Busy, SiloHides.failureOf(SiloError(SiloFailure.Busy, 429, retryAfterMs = 60_000)))
         assertEquals(HideFailure.Unreachable, SiloHides.failureOf(SiloError(SiloFailure.Unreachable)))
         assertEquals(HideFailure.Refused, SiloHides.failureOf(SiloError(SiloFailure.UpgradeRequired, 426)))

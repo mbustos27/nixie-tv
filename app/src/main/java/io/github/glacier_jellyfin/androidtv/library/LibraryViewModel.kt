@@ -41,6 +41,8 @@ import io.github.glacier_jellyfin.androidtv.navigation.routeFor
 import io.github.glacier_jellyfin.androidtv.ui.UiEvent
 import io.github.mbustos27.nixie.tv.data.library.NixieLibraryPaging
 import io.github.mbustos27.nixie.tv.library.NixieCollectionsPage
+import io.github.mbustos27.nixie.tv.library.NixieLibraryPauses
+import io.github.mbustos27.nixie.tv.library.NixieLibraryStop
 import io.github.mbustos27.nixie.tv.library.NixieLibraryTimings
 import io.github.mbustos27.nixie.tv.library.NixieRailLetters
 import io.github.mbustos27.nixie.tv.library.NixieServerList
@@ -106,6 +108,9 @@ data class LibraryState(
     val rowPhase: Int = 0,
     /** Nixie: the Collections page has the Made by Nixie tab (a Silo profile). */
     val nixieMade: Boolean = false,
+    /** Nixie (TV 1.5.4): why the list stopped, with [failed]; and until when it waits out a pause the server asked for. */
+    val nixieStop: NixieLibraryStop? = null,
+    val nixieWaitUntil: Long? = null,
 ) {
     /** The music videos tab shows folders instead of the paged grid. */
     val inFolders: Boolean get() = query.scope == LibraryScope.MusicVideos && musicVideoView == MusicVideoView.Folders
@@ -201,7 +206,9 @@ class LibraryViewModel @Inject constructor(
     private var jumpJob: Job? = null
 
     // Nixie (TV-S1): a list from the server is counted after its first page, and jumps by the server's offset.
-    private val serverList = NixieServerList(viewModelScope, repository, _state, PAGE_SIZE)
+    // Nixie (TV 1.5.4): a pause the server asks for is waited out, then the same page asked again.
+    private val pauses = NixieLibraryPauses(_state)
+    private val serverList = NixieServerList(viewModelScope, repository, _state, PAGE_SIZE, pauses)
 
     /** Nixie (TV-S1): the first page, the first row and the A–Z jumps, timed for the detailed log. */
     private val timings = NixieLibraryTimings(viewModelScope)
@@ -304,7 +311,9 @@ class LibraryViewModel @Inject constructor(
                 // From the start of a row, so the rows already there stay as they are.
                 // Nixie (TV-S1): in the server's order too (after a jump by offset).
                 val start = serverList.rowStartBefore(current, PAGE_SIZE, columns)
-                val page = with(current) { repository.page(query, start, offset - start, serverOrder, total, false) }
+                val page = with(current) {
+                    pauses.page { repository.page(query, start, offset - start, serverOrder, total, false) } // Nixie
+                }
                 _state.update {
                     if (it.query != query || it.offset != current.offset) {
                         it.copy(loading = false)
@@ -322,12 +331,19 @@ class LibraryViewModel @Inject constructor(
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Loading library failed", e)
-                _state.update { it.copy(loading = false, failed = true) }
+                _state.update { it.copy(loading = false, failed = true, nixieStop = pauses.stopFor(e)) } // Nixie
             }
         }
     }
 
-    fun retry() = reload()
+    /** Nixie (TV 1.5.4): with titles there the list goes on from where it stopped; it started again from the top. */
+    fun retry() {
+        val current = _state.value
+        pauses.asked()
+        if (!current.failed || current.items.isEmpty() || current.inFolders) return reload()
+        _state.update { it.copy(failed = false, nixieStop = null) }
+        loadUpTo(current.offset + current.items.size + PAGE_SIZE - 1)
+    }
 
     /** Each music tab has its own sort, so a tab change also brings back the sort kept for it. */
     fun setScope(scope: LibraryScope) {
@@ -676,6 +692,8 @@ class LibraryViewModel @Inject constructor(
                 serverOrder = false, // Nixie (TV-S1)
                 anchor = null, // Nixie (TV-S13)
                 rowPhase = 0,
+                nixieStop = null, // Nixie (TV 1.5.4)
+                nixieWaitUntil = null,
             )
         }
         val current = _state.value
@@ -741,7 +759,7 @@ class LibraryViewModel @Inject constructor(
             } catch (e: Exception) {
                 Log.w(TAG, "Loading the music video folder failed", e)
                 if (restoredPath) return@launch backToTop()
-                _state.update { it.copy(loading = false, failed = true) }
+                _state.update { it.copy(loading = false, failed = true, nixieStop = pauses.stopFor(e)) } // Nixie
             }
         }
     }
@@ -769,18 +787,21 @@ class LibraryViewModel @Inject constructor(
                     val end = state.offset + state.items.size
                     if ((state.total != null && end >= state.total) || end > index) break
                     // Nixie (TV-S1): the first page may come straight from the server; the next ones then follow it.
-                    val page = if (end == 0) {
-                        // Nixie (TV-S1): timed. Nixie (tv-home-two-rows): the Collections page's first screen only.
-                        timings.firstPage { repository.firstPage(query, limit = query.nixieFirstPage) }
-                    } else {
-                        // Nixie (TV-S13): a jump's page whose place is not known yet goes on from its letter.
-                        serverList.nextFromLetter(state) ?: repository.page(
-                            query,
-                            start = end,
-                            limit = PAGE_SIZE,
-                            serverOrder = state.serverOrder,
-                            total = state.total,
-                        )
+                    // Nixie (TV 1.5.4): each through the pauses the server asks for.
+                    val page = pauses.page {
+                        if (end == 0) {
+                            // Nixie (TV-S1): timed. Nixie (tv-home-two-rows): the Collections page's first screen only.
+                            timings.firstPage { repository.firstPage(query, limit = query.nixieFirstPage) }
+                        } else {
+                            // Nixie (TV-S13): a jump's page whose place is not known yet goes on from its letter.
+                            serverList.nextFromLetter(state) ?: repository.page(
+                                query,
+                                start = end,
+                                limit = PAGE_SIZE,
+                                serverOrder = state.serverOrder,
+                                total = state.total,
+                            )
+                        }
                     }
                     // Nixie (TV-S13): the same list, though a jump's page may have learned its place meanwhile.
                     if (!serverList.sameList(state, _state.value)) return@launch
@@ -801,7 +822,7 @@ class LibraryViewModel @Inject constructor(
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Loading library failed", e)
-                _state.update { it.copy(loading = false, failed = true) }
+                _state.update { it.copy(loading = false, failed = true, nixieStop = pauses.stopFor(e)) } // Nixie
             }
         }.also { loadJob = it }
     }

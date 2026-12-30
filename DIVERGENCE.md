@@ -1095,3 +1095,16 @@ categories as Silo's rules), `library/NixieMadeText.kt` with `nixie_made_strings
 | `app/.../library/LibraryScreen.kt` | The tab's label, its count in collections, and its own words when nothing was made | The same |
 | `app/.../detail/CollectionDetail.kt` | For one of these (`SiloMade.isMade`): the chip says Made by Nixie, no Favorite, no mark-all, no "chronological" over the titles | It is Nixie's list, not the server's: the server has nothing to mark a favorite, and its order is by what is left to watch and rating |
 | `app/.../GlacierApplication.kt` | `NixieMadeText.install(this)` (one line) | The data layer has no strings: the app gives it the names, in the app's language when one is made |
+
+### TV 1.5.4: the desktop's 1.23.8 to 1.23.11 fixes the TV needed
+
+Nixie's own: `library/NixieLibraryPauses.kt` (the wait for a pause the server asks for, why a list stopped, their words and
+the notice over the grid), `res/values*/nixie_tv154_strings.xml`. Tests: `LibraryPausesTest`, `LibraryRestFocusTest`,
+`HomeKeptRowsTest`, `SiloCollectionsFailedTest`, `MarkFailedTest`.
+
+| File | Change | Why |
+|---|---|---|
+| `app/.../library/LibraryViewModel.kt` | `LibraryState.nixieStop` and `nixieWaitUntil`; every page goes through `NixieLibraryPauses.page`; `retry()` with titles loaded goes on from the last one | A pause over 10 s stopped a big list, and Try again started it from the top |
+| `app/.../library/LibraryScreen.kt` | The error says why (`nixieStopWords`), its button is "Load the rest" with titles there and leaves the focus on the last one (`nixieRest`); the loader and `NixieLibraryNotice` say how long the list waits | The page never said why it stopped |
+| `app/.../detail/DetailViewModel.kt`, `CollectionDetail.kt`, `core/data/.../media/DetailRepository.kt` (`nixieOnSilo`) | No Favorite on a Silo collection (`nixieCollectionHeart`); a collection's Watched that failed puts its titles back before they are read again | Silo keeps no favorite for a collection, so it always failed as "couldn't reach the server"; the titles stayed marked when the read after it failed too |
+| `app/.../home/HomeViewModel.kt`, `HomeScreen.kt` | `HomeState.nixieUnread`: a row whose read failed with nothing known of it says so, and is kept as unread (`SavedHomePage.upNextKnown`); `nixieKeepShown` saves the page after a removal, a hide or their Undo | A failed row was shown and kept as an empty one; a removed card was back on the next start until the server answered |

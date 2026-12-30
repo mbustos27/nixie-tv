@@ -797,16 +797,22 @@ class SiloBrowse(ageFilter: AgeFilter? = null) {
         return if (query.sort == LibrarySort.Title && query.orderDescending) byName.reversed() else byName
     }
 
-    /** [query]'s genres or collections read from Silo, and kept under [key]. */
+    /**
+     * [query]'s genres or collections read from Silo, and kept under [key]. TV 1.5.4: read behind a list of [shown], one
+     * shorter because Silo was busy or away for a part of it fails (the longer list stays).
+     */
     private suspend fun readLocal(
         reader: SiloCatalogReader,
         query: LibraryQuery,
         key: String,
+        shown: Int = 0,
     ): List<MediaItem> {
+        var missed: SiloError? = null
         val read = when (SiloCatalogQuery.shape(query)) {
             SiloCatalogQuery.Shape.Genres -> genres(reader, query)
-            else -> screen(collections(reader, query))
+            else -> screen(collections(reader, query) { missed = it })
         }
+        missed?.let { if (read.size < shown && it.failure in PASSING) throw it }
         val kept = keptList(read)
         synchronized(lock) {
             if (locals.size >= LOCALS_MOST && key !in locals) locals.remove(locals.keys.first())
@@ -853,7 +859,7 @@ class SiloBrowse(ageFilter: AgeFilter? = null) {
         if (!synchronized(lock) { behindKeys.add(key) }) return
         behind.launch {
             try {
-                val read = readLocal(reader, query, key)
+                val read = readLocal(reader, query, key, shown.size)
                 if (read.map(::listed) != shown.map(::listed)) relistedFlow.tryEmit(query)
             } catch (e: CancellationException) {
                 throw e
@@ -892,9 +898,14 @@ class SiloBrowse(ageFilter: AgeFilter? = null) {
      * and the personal ones it shows); else every library's of the kind (`collections/server`, a library whose shelf
      * shows fewer than it holds read whole from its tab), and on the top bar's Collections page the profile's own too.
      * As desktop's: what was read is kept when one list, one tab or one card fails; it fails only when nothing could be
-     * read. Collections can't be favourites on Silo: the heart toggle lists none.
+     * read. Collections can't be favourites on Silo: the heart toggle lists none. TV 1.5.4 (parity with desktop 1.23.8):
+     * nothing found while a part failed is that failure, never "no collections"; [onMissed] hears of a part that failed.
      */
-    private suspend fun collections(reader: SiloCatalogReader, query: LibraryQuery): List<MediaItem> = coroutineScope {
+    private suspend fun collections(
+        reader: SiloCatalogReader,
+        query: LibraryQuery,
+        onMissed: (SiloError) -> Unit = {},
+    ): List<MediaItem> = coroutineScope {
         if (query.favoritesOnly) return@coroutineScope emptyList()
         val found = Found(reader)
         val library = query.libraryId?.let {
@@ -907,13 +918,18 @@ class SiloBrowse(ageFilter: AgeFilter? = null) {
         // TV 1.2 (queue 1): the profile's own collections are read beside the server's, not after them
         val own = if (query.nixieAllCollections) async { ownCollections(reader) } else null
         val shelves = shelves(reader, query, found)
-        if (own == null) return@coroutineScope found.items.also { shelves.getOrThrow() }
+        if (own == null) {
+            shelves.getOrThrow()
+            return@coroutineScope found.itemsOrMissed().also { found.missed?.let(onMissed) }
+        }
         own.await().onSuccess { found.add(it, null, personal = true) }.onFailure { e ->
             shelves.getOrThrow() // nothing could be read: the server's failure
             val error = e as SiloError
             Log.i(TAG, "The profile's collections couldn't be read (${error.failure} ${error.status})")
+            if (error.status !in NO_LISTS) found.missed = error
         }
-        found.items
+        shelves.onFailure { found.missed = it as SiloError }
+        found.itemsOrMissed().also { found.missed?.let(onMissed) }
     }
 
     // the profile's own collections; a refusal as a failure, anything else thrown
@@ -946,16 +962,17 @@ class SiloBrowse(ageFilter: AgeFilter? = null) {
         val tabs = listed.map { shelf ->
             async {
                 if (shelf.total <= shelf.collections.size) return@async null
-                gate.withPermit { partial { tab(reader, shelf.libraryId) } }
+                gate.withPermit { partial(found) { tab(reader, shelf.libraryId) } }
             }
         }.awaitAll()
         listed.zip(tabs).forEach { (shelf, cards) -> found.add(cards ?: shelf.collections, shelf.libraryId) }
         Result.success(Unit)
     }
 
-    private suspend fun <T> partial(read: suspend () -> T): T? = try {
+    private suspend fun <T> partial(found: Found, read: suspend () -> T): T? = try {
         read()
     } catch (e: SiloError) {
+        found.missed = e
         Log.i(TAG, "A library's collections couldn't be read (${e.failure} ${e.status}); its shelf is listed")
         null
     }
@@ -964,6 +981,12 @@ class SiloBrowse(ageFilter: AgeFilter? = null) {
     private class Found(private val reader: SiloCatalogReader) {
         private val byId = LinkedHashMap<String, MediaItem>()
         val items: List<MediaItem> get() = byId.values.toList()
+
+        /** TV 1.5.4: a part of the list that couldn't be read (the last one). */
+        @Volatile
+        var missed: SiloError? = null
+
+        fun itemsOrMissed(): List<MediaItem> = items.also { if (it.isEmpty()) missed?.let { e -> throw e } }
 
         fun add(
             cards: List<SiloCollectionCard>,
@@ -1006,6 +1029,12 @@ class SiloBrowse(ageFilter: AgeFilter? = null) {
 
         /** The answers of a server that has no `catalog/letters`. */
         private val NO_LETTERS = setOf(404, 405, 501)
+
+        /** TV 1.5.4: a Silo without the profile's own collections, or a profile that may not have any: none, no failure. */
+        private val NO_LISTS = setOf(403, 404, 405, 501)
+
+        /** TV 1.5.4: failures that pass by themselves. */
+        private val PASSING = setOf(SiloFailure.Busy, SiloFailure.Unreachable)
 
         /** A list's first page reads its genres or collections again unless they were read this recently. */
         private const val LOCAL_FRESH_MS = 3_000L

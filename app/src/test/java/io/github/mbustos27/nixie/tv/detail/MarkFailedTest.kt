@@ -48,6 +48,7 @@ import org.jellyfin.sdk.api.client.exception.InvalidStatusException
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -81,7 +82,13 @@ class MarkFailedTest {
     @Test
     fun `the server's answer decides the words`() {
         assertEquals(MarkFailed.Why.Refused, MarkFailed.why(InvalidStatusException(403)))
-        assertEquals(MarkFailed.Why.Refused, MarkFailed.why(InvalidStatusException(404)))
+        assertEquals("gone, not refused", MarkFailed.Why.Gone, MarkFailed.why(InvalidStatusException(404)))
+        assertEquals(MarkFailed.Why.Gone, MarkFailed.why(SiloError(SiloFailure.Other, 404)))
+        assertEquals(
+            "nothing was sent: not a server that couldn't be reached",
+            MarkFailed.Why.Refused,
+            MarkFailed.why(SiloError(SiloFailure.Other, 0, code = "not_named")),
+        )
         assertEquals(MarkFailed.Why.Busy, MarkFailed.why(InvalidStatusException(429)))
         assertEquals(MarkFailed.Why.Busy, MarkFailed.why(InvalidStatusException(503)))
         assertEquals(MarkFailed.Why.Busy, MarkFailed.why(InvalidStatusException(500)))
@@ -112,6 +119,33 @@ class MarkFailedTest {
         assertFalse(model.state.value.item?.played == true)
     }
 
+    @Test
+    fun `TV 1_5_4 - a collection's Watched the server refused goes back, though its titles can't be read again`() {
+        val part = film.copy(id = UUID(7, 2))
+        var refused = false
+        val model = model(item = film.copy(kind = ItemKind.Collection)) { repository, error ->
+            coEvery { repository.collectionItems(filmId) } coAnswers {
+                if (refused) throw IOException("away") else listOf(part)
+            }
+            coEvery { repository.setPlayed(filmId, true) } coAnswers {
+                refused = true
+                throw error
+            }
+        }
+        settle { model.state.value.collectionItems.isNotEmpty() }
+        model.togglePlayed()
+        settle { events.isNotEmpty() }
+        settle(ms = 200)
+        assertEquals(listOf(false), model.state.value.collectionItems.map { it.played })
+        assertEquals(listOf<UiEvent>(UiEvent.Toast(R.string.nixie_mark_refused)), events)
+    }
+
+    @Test
+    fun `TV 1_5_4 - a collection has a heart on Jellyfin and none on Silo`() {
+        assertTrue(model { _, _ -> }.nixieCollectionHeart)
+        assertFalse(model { repository, _ -> every { repository.nixieOnSilo } returns true }.nixieCollectionHeart)
+    }
+
     private val film = MediaItem(
         id = filmId, kind = ItemKind.Movie, title = "Film", sortName = null, year = null,
         communityRating = null, officialRating = null, runtimeMinutes = 100, genres = emptyList(), overview = null,
@@ -122,11 +156,12 @@ class MarkFailedTest {
 
     private fun model(
         error: Throwable = InvalidStatusException(403),
+        item: MediaItem = film,
         failing: (DetailRepository, Throwable) -> Unit,
     ): DetailViewModel {
         val repository = mockk<DetailRepository>(relaxed = true)
         coEvery { repository.details(filmId) } returns ItemDetails(
-            item = film,
+            item = item,
             cast = emptyList(),
             tracks = null,
             trailers = Trailers(localCount = 0, youTube = emptyList()),

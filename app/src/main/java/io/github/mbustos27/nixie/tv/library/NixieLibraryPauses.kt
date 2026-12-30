@@ -1,0 +1,216 @@
+// SPDX-FileCopyrightText: 2026 Nixie contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.github.mbustos27.nixie.tv.library
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.tv.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import io.github.glacier_jellyfin.androidtv.R
+import io.github.glacier_jellyfin.androidtv.core.designsystem.GlacierColors
+import io.github.glacier_jellyfin.androidtv.core.designsystem.GlacierShapes
+import io.github.glacier_jellyfin.androidtv.core.designsystem.GlacierText
+import io.github.glacier_jellyfin.androidtv.core.log.Log
+import io.github.glacier_jellyfin.androidtv.library.LibraryState
+import io.github.mbustos27.nixie.tv.jellyfin.NixieRetryAfter
+import io.github.mbustos27.nixie.tv.play.NixieClock
+import io.github.mbustos27.nixie.tv.silo.SiloError
+import io.github.mbustos27.nixie.tv.silo.SiloFailure
+import java.io.IOException
+import java.time.Instant
+import java.time.ZoneId
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import org.jellyfin.sdk.api.client.exception.InvalidStatusException
+
+/** Why a library's list stopped short. [until]: when the server's pause ends ([Why.Paused]), else null. */
+data class NixieLibraryStop(val why: Why, val until: Long? = null) {
+    enum class Why { Refused, Busy, Paused, Unreachable, Gone, Outdated, Other }
+}
+
+/**
+ * TV 1.5.4 (parity with desktop 1.23.8 and 1.23.10): a page of a library that the server asks to wait for (a 429 or 503
+ * with a `Retry-After`; Silo's client itself waits out up to 10 s) is waited for, as long as the server said, and then
+ * asked again, so a big list goes on by itself. Never sooner than the server said; at most [WAIT_MOST_MS] a pause and
+ * [PAUSES_MOST] pauses for one page, then the list stops with its reason ([stopFor]) and keeps what it has. A press of
+ * Try again or Load the rest ([asked]) waits out what is left of a pause up to [ASKED_WAIT_MOST_MS].
+ */
+class NixieLibraryPauses(
+    private val state: MutableStateFlow<LibraryState>,
+    private val now: () -> Long = System::currentTimeMillis,
+) {
+    private var asked = false
+
+    /** The person asked for the list again: the next page waits longer, once. */
+    fun asked() {
+        asked = true
+    }
+
+    /** [read]'s page, the server's pauses waited out; throws what [read] threw once waiting is over. */
+    @Suppress("TooGenericExceptionCaught") // whatever failed is thrown on, unless it is a pause
+    suspend fun <T> page(read: suspend () -> T): T {
+        var most = if (asked) ASKED_WAIT_MOST_MS else WAIT_MOST_MS
+        asked = false
+        var pauses = 0
+        while (true) {
+            try {
+                return read()
+            } catch (e: Exception) {
+                val wait = pauseOf(e)
+                if (wait == null || wait > most || ++pauses > PAUSES_MOST) throw e
+                Log.i(TAG, "The server asked to wait ${wait / SECOND_MS} s for a page; waiting")
+                waitOut(wait)
+                most = WAIT_MOST_MS
+            }
+        }
+    }
+
+    // the page says how long while it waits; a newer list's own wait is left alone
+    private suspend fun waitOut(ms: Long) {
+        val until = now() + ms
+        state.update { it.copy(nixieWaitUntil = until) }
+        try {
+            delay(ms + MARGIN_MS)
+        } finally {
+            state.update { if (it.nixieWaitUntil == until) it.copy(nixieWaitUntil = null) else it }
+        }
+    }
+
+    /** What the page says of a load that ended with [error]. */
+    fun stopFor(error: Throwable): NixieLibraryStop = pauseOf(error)
+        ?.let { NixieLibraryStop(NixieLibraryStop.Why.Paused, now() + it) }
+        ?: NixieLibraryStop(whyOf(error))
+
+    companion object {
+        /** The longest pause waited out unasked (desktop's PauseMost). */
+        const val WAIT_MOST_MS = 2 * 60_000L
+
+        /** The longest one after a press of Try again or Load the rest (desktop's AskedPauseMost). */
+        const val ASKED_WAIT_MOST_MS = 10 * 60_000L
+
+        /** Pauses waited out for one page (desktop's PausesMost). */
+        const val PAUSES_MOST = 3
+
+        /** Past the server's own end of the pause, so the next request never comes early. */
+        private const val MARGIN_MS = 250L
+        private const val SECOND_MS = 1_000L
+        private const val TAG = "Library"
+
+        private const val UNAUTHORIZED = 401
+        private const val FORBIDDEN = 403
+        private const val NOT_FOUND = 404
+        private const val GONE = 410
+        private const val TOO_MANY_REQUESTS = 429
+        private const val SERVER_ERROR = 500
+
+        /** How long the server asked to wait (ms); null when [error] is no pause, or it named no time. */
+        fun pauseOf(error: Throwable): Long? = when (error) {
+            is SiloError -> error.retryAfterMs?.takeIf { error.failure == SiloFailure.Busy }
+            else -> NixieRetryAfter.of(error)?.seconds?.let { it * SECOND_MS }
+        }?.takeIf { it > 0 }
+
+        internal fun whyOf(error: Throwable): NixieLibraryStop.Why = when (error) {
+            is SiloError -> when (error.failure) {
+                SiloFailure.Unreachable -> NixieLibraryStop.Why.Unreachable
+                SiloFailure.Busy -> NixieLibraryStop.Why.Busy
+                SiloFailure.Refused -> NixieLibraryStop.Why.Refused
+                SiloFailure.UpgradeRequired -> NixieLibraryStop.Why.Outdated
+                else -> byStatus(error.status)
+            }
+
+            is InvalidStatusException -> byStatus(error.status)
+
+            else -> when {
+                NixieRetryAfter.of(error) != null -> NixieLibraryStop.Why.Busy
+                error is IOException || error.cause is IOException -> NixieLibraryStop.Why.Unreachable
+                else -> NixieLibraryStop.Why.Other
+            }
+        }
+
+        private fun byStatus(status: Int) = when {
+            status == UNAUTHORIZED || status == FORBIDDEN -> NixieLibraryStop.Why.Refused
+            status == NOT_FOUND || status == GONE -> NixieLibraryStop.Why.Gone
+            status == TOO_MANY_REQUESTS || status >= SERVER_ERROR -> NixieLibraryStop.Why.Busy
+            else -> NixieLibraryStop.Why.Other
+        }
+    }
+}
+
+/** What a list that waits until [until] says: a moment, or the time in the TV's 12- or 24-hour setting. */
+@Composable
+fun nixieWaitWords(until: Long): String {
+    val now = remember(until) { System.currentTimeMillis() }
+    if (until - now <= MOMENT_MS) return stringResource(R.string.nixie_library_wait_moment)
+    val zone = ZoneId.systemDefault()
+    // to the next whole minute: "until 4:36 PM" is never before the pause's end
+    val at = Instant.ofEpochMilli(until + MOMENT_MS - 1).atZone(zone)
+    val tomorrow = at.toLocalDate() != Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+    return stringResource(
+        if (tomorrow) R.string.nixie_library_wait_tomorrow else R.string.nixie_library_wait_until,
+        NixieClock.format().format(at),
+    )
+}
+
+/** The error's words: what didn't load (the page, or with titles there its rest), then why, when it is known. */
+@Composable
+fun nixieStopWords(state: LibraryState): String {
+    val what = stringResource(if (state.items.isEmpty()) R.string.library_error else R.string.nixie_library_rest)
+    val stop = state.nixieStop ?: return what
+    val why = when (stop.why) {
+        NixieLibraryStop.Why.Refused -> stringResource(R.string.nixie_library_refused)
+        NixieLibraryStop.Why.Busy -> stringResource(R.string.nixie_library_busy)
+        NixieLibraryStop.Why.Paused -> nixieWaitWords(stop.until ?: 0)
+        NixieLibraryStop.Why.Unreachable -> stringResource(R.string.nixie_library_unreachable)
+        NixieLibraryStop.Why.Gone -> stringResource(R.string.nixie_library_gone)
+        NixieLibraryStop.Why.Outdated -> stringResource(R.string.nixie_silo_update_signed_in)
+        NixieLibraryStop.Why.Other -> return what
+    }
+    return "$what\n$why"
+}
+
+/**
+ * With titles on screen, a line over the foot of the grid (never focusable): how long the list waits, or, while the
+ * [grid]'s own error with its button is off the screen (a jump, or the titles above it), why it stopped.
+ */
+@Composable
+fun NixieLibraryNotice(
+    state: LibraryState,
+    grid: LazyGridState,
+    modifier: Modifier = Modifier,
+) {
+    if (state.items.isEmpty() || state.inFolders) return
+    val errorShown by remember(grid) {
+        derivedStateOf { grid.layoutInfo.visibleItemsInfo.any { it.key == NIXIE_LIBRARY_ERROR } }
+    }
+    val words = when {
+        state.nixieWaitUntil != null -> nixieWaitWords(state.nixieWaitUntil)
+        state.failed && !errorShown -> nixieStopWords(state)
+        else -> return
+    }
+    val shape = RoundedCornerShape(GlacierShapes.RadiusMd)
+    Text(
+        words,
+        style = GlacierText.body(19),
+        color = GlacierColors.Ice,
+        // the toast's ground: it stands over posters
+        modifier = modifier
+            .background(GlacierColors.Deep, shape)
+            .border(1.dp, GlacierColors.GlassBorder2, shape)
+            .padding(horizontal = 24.dp, vertical = 12.dp),
+    )
+}
+
+/** The grid's key of its error (LibraryScreen). */
+const val NIXIE_LIBRARY_ERROR = "error"
+
+private const val MOMENT_MS = 60_000L

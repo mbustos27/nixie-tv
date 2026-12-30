@@ -334,6 +334,7 @@ fun HomeScreen(
                 upNext = content.upNext,
                 continueWatchingIn = state.nixieContinueWatchingIn,
                 upNextIn = state.nixieUpNextIn,
+                unread = state.nixieUnread, // Nixie (TV 1.5.4)
                 // Nixie (TV 1.2, rows): a Silo profile's watchlist and seasonal rows, and See all (NixieExtraRows).
                 extras = content.nixieExtras,
                 onOpenExtra = viewModel::openDetails,

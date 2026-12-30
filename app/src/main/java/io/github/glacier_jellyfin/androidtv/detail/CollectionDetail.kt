@@ -259,7 +259,8 @@ fun CollectionDetail(
                                         modifier = Modifier.focusRequester(playFocus),
                                     )
                                 }
-                                if (!nixieMade) { // Nixie: a made collection is no favorite of the server's
+                                // Nixie: a made collection is no favorite of the server's, and (TV 1.5.4) Silo has none for a collection
+                                if (!nixieMade && viewModel.nixieCollectionHeart) {
                                     ActionButton(
                                         onClick = viewModel::toggleFavorite,
                                         icon = if (collection.isFavorite) {
