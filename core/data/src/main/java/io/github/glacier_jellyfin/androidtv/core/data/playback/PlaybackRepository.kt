@@ -897,7 +897,7 @@ class PlaybackRepository @Inject constructor(
         // When that fails, the title is asked for as usual, and not a second time as a burn-in.
         val pictureWay = nixiePictures.way(itemId).takeIf { !burnAll }
         if (pictureWay == PictureAsks.Way.BurnIn) {
-            nixieBurned(itemId) {
+            nixieBurned(itemId, onlyWay = true) {
                 openNow(itemId, startMs, audioIndex, subtitleIndex, segments, versionId, burnAll = true, measuring)
             }?.let { return@withContext it }
         }
@@ -1062,7 +1062,8 @@ class PlaybackRepository @Inject constructor(
             } == true
             if (pictureAsFile && !burnAll && pictureWay == null) {
                 Log.i(TAG, "Subtitles of $itemId: a picture subtitle would come as a file: asking for it burned in")
-                val burned = nixieBurned(itemId) {
+                // the file plays as it is and its subtitle still comes apart: no other episode's file shows it either
+                val burned = nixieBurned(itemId, onlyWay = info.mediaSources.first().supportsDirectPlay) {
                     openNow(itemId, startMs, audioIndex, subtitleIndex, segments, versionId, burnAll = true, measuring)
                 }
                 if (burned != null) {
@@ -1743,18 +1744,19 @@ class PlaybackRepository @Inject constructor(
         val usual = offer(playback.subtitleBurnIn)
         val ask = SiloOpen(itemId, startMs, audioIndex, subtitleIndex, versionId, usual, currentBudget())
         val auto = playback.subtitleBurnIn == SubtitleBurnIn.Auto
-        val way = nixiePictures.way(itemId)
+        val wanted = ask.wantsSubtitles
+        val burn = ask.copy(offer = offer(SubtitleBurnIn.PictureFormats))
         // Nixie (TV 1.5.3): the player could not reach a picture subtitle inside the file: none is offered on the TV.
-        // TV 1.5.4: nor where only a burn-in can show it: the play has it burned in already, or the last episode had.
-        val burnsPictures = auto && (nixieSilo.burnsPictures(ask) || way == PictureAsks.Way.BurnIn)
+        // TV 1.5.4: nor where the play has it burned in already and only a burn-in can show it.
+        val burnsPictures = auto && nixieSilo.burnsPictures(ask)
+        if (auto) nixieBurnedStart(silo, burn)?.let { return it }
+        val way = nixiePictures.way(itemId)
         // Nixie (TV 1.5.3): a plan that shows a picture subtitle as a separate file, which the TV can't read (one
         // inside the original file is read from there: SiloPlaySources). The first offer said the TV shows picture
         // subtitles from inside a file, and Silo planned on that. So the same session is asked once more with an offer
         // that shows none on the TV: Silo burns it in, or says it can't (below), or plans the file again (said).
-        val wanted = subtitleIndex == null || subtitleIndex >= 0
         var burnAsked = burnsPictures
         return try {
-            val burn = ask.copy(offer = offer(SubtitleBurnIn.PictureFormats))
             val first = nixieSilo.open(silo, if (burnsPictures) burn else ask)
             // an offer that already showed none (the burn-in setting, or the player's ask) has nothing new to say
             if (burnsPictures) return first.nixieBurnAnswer(wanted).also { nixieSilo.askedBurned(it) }
@@ -1768,6 +1770,27 @@ class PlaybackRepository @Inject constructor(
             nixieSilo.open(silo, ask.copy(subtitleIndex = NO_SUBTITLES)).copy(subtitleNotShown = true)
         }
     }
+
+    /**
+     * Nixie (TV 1.5.4): the start of an episode whose kept picture subtitle only showed burned in at the last one
+     * ([PictureAsks]): [burn], the burn-in ask, at once. Null when Silo can't burn this one in: the title is then asked
+     * for as usual. Any other failure is the start's own, as of any start: nothing is started a second time for it.
+     * Null too when the last episode's came to anything else.
+     */
+    private suspend fun nixieBurnedStart(silo: SiloSession, burn: SiloOpen): PlaybackSource? {
+        if (nixiePictures.way(burn.itemId) != PictureAsks.Way.BurnIn) return null
+        return try {
+            nixieSilo.open(silo, burn).nixieBurnAnswer(burn.wantsSubtitles).also { nixieSilo.askedBurned(it) }
+        } catch (e: SiloPlayRefused) {
+            if (e.reason != SubtitleDeliveries.SILO_CANNOT_BURN) throw e
+            nixiePictures.came(burn.itemId, PictureAsks.Way.NotShown)
+            Log.w(TAG, "Silo can't burn this episode's subtitle in: asked for as usual")
+            null
+        }
+    }
+
+    /** Not "subtitles off": a track, or the server's own choice. */
+    private val SiloOpen.wantsSubtitles: Boolean get() = subtitleIndex == null || subtitleIndex >= 0
 
     /**
      * What failed in an open ([wanted]: with subtitles, [burnAsked]: a burn-in was asked for) is about its subtitle, so
@@ -1807,27 +1830,35 @@ class PlaybackRepository @Inject constructor(
      */
     private fun PlaybackSource.nixieBurnAnswer(wanted: Boolean): PlaybackSource {
         val answer = if (wanted && subtitleIndex == null && !subtitleNotShown) copy(subtitleNotShown = true) else this
-        nixieBurnCame(answer)
+        nixieBurnCame(answer, onlyWay = nixieSilo.onlyBurnedIn(answer))
         return answer
     }
 
-    /** Nixie (TV 1.5.4): the answer to a burn-in ask, kept for the show's next episode ([PictureAsks]). */
-    private fun nixieBurnCame(answer: PlaybackSource) {
+    /**
+     * Nixie (TV 1.5.4): the answer to a burn-in ask, kept for the show's next episode ([PictureAsks]). A burn-in only
+     * when it was the [onlyWay]: one that a stall's or the setting's lower quality needed says nothing of an episode
+     * that plays as it is, which would be converted from its start for it.
+     */
+    private fun nixieBurnCame(answer: PlaybackSource, onlyWay: Boolean) {
         val shown = answer.subtitles.firstOrNull { it.track.index == answer.subtitleIndex }?.delivery
         when {
             answer.subtitleNotShown -> nixiePictures.came(answer.itemId, PictureAsks.Way.NotShown)
-            shown == SubtitleDelivery.BurnIn -> nixiePictures.came(answer.itemId, PictureAsks.Way.BurnIn)
+            shown == SubtitleDelivery.BurnIn && onlyWay -> nixiePictures.came(answer.itemId, PictureAsks.Way.BurnIn)
         }
     }
 
     /**
      * Nixie (TV 1.5.2): [ask], an open of [itemId] whose subtitle can only be burned in. Null when it fails, whatever
      * failed: the title then plays without the subtitle. TV 1.5.4: what came of it is kept for the show's next episode,
-     * a failure only when the server refused (a timeout says nothing about the subtitle).
+     * a failure only when the server refused (a timeout says nothing about the subtitle), a burn-in only as [onlyWay].
      */
     @Suppress("TooGenericExceptionCaught")
-    private suspend fun nixieBurned(itemId: UUID, ask: suspend () -> PlaybackSource): PlaybackSource? = try {
-        ask().also(::nixieBurnCame)
+    private suspend fun nixieBurned(
+        itemId: UUID,
+        onlyWay: Boolean,
+        ask: suspend () -> PlaybackSource,
+    ): PlaybackSource? = try {
+        ask().also { nixieBurnCame(it, onlyWay) }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {

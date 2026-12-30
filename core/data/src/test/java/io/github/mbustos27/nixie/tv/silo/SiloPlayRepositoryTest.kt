@@ -512,6 +512,77 @@ class SiloPlayRepositoryTest {
         assertEquals(3, playback.episode(kept = true).subtitleIndex)
     }
 
+    // The 1.5.4 review, A: a stall's rung needed the burn-in, not the show's files.
+    @Test
+    fun `a burn-in at a lower rung is not the next episode's when its original fits`() = runBlocking {
+        insideAsSidecars("hdmv_pgs_subtitle")
+        rig.fake.withoutBitmap = SiloPlayFake.SIDECAR_BURN
+        val playback = repository(rig.signIn())
+        playback.nixieKeepBudget(2_500_000)
+        rig.fake.autoRung = "720p"
+        val held = playback.episode(kept = true)
+        val burned = held.subtitles.single { it.track.index == 3 }
+        assertEquals("burned in at the rung", SubtitleDelivery.BurnIn, burned.delivery)
+        playback.reportStopped(held, 0)
+
+        playback.nixieKeepBudget(50_000_000)
+        rig.fake.autoRung = null
+        val next = playback.episode(kept = true)
+        assertTrue("the usual ask", "true" in bitmapOffers(rig.fake.starts.last()))
+        assertEquals(PlaybackMethod.DirectPlay, next.method)
+        assertEquals(SubtitleDelivery.Embedded, next.subtitles.single { it.track.index == 3 }.delivery)
+    }
+
+    // The 1.5.4 review, B: the next episode's start is a burn-in ask, and it fails.
+
+    private suspend fun burnedShow(): PlaybackRepository {
+        insideAsSidecars("hdmv_pgs_subtitle")
+        rig.fake.delivery = SiloDeliveries.REMUX_HLS
+        rig.fake.withoutBitmap = SiloPlayFake.SIDECAR_BURN
+        val playback = repository(rig.signIn())
+        playback.reportStopped(playback.episode(kept = true), 0)
+        return playback
+    }
+
+    @Test
+    fun `the next episode's burn-in start that fails is that start's failure, not a second start`() = runBlocking {
+        val playback = burnedShow()
+        val before = rig.fake.starts.size
+        rig.fake.failNext("start", FakeSilo.problem(422, "invalid_request"))
+        assertTrue(runCatching { playback.episode(kept = true) }.isFailure)
+        assertEquals("nothing started without the subtitle", before, rig.fake.starts.size)
+        assertEquals("and the next try has it", 3, playback.episode(kept = true).subtitleIndex)
+    }
+
+    @Test
+    fun `the next episode can't be burned in - asked for as usual, and its own subtitle shows`() = runBlocking {
+        val playback = burnedShow()
+        rig.fake.withoutBitmap = SiloPlayFake.SIDECAR_REFUSE
+        rig.fake.delivery = SiloDeliveries.ORIGINAL
+        val next = playback.episode(kept = true)
+        assertEquals(3, next.subtitleIndex)
+        assertFalse(next.subtitleNotShown)
+        assertEquals(SubtitleDelivery.Embedded, next.subtitles.single { it.track.index == 3 }.delivery)
+    }
+
+    // The 1.5.4 review, G: the burn-in ask finds the session ended, and a new one answers it.
+    @Test
+    fun `a session lost in the burn-in ask - the new play's next audio track is one replan too`() = runBlocking {
+        insideAsSidecars("hdmv_pgs_subtitle")
+        rig.fake.delivery = SiloDeliveries.REMUX_HLS
+        rig.fake.withoutBitmap = SiloPlayFake.SIDECAR_BURN
+        rig.fake.failNext("replan", FakeSilo.problem(404, "not_found"))
+        val playback = repository(rig.signIn())
+        val first = playback.open(film, 0, audioIndex = 1, subtitleIndex = 3, versionId = null)
+        assertEquals("a new session", 2, rig.fake.starts.size)
+        assertEquals(SubtitleDelivery.BurnIn, first.subtitles.single { it.track.index == 3 }.delivery)
+        assertTrue(playback.nixieSilo.carryOver(first, 9_000))
+
+        val second = playback.open(film, 9_000, audioIndex = 2, subtitleIndex = 3, versionId = null)
+        assertEquals("one, not two", 1, replansOf(second).size)
+        assertEquals(3, second.subtitleIndex)
+    }
+
     // TV 1.5.4 (the 1.5.3 review, S3): a burned-in picture subtitle, then another rung or audio track: one replan.
 
     @Test

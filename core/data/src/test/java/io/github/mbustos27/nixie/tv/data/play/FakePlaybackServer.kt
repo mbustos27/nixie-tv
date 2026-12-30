@@ -128,7 +128,7 @@ internal val NO_TRANSCODES: (PlaybackInfoDto, Choice) -> Boolean = { _, choice -
  * device profile is kept in [asked] and every choice in [choices]. Nothing goes over a network.
  */
 internal class FakePlaybackServer(
-    private val title: FakeTitle,
+    var title: FakeTitle,
     // Nixie (tv-1.0.1): where the bandwidth test goes (a FakeLink); the API itself never leaves this process.
     private val address: String = "http://home.invalid",
     // Nixie (tv-1.0.1): the answers the server refuses with NoCompatibleStream (see NO_TRANSCODES).

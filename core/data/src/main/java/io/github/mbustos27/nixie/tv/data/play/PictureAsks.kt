@@ -18,7 +18,7 @@ import java.util.concurrent.ConcurrentHashMap
  */
 class PictureAsks(private val account: () -> String?) {
     enum class Way {
-        /** Only the server's burn-in showed it: asked for as one from the start. */
+        /** Only a burn-in can show it, at any quality: asked for as one from the start. */
         BurnIn,
 
         /** The server can't burn it in either: the burn-in is not asked for. */
