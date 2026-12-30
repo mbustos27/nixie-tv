@@ -40,8 +40,9 @@ class LibraryRestGate {
         Pages.fromBar(MOVIE, MOVIES)
 
         // A pause of 20 s: the list says that it waits, then goes on without a key.
-        nextPages("status:429;retry-after=20;count=1")
+        nextPages("status:429;retry-after=20")
         downUntil("the wait") { Screen.texts().any { it.contains(WAIT) } }
+        nextPages(null)
         val waiting = Screen.focusedText()
         check(waiting.isNotEmpty()) { "no title has the focus while the list waits: ${Screen.summary()}" }
         check(waitUntil(WAITED_MS) { Screen.texts().none { it.contains(WAIT) } }) { "the wait never ended: ${Screen.summary()}" }
@@ -49,8 +50,9 @@ class LibraryRestGate {
         check(Screen.focusedText() == waiting) { "the focus left '$waiting' while the list waited: '${Screen.focusedText()}'" }
 
         // A page that fails: why, then Load the rest.
-        nextPages("status:500;count=1")
+        nextPages("status:500")
         downUntil(LOAD_THE_REST) { Screen.focusedText().contains(LOAD_THE_REST) }
+        nextPages(null)
         check(Screen.texts().any { it.contains(BUSY) }) { "the page does not say why it stopped: ${Screen.summary()}" }
         Screen.shot("library-stopped")
         Remote.ok()
@@ -71,7 +73,7 @@ class LibraryRestGate {
         check(there()) { "Down x$MAX_ROWS never reached $what: ${Screen.summary()}" }
     }
 
-    /** What the fake answers to the next catalog pages after a list's first; null: as always. */
+    /** What the fake answers to every catalog page from now on; null: as always. (Its count= rules are spent for good.) */
     private fun nextPages(rule: String?) {
         val rules = JSONArray()
         if (rule != null) rules.put(JSONArray().put(NEXT_PAGE).put(rule))
