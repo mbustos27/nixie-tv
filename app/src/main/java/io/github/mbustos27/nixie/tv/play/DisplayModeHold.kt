@@ -31,13 +31,17 @@ import java.lang.ref.WeakReference
  * - **Inside the player** (the next episode) the mode stays while the next title's frame rate is not known yet.
  * - **The TV's own mode comes back at once** when the app leaves the screen or the TV goes to standby ([stopped]) and
  *   when the setting changes ([settingChanged]) or a player opens with it off. A player still showing when the app
- *   comes back asks for its mode again ([started]).
+ *   comes back asks for its mode again ([started]), after [backMs]: the launcher may have opened another title,
+ *   whose player then asks for its own (TV 1.5.4: the old film's mode came first, one black screen more).
+ * - **Another kind of playback** (Live TV, a trailer, music) gives the TV's own mode back as it starts ([giveBack]), not
+ *   in the middle of it when the time runs out (TV 1.5.4).
  *
  * One log line per decision, with rates only. The price: for [graceMs] after a video, Nixie's own pages are drawn at
  * the video's rate (24 Hz after a film), so their motion is less smooth for that time.
  */
 internal class DisplayModeHold(
     private val graceMs: Long = GRACE_MS,
+    private val backMs: Long = BACK_MS,
     /** Runs the block after so many ms; the answer cancels it. */
     private val later: (Long, () -> Unit) -> () -> Unit,
     private val log: (String) -> Unit,
@@ -64,6 +68,9 @@ internal class DisplayModeHold(
     private var cancel: (() -> Unit)? = null
     private var wanted: Wanted? = null
     private var away = false
+
+    /** The app just came back: the player that showed gets its mode when this runs out ([started]). */
+    private var back: (() -> Unit)? = null
 
     /**
      * The TV's own mode and the video's mode just given back for it: for [SETTLE_MS] after that, a screen that still
@@ -96,6 +103,7 @@ internal class DisplayModeHold(
         enabled: Boolean,
     ) {
         stopClock()
+        stopBack()
         if (away) return
         this.screen = screen
         val now = held
@@ -142,6 +150,7 @@ internal class DisplayModeHold(
     fun leave(owner: Any) {
         if (wanted?.let { it.owner !== owner } == true) return
         wanted = null
+        stopBack()
         val now = held ?: return
         if (away) return
         stopClock()
@@ -156,17 +165,35 @@ internal class DisplayModeHold(
     /** The app left the screen (another app, the launcher, standby). */
     fun stopped() {
         away = true
+        stopBack()
         restore("the app left the screen")
     }
 
-    /** The app is on the screen again: a player still showing gets its mode back. */
+    /** The app is on the screen again: a player still showing after [backMs] gets its mode back. */
     fun started() {
         away = false
-        wanted?.let { apply(it.screen, it.fps, it.enabled) }
+        if (wanted == null) return
+        stopBack()
+        back = later(backMs) {
+            back = null
+            wanted?.let { apply(it.screen, it.fps, it.enabled) }
+        }
+    }
+
+    /** Something that asks for no mode of its own starts to play: a mode held for the next video goes back now. */
+    fun giveBack() {
+        wanted = null
+        stopBack()
+        restore("Live TV, a trailer or music starts")
     }
 
     /** Match frame rate was switched in Settings. */
     fun settingChanged() = restore("Match frame rate was changed")
+
+    private fun stopBack() {
+        back?.invoke()
+        back = null
+    }
 
     private fun stopClock() {
         cancel?.invoke()
@@ -192,6 +219,9 @@ internal class DisplayModeHold(
     companion object {
         /** How long the video's mode stays after the player closed: long enough to pick the next title. */
         const val GRACE_MS = 12_000L
+
+        /** How long a player that shows again waits for its mode: a title the launcher asked for is open by then. */
+        const val BACK_MS = 1_500L
 
         /** How long after a mode change the TV's report of its mode is not relied on. */
         const val SETTLE_MS = 5_000L
@@ -256,6 +286,16 @@ internal object NixieFrameRate {
         DisposableEffect(activity) { onDispose { hold.leave(owner) } }
         return true
     }
+
+    /** Live TV's and the trailer's screens: a mode held after a film goes back as they open ([DisplayModeHold.giveBack]). */
+    @Composable
+    fun GivesBack() = DisposableEffect(Unit) {
+        giveBack()
+        onDispose { }
+    }
+
+    /** Music starts to play; on the main thread, as its player. */
+    fun giveBack() = hold.giveBack()
 
     /** Settings: Match frame rate was switched. */
     fun settingChanged() = hold.settingChanged()
