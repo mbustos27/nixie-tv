@@ -55,8 +55,8 @@ versions, Glacier's release notes up to that version are kept as the base.
   says they can't be shown only when the server can't do that either
 
 ### Known issues
-- The picture subtitles fix was tested with a stand-in server and a stand-in player, not yet on a TV with a real Silo
-  server
+- Picture subtitles read from the file were seen working on one TV with one Silo server (PGS). VobSub, DVB and the
+  server drawing subtitles into the picture were tested with stand-ins only
 
 ## [1.5.2] - 2026-12-28
 

@@ -99,6 +99,7 @@ import io.github.glacier_jellyfin.androidtv.ui.CollectEvents
 import io.github.glacier_jellyfin.androidtv.ui.UiEvent
 import io.github.mbustos27.nixie.tv.designsystem.asAccentText
 import io.github.mbustos27.nixie.tv.play.NixieClock
+import io.github.mbustos27.nixie.tv.play.NixieFrameRate
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -137,6 +138,8 @@ fun LiveTvPlayerScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(viewModel) { viewModel.finished.collect { onBack() } }
+    // Nixie (TV 1.5.4): a film's picture mode goes back now, not in the middle of the channel
+    NixieFrameRate.GivesBack()
     CollectEvents(viewModel.events, onNavigate)
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.onBackground() }
     LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.onForeground() }

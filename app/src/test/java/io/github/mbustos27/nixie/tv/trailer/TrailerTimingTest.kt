@@ -17,7 +17,9 @@ import io.github.glacier_jellyfin.androidtv.core.data.settings.SettingsRepositor
 import io.github.glacier_jellyfin.androidtv.music.MusicController
 import io.github.glacier_jellyfin.androidtv.trailer.TrailerViewModel
 import io.github.glacier_jellyfin.androidtv.trailer.YOUTUBE_STEPS
+import io.github.mbustos27.nixie.tv.endsWithTest
 import io.github.mbustos27.nixie.tv.play.StartTiming
+import io.github.mbustos27.nixie.tv.resetMainAfterWork
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -26,7 +28,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -58,7 +59,7 @@ class TrailerTimingTest {
     }
 
     @After
-    fun tearDown() = Dispatchers.resetMain()
+    fun tearDown() = resetMainAfterWork()
 
     private fun model(): TrailerViewModel {
         val details = mockk<DetailRepository>()
@@ -90,7 +91,7 @@ class TrailerTimingTest {
             settings,
             mockk<MusicController>(relaxed = true),
             mockk<SeerrRepository>(),
-        )
+        ).endsWithTest()
     }
 
     private fun timingLines() = ShadowLog.getLogsForTag(StartTiming.TAG).map { it.msg }

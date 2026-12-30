@@ -17,6 +17,8 @@ import io.github.glacier_jellyfin.androidtv.core.updater.UpdateState
 import io.github.glacier_jellyfin.androidtv.core.updater.WhatsNew
 import io.github.glacier_jellyfin.androidtv.settings.SettingsViewModel
 import io.github.mbustos27.nixie.tv.data.play.KeptSubtitles
+import io.github.mbustos27.nixie.tv.endsWithTest
+import io.github.mbustos27.nixie.tv.resetMainAfterWork
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -27,7 +29,6 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertNull
@@ -51,7 +52,7 @@ class SubtitleModeForgetsTest {
 
     @After
     fun tearDown() {
-        Dispatchers.resetMain()
+        resetMainAfterWork()
         unmockkAll()
     }
 
@@ -88,7 +89,7 @@ class SubtitleModeForgetsTest {
             },
             mockk<WhatsNew>(relaxed = true) { every { enabled } returns MutableStateFlow(true) },
             mockk(relaxed = true),
-        )
+        ).endsWithTest()
 
         model.nixieForgetSubtitles()
 

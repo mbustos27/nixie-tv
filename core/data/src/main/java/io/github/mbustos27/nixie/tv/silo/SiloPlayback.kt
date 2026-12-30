@@ -72,7 +72,10 @@ class SiloPlayback(
     private val scope: CoroutineScope,
     /** Each position Silo took from the player (videos only), for the title's Watch Next row. */
     private val onProgress: (WatchNextProgress) -> Unit = {},
-    /** A play ended (Silo took its stop, or ended it): the title's rows read it again. */
+    /**
+     * A play ended (its stop was answered or failed, or Silo ended it): the title's rows read it again. TV 1.5.4: for a
+     * title played to its end once the watched mark was answered too, or the rows would read the state before it.
+     */
     private val onStopped: (UUID) -> Unit = {},
 ) {
     internal var now: () -> Long = System::currentTimeMillis
@@ -194,8 +197,25 @@ class SiloPlayback(
         return true
     }
 
-    /** TV 1.5.3: the play carried over for [itemId] takes its picture subtitles as burn-ins ([burnPictures]). */
-    fun burnsPictures(itemId: UUID): Boolean = carried.get()?.takeIf { it.itemId == itemId }?.burnPictures == true
+    /**
+     * TV 1.5.3: the play carried over for [ask]'s title takes its picture subtitles as burn-ins ([burnPictures]).
+     * TV 1.5.4: also one whose picture subtitle Silo burned in when asked, while the file itself can't come back: at a
+     * lower rung, or when its picture or container never played here. One replan then, not two. Else (the
+     * full quality again, another subtitle) it is asked as usual, so the file and its own subtitle can play.
+     */
+    fun burnsPictures(ask: SiloOpen): Boolean {
+        val play = carried.get()?.takeIf { it.itemId == ask.itemId } ?: return false
+        if (play.burnPictures) return true
+        val shown = SiloPlaySources.shownSubtitle(play)
+        val same = play.plan.subtitle?.mode == "burn_in" && shown != null && (ask.subtitleIndex ?: shown) == shown
+        return play.askedBurned && same &&
+            (play.neverOriginal || qualityFor(capOf(ask), play.plan) != SiloPlay.AUTO)
+    }
+
+    /** TV 1.5.4: [source] was opened with a burn-in ask: its next replans may go straight to one ([burnsPictures]). */
+    fun askedBurned(source: PlaybackSource) {
+        play(source)?.askedBurned = true
+    }
 
     /**
      * TV 1.5.3: [source]'s plan shows a picture subtitle as a separate file, which the TV can't read. Its session is
@@ -209,7 +229,11 @@ class SiloPlayback(
             TAG,
             "The shown subtitle is a picture file this TV can't read (${play.plan.delivery}): asked as a burn-in",
         )
+        // no cap held it, and yet the file's picture or container did not play here: no replan brings the file
+        val neverOriginal = play.offer.bandwidthCapKbps == null && play.plan.changesPicture()
         val again = stopIfFailed(play) { replan(play, ask, SiloReplans.TRACK) }
+        play.askedBurned = true
+        play.neverOriginal = neverOriginal
         Log.i(
             TAG,
             if (again.subtitleNotShown) {
@@ -339,7 +363,7 @@ class SiloPlayback(
     private suspend fun stopsFirst(silo: SiloSession) {
         plays.values.filter { it.silo.key == silo.key && it.unowned && carried.get() !== it }
             .forEach { launchStop(it, null, watched = false) }
-        val running = stopJobs[silo.key]?.toList().orEmpty()
+        val running = stopJobs[silo.key]?.let(::snapshot).orEmpty()
         if (running.isEmpty()) return
         Log.i(TAG, "A start waits for ${running.size} stop(s) of this account")
         withTimeoutOrNull(stopBudgetMs) { running.joinAll() }
@@ -797,11 +821,15 @@ class SiloPlayback(
         }
         play.end(SiloPlayEnd.Stopped)
         forget(play)
-        if (!told) return
-        tellEnd(play)
+        if (!told) return tellEnd(play) // the samples before it may have moved the title all the same
+        if (!watched) tellEnd(play)
         val at = body.position
         if (at != null && !watched) onProgress(WatchNextProgress(play.itemId, (at * 1000).roundToLong(), final = true))
-        if (watched) markWatched(play)
+        if (watched) {
+            markWatched(play)
+            play.tellEnd()
+            onStopped(play.itemId) // also when Silo had ended the play, which was told before the mark
+        }
     }
 
     private suspend fun markWatched(play: SiloPlay) {
@@ -1076,6 +1104,10 @@ class SiloPlayback(
             return (fits ?: rated.minByOrNull { it.bitrateKbps!! } ?: plan.qualities.last()).label
         }
 
+        // the plan converts the picture, or repackages the file for its container: its sound is not the only reason
+        private fun SiloPlan.changesPicture() =
+            decisionReason == "container_remux" || transformations.any { it.name.startsWith("video_") }
+
         /**
          * The review (1.1.1): a play is held below Silo's own choice only when Nixie capped it ([offer]'s bandwidth cap:
          * a stall's budget or the viewer's cap) to a named rung ([quality]). The rung Silo names on its own (a transcode
@@ -1123,6 +1155,12 @@ class SiloPlayback(
         private fun JsonObject.string(name: String): String? = (this[name] as? JsonPrimitive)?.takeIf {
             it.isString
         }?.content
+
+        /**
+         * TV 1.5.4: a copy of a set other threads change. Not Kotlin's toList(): it reads the size first and takes the
+         * one item of a set of one, so a stop that ended in between failed the start with a NoSuchElementException.
+         */
+        internal fun <T> snapshot(items: Collection<T>): List<T> = ArrayList(items)
 
         private fun newAttempt() = "nixie-" + hex()
 

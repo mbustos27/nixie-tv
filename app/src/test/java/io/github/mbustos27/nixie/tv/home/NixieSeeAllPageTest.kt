@@ -44,6 +44,8 @@ import io.github.mbustos27.nixie.tv.data.NixieSeeAllTitles
 import io.github.mbustos27.nixie.tv.designsystem.NixieTheme
 import io.github.mbustos27.nixie.tv.designsystem.NixieThemeId
 import io.github.mbustos27.nixie.tv.detail.EpisodeTrail
+import io.github.mbustos27.nixie.tv.endsWithTest
+import io.github.mbustos27.nixie.tv.resetMainAfterWork
 import io.github.mbustos27.nixie.tv.silo.SiloError
 import io.github.mbustos27.nixie.tv.silo.SiloFailure
 import io.github.mbustos27.nixie.tv.theme.cinematic.CinematicTheme
@@ -61,7 +63,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -352,7 +353,7 @@ class NixieSeeAllPageTest(private val theme: NixieThemeId) {
     @After
     fun tearDown() {
         collecting?.cancel()
-        Dispatchers.resetMain()
+        resetMainAfterWork()
         NixieTheme.use(NixieThemeId.Glacier)
     }
 
@@ -364,7 +365,7 @@ class NixieSeeAllPageTest(private val theme: NixieThemeId) {
         coEvery { ageFilter.isLocked(any(), any()) } returns false
         val parental = mockk<ParentalControl>(relaxed = true)
         val route = SavedStateHandle(mapOf("rowId" to row))
-        return NixieSeeAllViewModel(route, seeAll, parental, ageFilter, playback).also {
+        return NixieSeeAllViewModel(route, seeAll, parental, ageFilter, playback).endsWithTest().also {
             collecting = CoroutineScope(main).launch { it.events.collect { event -> events += event } }
         }
     }

@@ -125,6 +125,9 @@ class SiloPlayFake(private val silo: FakeSilo) {
     /** Progress answered 409 progress_conflict once more (a sample of another device took the sequence). */
     val conflicts = AtomicInteger()
 
+    /** Watched marks asked for (`POST /watched/{id}`). */
+    val watchedMarks = AtomicInteger()
+
     val installation = "inst-1"
     val fileId = "4242"
 
@@ -164,7 +167,10 @@ class SiloPlayFake(private val silo: FakeSilo) {
 
             s.method == "POST" && path == "/api/v2/playback/start" -> failed("start") ?: start(body(s))
 
-            s.method == "POST" && path.startsWith("/api/v2/watched/") -> FakeSilo.Answer(204, "")
+            s.method == "POST" && path.startsWith("/api/v2/watched/") -> {
+                watchedMarks.incrementAndGet()
+                failed("watched") ?: FakeSilo.Answer(204, "")
+            }
 
             else -> {
                 val m = Regex("/api/v2/playback/([^/]+)(/progress|/replan)?").matchEntire(path) ?: return null

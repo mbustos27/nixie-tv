@@ -27,6 +27,8 @@ import io.github.glacier_jellyfin.androidtv.setup.ServerReachability
 import io.github.glacier_jellyfin.androidtv.setup.SignInViewModel
 import io.github.glacier_jellyfin.androidtv.ui.UiEvent
 import io.github.mbustos27.nixie.tv.data.ServerRemoval
+import io.github.mbustos27.nixie.tv.endsWithTest
+import io.github.mbustos27.nixie.tv.resetMainAfterWork
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -38,7 +40,6 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -77,14 +78,15 @@ class ServerGoneTest {
 
     @Before fun main() = Dispatchers.setMain(UnconfinedTestDispatcher())
 
-    @After fun reset() = Dispatchers.resetMain()
+    @After fun reset() = resetMainAfterWork()
 
     private fun serverList(removal: ServerRemoval): ServerListViewModel {
         val finder = mockk<ServerFinder> {
             every { discover() } returns emptyFlow()
             coEvery { probe(any()) } returns null
         }
-        return ServerListViewModel(accounts, finder, mockk(relaxed = true), ServerReachability(), removal)
+        val model = ServerListViewModel(accounts, finder, mockk(relaxed = true), ServerReachability(), removal)
+        return model.endsWithTest()
     }
 
     private fun removal(done: CompletableDeferred<Boolean>) = mockk<ServerRemoval> {
@@ -183,7 +185,7 @@ class ServerGoneTest {
             accounts,
             mockk(relaxed = true),
             mockk(relaxed = true),
-        )
+        ).endsWithTest()
         vm.signIn()
 
         val events = vm.events.take(2).toList()

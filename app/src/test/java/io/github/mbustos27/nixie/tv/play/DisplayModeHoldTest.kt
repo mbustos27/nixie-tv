@@ -212,7 +212,66 @@ class DisplayModeHoldTest {
         play(23.976f) // the player draws again while away: nothing is asked of a screen the app is not on
         assertEquals(listOf(3, 0), tv.asked)
         hold.started()
+        pass(DisplayModeHold.BACK_MS)
         assertEquals(listOf(3, 0, 3), tv.asked)
+        pass(60_000)
+        assertEquals("once", listOf(3, 0, 3), tv.asked)
+    }
+
+    // TV 1.5.4 (the 1.5.3 review, F4): Home during a film, then another title from the launcher.
+
+    @Test
+    fun `another title from the launcher during a film gets its mode straight, not the old film's first`() {
+        val next = Any()
+        play(23.976f)
+        hold.stopped()
+        hold.started() // the old player still shows for a moment
+        hold.show(next, tv, null, enabled = true)
+        leave()
+        pass(2_000)
+        hold.show(next, tv, 25f, enabled = true)
+        assertEquals("one switch for the new title", listOf(3, 0, 2), tv.asked)
+        pass(60_000)
+        assertEquals(listOf(3, 0, 2), tv.asked)
+    }
+
+    @Test
+    fun `back in the app and away again before the film's mode was asked for - nothing is asked`() {
+        play(23.976f)
+        hold.stopped()
+        hold.started()
+        hold.stopped()
+        pass(60_000)
+        assertEquals(listOf(3, 0), tv.asked)
+    }
+
+    // TV 1.5.4 (F3): Live TV, a trailer or music within the time after a film asks for no mode of its own.
+
+    @Test
+    fun `Live TV after a film gives the TV's own mode back as it starts, not 12 s into it`() {
+        play(23.976f)
+        leave()
+        pass(3_000)
+        hold.giveBack()
+        assertEquals(listOf(3, 0), tv.asked)
+        pass(60_000)
+        assertEquals("nothing while it plays", listOf(3, 0), tv.asked)
+    }
+
+    @Test
+    fun `the other order - it opens before the player's screen is gone`() {
+        play(23.976f)
+        hold.giveBack()
+        leave()
+        pass(60_000)
+        assertEquals(listOf(3, 0), tv.asked)
+    }
+
+    @Test
+    fun `music with nothing held changes nothing`() {
+        hold.giveBack()
+        assertEquals(emptyList<Int>(), tv.asked)
+        assertEquals(emptyList<String>(), log)
     }
 
     @Test

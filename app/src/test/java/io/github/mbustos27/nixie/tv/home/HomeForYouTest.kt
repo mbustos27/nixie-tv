@@ -25,6 +25,8 @@ import io.github.mbustos27.nixie.tv.data.NixieWatchlistRow
 import io.github.mbustos27.nixie.tv.data.SavedHome
 import io.github.mbustos27.nixie.tv.data.SavedHomePage
 import io.github.mbustos27.nixie.tv.data.UserDataChange
+import io.github.mbustos27.nixie.tv.endsWithTest
+import io.github.mbustos27.nixie.tv.resetMainAfterWork
 import io.github.mbustos27.nixie.tv.silo.SiloCard
 import io.github.mbustos27.nixie.tv.silo.SiloRowTitles
 import io.mockk.coEvery
@@ -41,7 +43,6 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -88,7 +89,7 @@ class HomeForYouTest {
 
     @After
     fun tearDown() {
-        Dispatchers.resetMain()
+        resetMainAfterWork(scheduler)
         unmockkAll()
     }
 
@@ -149,7 +150,7 @@ class HomeForYouTest {
             nixieSaved = saved,
             nixieStartLine = mockk(relaxed = true),
             nixieAccounts = accountRepository,
-        )
+        ).endsWithTest()
     }
 
     /** Runs what is queued, also what comes back from Dispatchers.IO, until [done] or the time is up. */

@@ -2,9 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.mbustos27.nixie.tv.data.play
 
+import io.github.glacier_jellyfin.androidtv.core.data.media.Track
 import io.github.glacier_jellyfin.androidtv.core.data.playback.PlaybackMethod
+import io.github.glacier_jellyfin.androidtv.core.data.playback.PlaybackRepository
 import io.github.glacier_jellyfin.androidtv.core.data.playback.PlaybackSource
 import io.github.glacier_jellyfin.androidtv.core.data.playback.SubtitleDelivery
+import io.github.glacier_jellyfin.androidtv.core.data.settings.MaxBitrate
 import io.github.glacier_jellyfin.androidtv.core.jellyfin.playback.DeviceCapabilities
 import io.github.glacier_jellyfin.androidtv.core.jellyfin.playback.HdrType
 import io.github.glacier_jellyfin.androidtv.core.jellyfin.playback.VideoCodecSupport
@@ -140,6 +143,57 @@ class PictureSubtitlesPlaybackTest {
         assertEquals(2, source.subtitleIndex)
         assertEquals(SubtitleDelivery.BurnIn, source.subtitles.single().delivery)
         assertFalse(source.subtitleNotShown)
+    }
+
+    // TV 1.5.4: a show's kept picture subtitle at the next episode.
+
+    private fun PlaybackRepository.episode(kept: Boolean): PlaybackSource = runBlocking {
+        nixiePictures.opens(FakePlaybackServer.ITEM, "show", Track(4, "eng", "idx", channels = null), kept)
+        open(FakePlaybackServer.ITEM, 0, null, 4)
+    }
+
+    @Test
+    fun `the next episode's kept picture subtitle is asked for as a burn-in only`() {
+        val server = FakePlaybackServer(film)
+        val playback = server.repository(DEVICE, mode = 1920 to 1080, ui = 1920 to 1080)
+        playback.episode(kept = true)
+        assertEquals("the first episode", listOf(false, true, true), server.asked.map { it.burnsOnly() })
+        server.asked.clear()
+        val next = playback.episode(kept = true)
+        assertEquals(listOf(true, true), server.asked.map { it.burnsOnly() })
+        assertEquals(4, next.subtitleIndex)
+        server.asked.clear()
+        playback.episode(kept = false)
+        assertEquals("a pick of the viewer's: in full", listOf(false, true, true), server.asked.map { it.burnsOnly() })
+    }
+
+    @Test
+    fun `one the server refused to burn in is not asked for as a burn-in at the next episode`() {
+        val server = FakePlaybackServer(
+            film,
+            refuses = { _, choice -> choice is Choice.EncodeVideo && FakePlaybackServer.SUBTITLE in choice.reasons },
+        )
+        val playback = server.repository(DEVICE, mode = 1920 to 1080, ui = 1920 to 1080)
+        playback.episode(kept = true)
+        assertEquals("the first episode", listOf(false, true), server.asked.map { it.burnsOnly() })
+        server.asked.clear()
+        val next = playback.episode(kept = true)
+        assertEquals("asked once", listOf(false), server.asked.map { it.burnsOnly() })
+        assertTrue("and still said", next.subtitleNotShown)
+    }
+
+    // TV 1.5.4 (the 1.5.2 review): the second ask measured the link again beside the first one's measurement.
+    @Test
+    fun `the ask for a burn-in shares the link measurement of the ask it follows`() {
+        fun tests(subtitle: Int?): Int = FakeLink(bitsPerSecond = 200_000_000, firstByteMs = 700).use { link ->
+            val server = FakePlaybackServer(film, link.address)
+            runBlocking {
+                server.repository(DEVICE, 1920 to 1080, 1920 to 1080, maxBitrate = MaxBitrate.Auto)
+                    .open(FakePlaybackServer.ITEM, 0, null, subtitle)
+            }
+            link.tests.get()
+        }
+        assertEquals(tests(subtitle = null), tests(subtitle = 4))
     }
 
     private fun PlaybackInfoDto.methods(): Set<SubtitleDeliveryMethod> =

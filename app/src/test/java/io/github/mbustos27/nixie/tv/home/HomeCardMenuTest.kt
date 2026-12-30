@@ -25,6 +25,8 @@ import io.github.mbustos27.nixie.tv.data.HomeViews
 import io.github.mbustos27.nixie.tv.data.LiveUpdates
 import io.github.mbustos27.nixie.tv.data.SavedHome
 import io.github.mbustos27.nixie.tv.detail.EpisodeTrail
+import io.github.mbustos27.nixie.tv.endsWithTest
+import io.github.mbustos27.nixie.tv.resetMainAfterWork
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -39,7 +41,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -73,7 +74,7 @@ class HomeCardMenuTest {
     @After
     fun tearDown() {
         collecting?.cancel()
-        Dispatchers.resetMain()
+        resetMainAfterWork(scheduler)
         unmockkAll()
     }
 
@@ -112,7 +113,7 @@ class HomeCardMenuTest {
             nixieSaved = saved,
             nixieStartLine = mockk(relaxed = true),
             nixieAccounts = accounts,
-        ).also { model ->
+        ).endsWithTest().also { model ->
             collecting = CoroutineScope(Dispatchers.Main).launch { model.events.collect { events += it } }
         }
     }

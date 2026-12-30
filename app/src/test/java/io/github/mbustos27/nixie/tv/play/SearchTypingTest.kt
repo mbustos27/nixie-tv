@@ -16,6 +16,8 @@ import io.github.glacier_jellyfin.androidtv.search.SearchViewModel
 import io.github.mbustos27.nixie.tv.data.search.NixieSearch
 import io.github.mbustos27.nixie.tv.data.search.SearchRanking
 import io.github.mbustos27.nixie.tv.data.search.SearchUpdate
+import io.github.mbustos27.nixie.tv.endsWithTest
+import io.github.mbustos27.nixie.tv.resetMainAfterWork
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -30,7 +32,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -71,7 +72,7 @@ class SearchTypingTest {
 
     @After
     fun tearDown() {
-        Dispatchers.resetMain()
+        resetMainAfterWork(scheduler)
         unmockkAll()
     }
 
@@ -90,7 +91,7 @@ class SearchTypingTest {
         every { parental.lock } returns MutableStateFlow(ProfileLock())
         val sessions = mockk<SessionManager>()
         every { sessions.session } returns MutableStateFlow<Session?>(null)
-        return SearchViewModel(SavedStateHandle(), repository, seerr, parental, sessions, nixieSearch)
+        return SearchViewModel(SavedStateHandle(), repository, seerr, parental, sessions, nixieSearch).endsWithTest()
             .also { settle() }
     }
 

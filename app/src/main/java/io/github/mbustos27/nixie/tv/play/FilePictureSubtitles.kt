@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.mbustos27.nixie.tv.play
 
+import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.util.UnstableApi
 import io.github.mbustos27.nixie.tv.data.play.NixieFilePicture
 import java.util.Locale
 
@@ -18,6 +20,9 @@ import java.util.Locale
  * made from what the player found ([match]); when it lists no fitting track, the caller asks for a burn-in.
  */
 internal object FilePictureSubtitles {
+    /** TV 1.5.4: how long after the player is ready a track list with the subtitle may still come. */
+    const val LIST_WAIT_MS = 1_000L
+
     private val PICTURES = setOf(MimeTypes.APPLICATION_PGS, MimeTypes.APPLICATION_VOBSUB, MimeTypes.APPLICATION_DVBSUBS)
 
     /** One text track as the player lists it: its format's id, language and sample MIME type. */
@@ -35,11 +40,14 @@ internal object FilePictureSubtitles {
      * among its text tracks [listed], by the first rule that fits:
      * 1. **stream_index:** the plan's stream indexes line up with the player's track numbers: every one of them
      *    names a picture track, each a different one, and no language disagrees (counted from 0 or from 1).
-     * 2. **language and order:** the player has as many picture tracks of the subtitle's language as the server lists
-     *    (first among the ones the server calls streams of the file, then among all): the same place among them.
-     * 3. **one of its language:** the player has one picture track of that language.
-     * 4. **order:** the player has as many picture tracks as the server lists: the same place among them.
-     * Null: the player lists no track that fits.
+     * 2. **order:** a language is missing on either side, the player has as many picture tracks as the server lists
+     *    (first among the ones the server calls streams of the file, then among all), and none of the pairs made by
+     *    their order names two languages: the same place among them. Before the language rules, which can't count a
+     *    track whose language is missing (TV 1.5.4).
+     * 3. **language and order:** the player has as many picture tracks of the subtitle's language as the server lists
+     *    (the same two ways): the same place among them.
+     * 4. **one of its language:** the player has one picture track of that language; not for a subtitle without one.
+     * Null: the player lists no track that fits. A guess that may show another language is no match (TV 1.5.4).
      */
     @Suppress("ReturnCount")
     fun match(
@@ -58,15 +66,26 @@ internal object FilePictureSubtitles {
         val hinted = pictures.filter { it.hinted }
         val sets = listOf(hinted, pictures).filter { wanted in it }.map { set -> set.sortedBy { it.index } }
         for (set in sets) {
+            if (byOrder(set, tracks)) return Match(tracks[set.indexOf(wanted)].index, "order")
+        }
+        for (set in sets) {
             val same = set.filter { language(it.language) == language }
             if (same.size == ofLanguage.size) return Match(ofLanguage[same.indexOf(wanted)].index, "language and order")
         }
-        if (ofLanguage.size == 1) return Match(ofLanguage.single().index, "one of its language")
-        for (set in sets) {
-            if (set.size == tracks.size) return Match(tracks[set.indexOf(wanted)].index, "order")
-        }
-        return null
+        if (language.isEmpty()) return null
+        return ofLanguage.singleOrNull()?.let { Match(it.index, "one of its language") }
     }
+
+    // as many on both sides, a language missing somewhere, and no pair of the same place naming two languages
+    private fun byOrder(set: List<NixieFilePicture>, tracks: List<IndexedValue<Listed>>): Boolean {
+        if (set.size != tracks.size) return false
+        val pairs = set.zip(tracks) { picture, track -> language(picture.language) to language(track.value.language) }
+        return pairs.any { it.first.isEmpty() || it.second.isEmpty() || !comparable(it) } &&
+            pairs.none { comparable(it) && it.first != it.second }
+    }
+
+    // both are languages known by two letters; a code only one side writes that way says nothing about the other
+    private fun comparable(pair: Pair<String, String>) = pair.first.length == 2 && pair.second.length == 2
 
     // the wanted subtitle's track when every stream index of the plan lines up with the player's track numbers
     private fun byStreamIndex(
@@ -104,12 +123,16 @@ internal object FilePictureSubtitles {
         "tib" to "bod", "wel" to "cym",
     )
 
+    // two-letter codes that were renamed: which one Java gives depends on its version
+    private val OLD_TWO_LETTERS = mapOf("iw" to "he", "in" to "id", "ji" to "yi")
+
     /** A language as either side names it ("eng", "en", "en-US", "ger"), made comparable; empty for none. */
     fun language(tag: String?): String {
         val code = tag.orEmpty().trim().lowercase(Locale.ROOT).substringBefore('-').substringBefore('_')
         if (code.isEmpty() || code == "und") return ""
         val three = OTHER_CODES[code] ?: code
-        return TWO_LETTERS[three] ?: three
+        val two = TWO_LETTERS[three] ?: three
+        return OLD_TWO_LETTERS[two] ?: two
     }
 
     private fun listed(player: Player): List<Pair<androidx.media3.common.Tracks.Group, Listed>> =
@@ -123,6 +146,7 @@ internal object FilePictureSubtitles {
      * such track as its own cue format and keeps the file's format in the codecs field: seen on the TV, where a file
      * with three PGS tracks was listed as "0 of them pictures".
      */
+    @OptIn(UnstableApi::class) // the cue format's name
     fun madeAs(sampleMime: String?, codecs: String?): String? =
         if (sampleMime == MimeTypes.APPLICATION_MEDIA3_CUES) codecs ?: sampleMime else sampleMime
 

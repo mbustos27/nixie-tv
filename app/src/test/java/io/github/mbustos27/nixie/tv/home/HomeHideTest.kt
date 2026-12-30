@@ -30,6 +30,8 @@ import io.github.mbustos27.nixie.tv.data.ResumeSnapshot
 import io.github.mbustos27.nixie.tv.data.SavedHome
 import io.github.mbustos27.nixie.tv.data.SavedHomePage
 import io.github.mbustos27.nixie.tv.data.UserDataChange
+import io.github.mbustos27.nixie.tv.endsWithTest
+import io.github.mbustos27.nixie.tv.resetMainAfterWork
 import io.github.mbustos27.nixie.tv.silo.SiloError
 import io.github.mbustos27.nixie.tv.silo.SiloFailure
 import io.github.mbustos27.nixie.tv.silo.SiloIdKind
@@ -51,7 +53,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.serialization.json.JsonNull
 import org.jellyfin.sdk.model.api.BaseItemDto
@@ -117,7 +118,7 @@ class HomeHideTest {
     @After
     fun tearDown() {
         collecting?.cancel()
-        Dispatchers.resetMain()
+        resetMainAfterWork(scheduler)
         unmockkAll()
     }
 
@@ -213,7 +214,7 @@ class HomeHideTest {
             nixieSaved = saved,
             nixieStartLine = mockk(relaxed = true),
             nixieAccounts = accounts,
-        ).also { model ->
+        ).endsWithTest().also { model ->
             collecting = CoroutineScope(Dispatchers.Main).launch { model.events.collect { events += it } }
         }
     }

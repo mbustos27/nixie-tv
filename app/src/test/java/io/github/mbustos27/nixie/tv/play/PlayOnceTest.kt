@@ -53,6 +53,8 @@ import io.github.glacier_jellyfin.androidtv.player.VersionChooser
 import io.github.mbustos27.nixie.tv.data.skips.LearnedSkipStore
 import io.github.mbustos27.nixie.tv.data.skips.SkipChain
 import io.github.mbustos27.nixie.tv.data.skips.SkipLearner
+import io.github.mbustos27.nixie.tv.endsWithTest
+import io.github.mbustos27.nixie.tv.resetMainAfterWork
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -64,7 +66,6 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -140,7 +141,7 @@ class PlayOnceTest {
 
     @After
     fun tearDown() {
-        Dispatchers.resetMain()
+        resetMainAfterWork(scheduler)
         unmockkAll()
     }
 
@@ -314,7 +315,7 @@ class PlayOnceTest {
             versions,
             mockk(relaxed = true),
             skips,
-        ).also { screen = it }
+        ).endsWithTest().also { screen = it }
     }
 
     private val source = PlaybackSource(

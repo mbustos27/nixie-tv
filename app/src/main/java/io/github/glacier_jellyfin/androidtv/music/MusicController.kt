@@ -31,6 +31,7 @@ import io.github.glacier_jellyfin.androidtv.core.log.Log
 import io.github.glacier_jellyfin.androidtv.core.player.GlacierPlayer
 import io.github.glacier_jellyfin.androidtv.core.player.SongMetadata
 import io.github.glacier_jellyfin.androidtv.ui.UiEvent
+import io.github.mbustos27.nixie.tv.play.NixieFrameRate
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -297,6 +298,7 @@ class MusicController @Inject constructor(
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             _state.update { it.copy(playWhenReady = playWhenReady) }
+            if (playWhenReady) NixieFrameRate.giveBack() // Nixie (TV 1.5.4): a film's picture mode goes back now
             if (playWhenReady) idleStop?.cancel() else scheduleIdleStop()
         }
 
@@ -355,6 +357,7 @@ class MusicController @Inject constructor(
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             _state.update { it.copy(playWhenReady = playWhenReady) }
+            if (playWhenReady) NixieFrameRate.giveBack() // Nixie (TV 1.5.4): a film's picture mode goes back now
             if (playWhenReady) {
                 ended = false
                 idleStop?.cancel()

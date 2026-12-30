@@ -23,7 +23,9 @@ import io.github.glacier_jellyfin.androidtv.music.MusicController
 import io.github.glacier_jellyfin.androidtv.player.VersionChooser
 import io.github.glacier_jellyfin.androidtv.ui.UiEvent
 import io.github.mbustos27.nixie.tv.data.WatchedServer
+import io.github.mbustos27.nixie.tv.endsWithTest
 import io.github.mbustos27.nixie.tv.jellyfin.ServerBusyException
+import io.github.mbustos27.nixie.tv.resetMainAfterWork
 import io.github.mbustos27.nixie.tv.silo.SiloError
 import io.github.mbustos27.nixie.tv.silo.SiloFailure
 import io.mockk.coEvery
@@ -41,7 +43,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.jellyfin.sdk.api.client.exception.InvalidStatusException
 import org.junit.After
@@ -73,7 +74,7 @@ class MarkFailedTest {
     @After
     fun tearDown() {
         collecting?.cancel()
-        Dispatchers.resetMain()
+        resetMainAfterWork(scheduler)
         unmockkAll()
     }
 
@@ -167,7 +168,7 @@ class MarkFailedTest {
             mockk<MusicController>(relaxed = true),
             versions,
             mockk<WatchedServer>(relaxed = true),
-        ).also { model ->
+        ).endsWithTest().also { model ->
             collecting = CoroutineScope(Dispatchers.Main).launch { model.events.collect { events += it } }
             settle { model.state.value.item != null }
         }

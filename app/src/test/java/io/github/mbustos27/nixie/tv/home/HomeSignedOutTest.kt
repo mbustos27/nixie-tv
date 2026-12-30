@@ -22,6 +22,8 @@ import io.github.glacier_jellyfin.androidtv.ui.UiEvent
 import io.github.mbustos27.nixie.tv.data.HomeViews
 import io.github.mbustos27.nixie.tv.data.LiveUpdates
 import io.github.mbustos27.nixie.tv.data.SavedHome
+import io.github.mbustos27.nixie.tv.endsWithTest
+import io.github.mbustos27.nixie.tv.resetMainAfterWork
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -38,7 +40,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.BaseItemKind
@@ -82,7 +83,7 @@ class HomeSignedOutTest {
 
     @After
     fun tearDown() {
-        Dispatchers.resetMain()
+        resetMainAfterWork(scheduler)
         unmockkAll()
     }
 
@@ -135,7 +136,7 @@ class HomeSignedOutTest {
             nixieSaved = saved,
             nixieStartLine = mockk(relaxed = true),
             nixieAccounts = accountRepository,
-        )
+        ).endsWithTest()
     }
 
     /** Runs what is queued, also what comes back from Dispatchers.IO, until [done] or the time is up. */

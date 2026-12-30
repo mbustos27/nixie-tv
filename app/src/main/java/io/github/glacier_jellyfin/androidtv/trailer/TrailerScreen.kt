@@ -112,6 +112,7 @@ import io.github.glacier_jellyfin.androidtv.ui.ageRatingText
 import io.github.glacier_jellyfin.androidtv.ui.runtimeText
 import io.github.glacier_jellyfin.androidtv.ui.yearText
 import io.github.mbustos27.nixie.tv.designsystem.asAccentText
+import io.github.mbustos27.nixie.tv.play.NixieFrameRate
 import io.github.mbustos27.nixie.tv.play.rememberEndsAtClock
 import io.github.mbustos27.nixie.tv.trailer.TmdbLookup
 import io.github.mbustos27.nixie.tv.trailer.TrailerWarmup
@@ -154,6 +155,8 @@ fun TrailerScreen(
     val progress by viewModel.progress.collectAsStateWithLifecycle()
 
     LaunchedEffect(viewModel) { viewModel.finished.collect { onBack() } }
+    // Nixie (TV 1.5.4): a film's picture mode goes back now, not in the middle of the trailer
+    NixieFrameRate.GivesBack()
     CollectEvents(viewModel.events, onNavigate = onNavigate)
     BackHandler { viewModel.close() }
     // Nixie (tv-player-4k, design rule 5): a server file's player is released in the background and comes back paused.
