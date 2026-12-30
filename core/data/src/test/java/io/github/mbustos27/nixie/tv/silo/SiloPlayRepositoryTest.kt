@@ -686,13 +686,54 @@ class SiloPlayRepositoryTest {
     }
 
     @Test
-    fun `another refusal of subtitles stays a refusal`() = runBlocking {
+    fun `TV 1_5_5 - subtitles Silo refuses for another reason - it plays without them and says so`() = runBlocking {
+        rig.fake.sidecarCodec = "srt"
+        rig.fake.sidecarAnswer = SiloPlayFake.SIDECAR_REFUSE
+        rig.fake.refusal = "subtitle_track_unavailable"
+        val source = repository(rig.signIn()).open(film, 0, audioIndex = null, subtitleIndex = 5, versionId = null)
+
+        assertNull(source.subtitleIndex)
+        assertTrue(source.subtitleNotShown)
+        assertTrue(source.nixieSubtitleRefused)
+        assertEquals(2, rig.fake.starts.size)
+        assertEquals("the refused session is not left behind", 1, rig.fake.sessions.size)
+    }
+
+    @Test
+    fun `TV 1_5_5 - the same when they are picked while the title plays`() = runBlocking {
+        rig.fake.sidecarCodec = "srt"
+        val playback = repository(rig.signIn())
+        val first = playback.open(film, 0, audioIndex = null, subtitleIndex = -1, versionId = null)
+        assertTrue(playback.nixieSilo.carryOver(first, 9_000))
+        rig.fake.sidecarAnswer = SiloPlayFake.SIDECAR_REFUSE
+        rig.fake.refusal = "subtitle_artifact_unavailable"
+        val source = playback.open(film, 9_000, audioIndex = null, subtitleIndex = 5, versionId = null)
+
+        assertTrue(source.nixieSubtitleRefused)
+        assertNull(source.subtitleIndex)
+        val from = rig.fake.starts.last()["start_position"]!!.jsonPrimitive.content.toDouble()
+        assertEquals("from where it was", 9.0, from, 0.01)
+    }
+
+    @Test
+    fun `a refusal of the subtitles without them too stays a refusal, after two starts`() = runBlocking {
         rig.fake.terminal = "subtitle_track_unavailable"
         val refused = runCatching {
             repository(rig.signIn()).open(film, 0, audioIndex = null, subtitleIndex = 5, versionId = null)
         }.exceptionOrNull()
 
         assertTrue(refused is SiloPlayRefused)
+        assertEquals(2, rig.fake.starts.size)
+    }
+
+    @Test
+    fun `a refusal of anything else is not asked again without the subtitle`() = runBlocking {
+        rig.fake.terminal = "stream_limit_reached"
+        val refused = runCatching {
+            repository(rig.signIn()).open(film, 0, audioIndex = null, subtitleIndex = 5, versionId = null)
+        }.exceptionOrNull()
+
+        assertEquals(SiloRefusal.StreamLimit, (refused as SiloPlayRefused).kind)
         assertEquals(1, rig.fake.starts.size)
     }
 }

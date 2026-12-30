@@ -181,6 +181,8 @@ data class PlaybackSource(
      * title plays without it ([subtitleIndex] is null) and the player says so. Never set for a text subtitle.
      */
     val subtitleNotShown: Boolean = false,
+    /** Nixie (TV 1.5.5): with [subtitleNotShown]: Silo refused the subtitle itself, whatever kind it is. */
+    val nixieSubtitleRefused: Boolean = false,
     /**
      * Nixie (TV 1.5.3): the indexes of every subtitle stream inside the played file, in stream order, when the server
      * names them (Silo, the original file). The player lists the file's streams so, also the ones [subtitles] delivers
@@ -1767,7 +1769,8 @@ class PlaybackRepository @Inject constructor(
             throw e
         } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
             if (!nixieSubtitleRefused(itemId, wanted, e, burnAsked)) throw e
-            nixieSilo.open(silo, ask.copy(subtitleIndex = NO_SUBTITLES)).copy(subtitleNotShown = true)
+            nixieSilo.open(silo, ask.copy(subtitleIndex = NO_SUBTITLES))
+                .copy(subtitleNotShown = true, nixieSubtitleRefused = nixieOtherRefusal(e))
         }
     }
 
@@ -1782,9 +1785,12 @@ class PlaybackRepository @Inject constructor(
         return try {
             nixieSilo.open(silo, burn).nixieBurnAnswer(burn.wantsSubtitles).also { nixieSilo.askedBurned(it) }
         } catch (e: SiloPlayRefused) {
-            if (e.reason != SubtitleDeliveries.SILO_CANNOT_BURN) throw e
-            nixiePictures.came(burn.itemId, PictureAsks.Way.NotShown)
-            Log.w(TAG, "Silo can't burn this episode's subtitle in: asked for as usual")
+            if (e.kind != SiloRefusal.Subtitles) throw e
+            // TV 1.5.5: another reason of its subtitle's says nothing of the next episode's
+            if (e.reason == SubtitleDeliveries.SILO_CANNOT_BURN) {
+                nixiePictures.came(burn.itemId, PictureAsks.Way.NotShown)
+            }
+            Log.w(TAG, "Silo can't burn this episode's subtitle in (${e.reason}): asked for as usual")
             null
         }
     }
@@ -1792,11 +1798,15 @@ class PlaybackRepository @Inject constructor(
     /** Not "subtitles off": a track, or the server's own choice. */
     private val SiloOpen.wantsSubtitles: Boolean get() = subtitleIndex == null || subtitleIndex >= 0
 
+    /** TV 1.5.5: Silo refused the subtitle for another reason (its track is gone, say) than that it can't burn it in. */
+    private fun nixieOtherRefusal(e: Exception): Boolean = e is SiloPlayRefused &&
+        e.kind == SiloRefusal.Subtitles && e.reason != SubtitleDeliveries.SILO_CANNOT_BURN
+
     /**
      * What failed in an open ([wanted]: with subtitles, [burnAsked]: a burn-in was asked for) is about its subtitle, so
      * the title starts again without it.
      * Nixie (TV 1.5.2): Silo can't burn the subtitle in (pictures it has only as a file). The title plays
-     * without it, once, and the player says so; any other refusal, and a second one, stays a refusal. A v3
+     * without it, once, and the player says so; a refusal of anything else, and a second one, stays a refusal. A v3
      * start has no way to say "subtitles off" (a track id or index, or nothing): the second start names no
      * subtitle and leaves the choice to Silo. Should Silo then pick the refused one itself, it refuses again,
      * and that is the play's failure (the failure card): nothing is asked a third time.
@@ -1816,6 +1826,12 @@ class PlaybackRepository @Inject constructor(
         if (refused?.reason == SubtitleDeliveries.SILO_CANNOT_BURN) {
             nixiePictures.came(itemId, PictureAsks.Way.NotShown)
             Log.w(TAG, "Silo can't burn the subtitle in: playing without it")
+            return true
+        }
+        // TV 1.5.5: any other refusal of the subtitle too: the film stopped on the failure card for it. Nothing is kept
+        // of it for the next episode, whose subtitle may be fine.
+        if (nixieOtherRefusal(e)) {
+            Log.w(TAG, "Silo refused the subtitle (${refused?.reason}): playing without it")
             return true
         }
         if (!burnAsked || refused?.kind == SiloRefusal.AdminEnded) return false

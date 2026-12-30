@@ -1964,7 +1964,13 @@ class PlayerViewModel @Inject constructor(
     private fun nixieSubtitlesOf(opened: PlaybackSource) {
         if (opened.subtitleNotShown) {
             nixiePicked = null
-            viewModelScope.launch { _events.send(UiEvent.Toast(R.string.nixie_subtitles_not_shown)) }
+            // TV 1.5.5: Silo refused the subtitle itself
+            val words = if (opened.nixieSubtitleRefused) {
+                R.string.nixie_subtitles_refused
+            } else {
+                R.string.nixie_subtitles_not_shown
+            }
+            viewModelScope.launch { _events.send(UiEvent.Toast(words)) }
             return
         }
         // TV 1.5.4: one looked for inside the file is not shown yet: kept once the player found it (nixieFilePicture)

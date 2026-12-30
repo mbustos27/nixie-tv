@@ -5,4 +5,5 @@
 <resources>
     <string name="nixie_seasons_unread">Die Staffeln konnten gerade nicht geladen werden.</string>
     <string name="nixie_episodes_unread">Diese Folgen konnten gerade nicht geladen werden.</string>
+    <string name="nixie_subtitles_refused">Der Server konnte diese Untertitel nicht liefern. Nixie spielt ohne sie.</string>
 </resources>

@@ -297,6 +297,21 @@ class PictureSubtitlePlayerTest {
     }
 
     @Test
+    fun `TV 1_5_5 - subtitles the server refused - the title plays without them, in the refusal's own words`() {
+        burned = source.copy(subtitleIndex = null, subtitleNotShown = true, nixieSubtitleRefused = true)
+        val model = player()
+        model.pickSubtitle(pictures.index, "Spanish")
+        scheduler.runCurrent()
+        scheduler.advanceTimeBy(TICKS_MS)
+        scheduler.runCurrent()
+
+        assertEquals(1, events.count { it == UiEvent.Toast(R.string.nixie_subtitles_refused) })
+        assertEquals(0, events.count { it == notice() })
+        assertNull(model.state.value.subtitleIndex)
+        assertNull(kept()?.subtitle)
+    }
+
+    @Test
     fun `a hand over whose stream comes without the subtitle - said, and the show's subtitles are not turned off`() {
         profile = ProfileSettings(showTracks = mapOf(seriesId.toString() to LastTracks(subtitle = pictures.toKey())))
         burned = source.copy(subtitleIndex = pictures.index, streamBitrate = 20_000_000)

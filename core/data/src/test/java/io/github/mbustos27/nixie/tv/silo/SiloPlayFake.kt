@@ -57,6 +57,9 @@ class SiloPlayFake(private val silo: FakeSilo) {
     @Volatile var markers =
         """"marker_segments":[{"kind":"intro","start_seconds":10,"end_seconds":70},{"kind":"credits","start_seconds":560,"end_seconds":600}]"""
 
+    /** Why a subtitle is refused (SIDECAR_REFUSE). */
+    @Volatile var refusal: String = CANNOT_BURN
+
     /** A start's terminal refusal instead of a plan. */
     @Volatile var terminal: String? = null
 
@@ -217,7 +220,7 @@ class SiloPlayFake(private val silo: FakeSilo) {
             )
         }
         val refusedBurn = withoutBitmap == SIDECAR_REFUSE && noBitmap(body) && picture(startTracks(body).second)
-        (terminal ?: CANNOT_BURN.takeIf { refusesStart(tracksOf(body).second) || refusedBurn })?.let {
+        (terminal ?: refusal.takeIf { refusesStart(tracksOf(body).second) || refusedBurn })?.let {
             return FakeSilo.Answer(
                 201,
                 """{"outcome":"adaptation_unavailable","protocol_version":3,"server_features":[],"terminal":{"reason":"$it","message":"no","retryable":false}}""",
@@ -315,7 +318,7 @@ class SiloPlayFake(private val silo: FakeSilo) {
         val seek = body["operation"]?.jsonPrimitive?.content == SiloReplans.SEEK
         val refusedBurn = withoutBitmap == SIDECAR_REFUSE && noBitmap(body) && picture(subtitle)
         val answer = if ((sidecarAnswer == SIDECAR_REFUSE && subtitle == 0) || refusedBurn) {
-            """{"outcome":"adaptation_unavailable","protocol_version":3,"server_features":[],"terminal":{"reason":"$CANNOT_BURN","message":"no","retryable":false}}"""
+            """{"outcome":"adaptation_unavailable","protocol_version":3,"server_features":[],"terminal":{"reason":"$refusal","message":"no","retryable":false}}"""
         } else {
             decision(
                 play,

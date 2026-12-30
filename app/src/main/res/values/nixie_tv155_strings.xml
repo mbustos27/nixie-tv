@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-FileCopyrightText: 2026 Nixie contributors -->
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- TV 1.5.5: a show's page whose seasons or episodes the server didn't give. -->
+<!-- TV 1.5.5: a show's page whose seasons or episodes the server didn't give, and subtitles it refused. -->
 <resources>
     <string name="nixie_seasons_unread">The seasons couldn\'t be loaded just now.</string>
     <string name="nixie_episodes_unread">These episodes couldn\'t be loaded just now.</string>
+    <string name="nixie_subtitles_refused">The server couldn\'t give these subtitles. Nixie is playing without them.</string>
 </resources>
