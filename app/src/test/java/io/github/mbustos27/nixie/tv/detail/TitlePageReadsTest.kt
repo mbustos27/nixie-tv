@@ -199,11 +199,12 @@ class TitlePageReadsTest {
     /** Another page (the player, a show's page) is over this one. */
     private var onTop by mutableStateOf(false)
 
-    /** OK on what has the focus, which opens another page; then Back. */
-    private fun openAndComeBack(whileOpen: () -> Unit = {}) {
+    /** OK on what has the focus, which opens another page ([between]: a key before it covers this one); then Back. */
+    private fun openAndComeBack(between: Int? = null, whileOpen: () -> Unit = {}) {
         val before = opened.size
         press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals("a page opened", before + 1, opened.size)
+        between?.let(::press)
         onTop = true
         settle()
         whileOpen()
@@ -352,6 +353,8 @@ class TitlePageReadsTest {
         val play = focused()
         openAndComeBack()
         assertEquals("back at once", play, focused())
+        openAndComeBack(between = KeyEvent.KEYCODE_BACK)
+        assertEquals("Back before the player was there, and again", play, focused())
         openAndComeBack()
         first = first.copy(progress = 0.4f, remainingMinutes = 60)
         stopped.tryEmit(first.id)

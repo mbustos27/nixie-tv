@@ -91,6 +91,7 @@ import io.github.glacier_jellyfin.androidtv.music.LocalNowPlaying
 import io.github.glacier_jellyfin.androidtv.music.MINI_PLAYER_TOP
 import io.github.glacier_jellyfin.androidtv.music.MiniPlayer
 import io.github.glacier_jellyfin.androidtv.navigation.MINI_PLAYER_END
+import io.github.glacier_jellyfin.androidtv.navigation.PlayerRoute
 import io.github.glacier_jellyfin.androidtv.parental.PinDialog
 import io.github.glacier_jellyfin.androidtv.parental.showsLock
 import io.github.glacier_jellyfin.androidtv.player.serverCodecText
@@ -129,11 +130,9 @@ import io.github.mbustos27.nixie.tv.detail.trailHintFrom
 import io.github.mbustos27.nixie.tv.play.playLabelText
 import io.github.mbustos27.nixie.tv.play.rememberEndsAtClock
 import io.github.mbustos27.nixie.tv.trailer.NixieTrailerWarmup
-import io.github.mbustos27.nixie.tv.trailer.ReturnFocus
 import io.github.mbustos27.nixie.tv.trailer.TmdbTrailers
 import io.github.mbustos27.nixie.tv.trailer.nixieWarmTrailerOnFocus
 import io.github.mbustos27.nixie.tv.trailer.rememberReturnFocus
-import io.github.mbustos27.nixie.tv.trailer.returnFocusPage
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -164,7 +163,14 @@ fun DetailScreen(
     viewModel: DetailViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    CollectEvents(viewModel.events, onNavigate)
+    // Nixie (TV 1.5.5): Back from the player is on Play (or Resume) again. The page is composed anew then with its first
+    // focus spent, and the focus went to the first thing on it. Marked when the player opens, not on the press: a key
+    // that comes in between changes nothing.
+    val playReturn = rememberReturnFocus()
+    CollectEvents(viewModel.events) {
+        if (it.route is PlayerRoute) playReturn.opened()
+        onNavigate(it)
+    }
     val details = state.details
     val pinPrompt by viewModel.pin.prompt.collectAsStateWithLifecycle()
     LaunchedEffect(state.leave) { if (state.leave) onBack() }
@@ -190,9 +196,10 @@ fun DetailScreen(
                         SpinningDiamond(110)
                     }
 
-                    details.item.kind in VideoKinds -> MediaDetail(state, details, viewModel)
+                    details.item.kind in VideoKinds -> MediaDetail(state, details, viewModel, playReturn.requester)
 
-                    details.item.kind == ItemKind.Episode -> EpisodeDetail(state, details, viewModel)
+                    details.item.kind == ItemKind.Episode ->
+                        EpisodeDetail(state, details, viewModel, playReturn.requester)
 
                     details.item.kind == ItemKind.Collection -> CollectionDetail(state, details, viewModel)
 
@@ -246,11 +253,10 @@ private fun MediaDetail(
     state: DetailState,
     details: ItemDetails,
     viewModel: DetailViewModel,
+    playFocus: FocusRequester, // Nixie (TV 1.5.5): from the page, for Back from the player
 ) {
     val item = details.item
     val listState = rememberLazyListState()
-    val playReturn = rememberReturnFocus() // Nixie (TV 1.5.5): Back from the player is on Play (or Resume) again
-    val playFocus = playReturn.requester
     var initialFocusDone by rememberSaveable(item.id) { mutableStateOf(false) }
     val trailerReturn = rememberReturnFocus() // Nixie (TV-S3)
     // Nixie (tv-gate-b): Back focuses the episode or cast card opened; (episode trail) a show opened from an
@@ -260,8 +266,7 @@ private fun MediaDetail(
     val nixieUnread = rememberUnreadFocus(state, playFocus) // Nixie (TV 1.5.5)
 
     // Nixie (tv-fix-b): a key pressed on the page drops a return still waiting for its card.
-    val nixiePage = Modifier.cardReturnPage(cardReturn).returnFocusPage(playReturn)
-    Box(Modifier.fillMaxSize().background(ImagePageGround).then(nixiePage)) {
+    Box(Modifier.fillMaxSize().background(ImagePageGround).cardReturnPage(cardReturn)) {
         ScrollingBackdrop(item.backdropUrl, MEDIA_BACKDROP, listState)
         CompositionLocalProvider(LocalBringIntoViewSpec provides rememberRowPivotSpec(listState, HEADER_REGION)) {
             // Nixie (TV 1.4.2): NixiePictureMark after the list (the gate's place of the theme's picture set apart).
@@ -301,7 +306,7 @@ private fun MediaDetail(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
-                            if (!state.nixieNoPlay) PlayButtons(state, item, viewModel, playReturn) // Nixie (TV 1.5.5)
+                            if (!state.nixieNoPlay) PlayButtons(state, item, viewModel, playFocus) // Nixie (TV 1.5.5)
                             ActionButton(
                                 onClick = viewModel::toggleFavorite,
                                 icon = if (item.isFavorite) GlacierIcons.HeartFilled else GlacierIcons.Heart,
@@ -443,14 +448,11 @@ private fun EpisodeDetail(
     state: DetailState,
     details: ItemDetails,
     viewModel: DetailViewModel,
+    playFocus: FocusRequester, // Nixie (TV 1.5.5): from the page, for Back from the player
 ) {
     val episode = details.item
     val listState = rememberLazyListState()
-    // Nixie (TV 1.5.5): Back from the player is on Play (or Resume) again, and from the show's page on Go to show. The
-    // page is composed anew then, its first focus is spent, and the focus went to the first thing on it: the trail.
-    val playReturn = rememberReturnFocus()
-    val showReturn = rememberReturnFocus()
-    val playFocus = playReturn.requester
+    val showReturn = rememberReturnFocus() // Nixie (TV 1.5.5): Back from the show's page is on Go to show again
     var initialFocusDone by rememberSaveable(details.item.id) { mutableStateOf(false) }
     val locale = LocalConfiguration.current.locales[0]
     // Nixie (episode trail): the crumb's show and season are one press each (EpisodeTrailLine), one Up from Play.
@@ -458,7 +460,7 @@ private fun EpisodeDetail(
     val nixieTrailFocus = rememberEpisodeTrailFocus()
     val nixieUnread = rememberUnreadFocus(state, playFocus) // Nixie (TV 1.5.5)
 
-    Box(Modifier.fillMaxSize().background(ImagePageGround).returnFocusPage(playReturn, showReturn)) {
+    Box(Modifier.fillMaxSize().background(ImagePageGround)) {
         ScrollingBackdrop(episode.backdropUrl, EPISODE_BACKDROP, listState, episode = true) // Nixie (TV 1.4.2)
         CompositionLocalProvider(LocalBringIntoViewSpec provides rememberRowPivotSpec(listState, HEADER_REGION)) {
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
@@ -533,7 +535,7 @@ private fun EpisodeDetail(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                             ) {
-                                PlayButtons(state, episode, viewModel, playReturn, episodeLabel = true)
+                                PlayButtons(state, episode, viewModel, playFocus, episodeLabel = true)
                                 SeenButton(episode.played, onClick = viewModel::togglePlayed)
                                 ActionButton(
                                     onClick = viewModel::toggleFavorite,
@@ -688,7 +690,7 @@ private fun PlayButtons(
     state: DetailState,
     item: MediaItem,
     viewModel: DetailViewModel,
-    back: ReturnFocus, // Nixie (TV 1.5.5): was the button's FocusRequester
+    focus: FocusRequester,
     episodeLabel: Boolean = false,
 ) {
     // A show resumes its next episode.
@@ -713,22 +715,16 @@ private fun PlayButtons(
         }
     }
     ActionButton(
-        onClick = {
-            back.opened()
-            viewModel.play()
-        },
+        onClick = { viewModel.play() },
         label = label,
         icon = GlacierIcons.Play,
         primary = true,
-        modifier = Modifier.focusRequester(back.requester),
+        modifier = Modifier.focusRequester(focus),
     )
     if (left != null && item.kind != ItemKind.Series) {
         // Nixie: "Play from the start".
         ActionButton(
-            onClick = {
-                back.opened()
-                viewModel.play(fromStart = true)
-            },
+            onClick = { viewModel.play(fromStart = true) },
             label = stringResource(R.string.nixie_play_from_start),
         )
     }
