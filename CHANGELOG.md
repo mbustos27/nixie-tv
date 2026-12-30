@@ -24,6 +24,34 @@ versions, Glacier's release notes up to that version are kept as the base.
 
 ## [Unreleased]
 
+## [1.5.5] - 2026-12-30
+
+### Install
+- On the TV: type `is.gd/nixietv` into Downloader or a similar downloader app, or enter the code `6673217` in
+  Downloader. Either way you get the newest release. Nixie 1.1.0 and newer also offer this update by themselves when
+  you come back to them, unless their update check is off in Settings › System
+- Or download `Nixie-TV-1.5.5.apk` below and install it over 1.5.4 or an older Nixie with a file manager on the box,
+  or from a computer with `adb install -r Nixie-TV-1.5.5.apk`. `Nixie-TV-1.5.5.apk.sha256` is its checksum
+  (SECURITY.md shows how to compare). Your sign-ins and settings stay
+
+### Improved
+- A show whose seasons or episodes couldn't be loaded says so and offers Try again
+- When the server keeps asking for a pause, Nixie asks for fewer titles at a time, and for none until the pause is over
+- When a season can't be marked watched, Nixie says so
+
+### Fixed
+- Back from the player, the focus is on Play or Resume again, not on the show's name at the top of an episode's page
+- Marking a title watched no longer brings its Resume button back a moment later, and a mark made on another page shows
+  here too
+- When another episode's page couldn't be loaded, Try again no longer shows the last episode's Play while it loads
+- Subtitles the server refuses no longer stop the film: it plays without them and says so
+- After a jump to a letter, titles above that didn't load are asked for again, and the list below keeps loading
+- Back on Home, a row that couldn't be loaded is read again, and its message goes
+- Nixie no longer says a title is gone when only a web page in front of the server answered
+
+### Known issues
+- The fixes were checked with stand-in servers on an emulator, not on a TV with a real server
+
 ## [1.5.4] - 2026-12-30
 
 ### Install
