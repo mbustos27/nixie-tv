@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.mbustos27.nixie.tv.play
 
+import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.util.UnstableApi
 import io.github.mbustos27.nixie.tv.data.play.NixieFilePicture
 import java.util.Locale
 
@@ -123,6 +125,7 @@ internal object FilePictureSubtitles {
      * such track as its own cue format and keeps the file's format in the codecs field: seen on the TV, where a file
      * with three PGS tracks was listed as "0 of them pictures".
      */
+    @OptIn(UnstableApi::class) // the cue format's name
     fun madeAs(sampleMime: String?, codecs: String?): String? =
         if (sampleMime == MimeTypes.APPLICATION_MEDIA3_CUES) codecs ?: sampleMime else sampleMime
 
