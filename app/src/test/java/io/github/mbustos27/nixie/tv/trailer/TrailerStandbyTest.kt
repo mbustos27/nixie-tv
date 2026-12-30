@@ -23,6 +23,8 @@ import io.github.glacier_jellyfin.androidtv.core.player.GlacierPlayer
 import io.github.glacier_jellyfin.androidtv.core.player.StreamRequest
 import io.github.glacier_jellyfin.androidtv.music.MusicController
 import io.github.glacier_jellyfin.androidtv.trailer.TrailerViewModel
+import io.github.mbustos27.nixie.tv.endsWithTest
+import io.github.mbustos27.nixie.tv.resetMainAfterWork
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -37,7 +39,6 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -70,7 +71,7 @@ class TrailerStandbyTest {
 
     @After
     fun tearDown() {
-        Dispatchers.resetMain()
+        resetMainAfterWork(scheduler)
         unmockkAll()
     }
 
@@ -128,7 +129,7 @@ class TrailerStandbyTest {
             settings,
             mockk<MusicController>(relaxed = true),
             mockk<SeerrRepository>(),
-        )
+        ).endsWithTest()
         settle()
         return model
     }

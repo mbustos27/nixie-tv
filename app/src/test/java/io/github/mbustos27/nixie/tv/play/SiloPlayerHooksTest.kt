@@ -30,6 +30,8 @@ import io.github.glacier_jellyfin.androidtv.player.VersionChooser
 import io.github.mbustos27.nixie.tv.data.skips.LearnedSkipStore
 import io.github.mbustos27.nixie.tv.data.skips.SkipChain
 import io.github.mbustos27.nixie.tv.data.skips.SkipLearner
+import io.github.mbustos27.nixie.tv.endsWithTest
+import io.github.mbustos27.nixie.tv.resetMainAfterWork
 import io.github.mbustos27.nixie.tv.silo.SiloPlayAsk
 import io.github.mbustos27.nixie.tv.silo.SiloPlayOffer
 import io.github.mbustos27.nixie.tv.silo.SiloPlayRefused
@@ -52,7 +54,6 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.serialization.json.JsonObject
 import org.junit.After
@@ -104,7 +105,7 @@ class SiloPlayerHooksTest {
 
     @After
     fun tearDown() {
-        Dispatchers.resetMain()
+        resetMainAfterWork(scheduler)
         unmockkAll()
     }
 
@@ -199,7 +200,7 @@ class SiloPlayerHooksTest {
             versions,
             mockk(relaxed = true),
             skips,
-        )
+        ).endsWithTest()
         settle()
         return model
     }

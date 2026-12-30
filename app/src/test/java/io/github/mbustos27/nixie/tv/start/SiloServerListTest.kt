@@ -14,6 +14,8 @@ import io.github.glacier_jellyfin.androidtv.setup.ServerConnector
 import io.github.glacier_jellyfin.androidtv.setup.ServerListViewModel
 import io.github.glacier_jellyfin.androidtv.setup.ServerReachability
 import io.github.glacier_jellyfin.androidtv.ui.UiEvent
+import io.github.mbustos27.nixie.tv.endsWithTest
+import io.github.mbustos27.nixie.tv.resetMainAfterWork
 import io.github.mbustos27.nixie.tv.silo.SiloServerList
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -24,7 +26,6 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -65,11 +66,12 @@ class SiloServerListTest {
 
     @Before fun main() = Dispatchers.setMain(UnconfinedTestDispatcher())
 
-    @After fun reset() = Dispatchers.resetMain()
+    @After fun reset() = resetMainAfterWork()
 
     @Test
     fun `a Silo server is Silo, opens without asking about Jellyfin, and sends no Jellyfin request`() = runTest {
         val vm = ServerListViewModel(accounts, finder, connector, ServerReachability(), mockk(relaxed = true), list)
+        vm.endsWithTest()
         val entry = vm.state.value.saved.single()
         assertTrue("a Silo server", entry.nixieSilo)
         assertEquals("0a631fb9", entry.server.version)
