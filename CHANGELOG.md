@@ -56,7 +56,7 @@ versions, Glacier's release notes up to that version are kept as the base.
 - When a title is no longer on the server, Nixie says that, not that the server refused
 - Silo: a title watched to its end shows as watched on Home right away
 - Silo: a title could fail to start while the last one was still closing
-- Picture subtitles that only the server can draw no longer make every next episode start twice
+- Silo: picture subtitles that only the server can draw no longer make every next episode start twice in most cases
 - Picture subtitles inside the video file are no longer given up on too early, and ones that can't be shown are no
   longer marked as on
 - Live TV, trailers and music started right after a movie no longer go black for a moment while they play
