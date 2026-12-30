@@ -306,9 +306,16 @@ class TitlePageReadsTest {
         next = episodes[0]
         val model = show(showId)
         assertEquals(episodes, model.state.value.episodes)
-        coEvery { repository.episodes(showId, season2.id) } throws IOException("away")
+        val answer = CompletableDeferred<Unit>()
+        coEvery { repository.episodes(showId, season2.id) } coAnswers {
+            answer.await()
+            throw IOException("away")
+        }
         model.selectSeason(season2)
-        model.selectSeason(season2)
+        settle(200)
+        model.selectSeason(season2) // before the first one is answered
+        settle(200)
+        answer.complete(Unit)
         settle()
         assertEquals(season2.id, model.state.value.season?.id)
         assertTrue(model.state.value.episodes.isEmpty())
