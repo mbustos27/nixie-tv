@@ -55,9 +55,19 @@ class SiloPlayTest {
     private val progress = CopyOnWriteArrayList<WatchNextProgress>()
     private val stopped = CopyOnWriteArrayList<UUID>()
 
+    /** How many watched marks Silo had taken each time a play's end was told ([stopped]). */
+    private val marksWhenTold = CopyOnWriteArrayList<Int>()
+
     /** Time moved on for the play's clock (ms): the link's half, the pre-start wait, a given-back open's wait. */
     private val shift = AtomicLong()
-    private val playback = SiloPlayback(scope, { progress += it }, { stopped += it }).apply {
+    private val playback = SiloPlayback(
+        scope,
+        { progress += it },
+        {
+            marksWhenTold += fake.watchedMarks.get()
+            stopped += it
+        },
+    ).apply {
         now = { System.currentTimeMillis() + shift.get() }
         heartbeatMs = 60_000
         startBudgetMs = 4_000
@@ -392,6 +402,38 @@ class SiloPlayTest {
         listening.cancel()
     }
 
+    // TV 1.5.4: Home reads its rows when a play's end is told. Told before the mark, it read the title as unwatched.
+    @Test
+    fun `a title played to its end is told once, after its watched mark`() = runBlocking {
+        val source = playback.open(rig.signIn(), ask())
+        playback.started(source, PlaybackPosition(5_000, paused = false))
+        playback.stopped(source, 6_000, watched = true)
+        waitFor("told") { stopped.isNotEmpty() }
+        delay(200)
+        assertEquals(listOf(film), stopped.toList())
+        assertEquals("after the mark", listOf(1), marksWhenTold.toList())
+    }
+
+    @Test
+    fun `a watched mark that fails is told all the same`() = runBlocking {
+        fake.failNext("watched", FakeSilo.problem(422, "invalid"))
+        val source = playback.open(rig.signIn(), ask())
+        playback.started(source, PlaybackPosition(5_000, paused = false))
+        playback.stopped(source, 6_000, watched = true)
+        waitFor("told") { stopped.isNotEmpty() }
+        assertEquals("after the mark was asked for", listOf(1), marksWhenTold.toList())
+    }
+
+    @Test
+    fun `a stop that fails is told too`() = runBlocking {
+        fake.failNext("stop", FakeSilo.problem(422, "invalid"))
+        val source = playback.open(rig.signIn(), ask())
+        playback.started(source, PlaybackPosition(5_000, paused = false))
+        playback.stopped(source, 6_000)
+        waitFor("told") { stopped.isNotEmpty() }
+        assertEquals(listOf(film), stopped.toList())
+    }
+
     @Test
     fun `a replan that fails stops the session it carried, so no session runs on with no owner`() = runBlocking {
         val silo = rig.signIn()
@@ -462,6 +504,16 @@ class SiloPlayTest {
         playback.giveBack(again)
         playback.open(silo, ask(startMs = 7_000)) // the account starts another title first
         waitFor("a given-back open is stopped before the next start") { session(again).stops.size == 1 }
+    }
+
+    // TV 1.5.4: a start copies the account's running stops while they end on other threads.
+    @Test
+    fun `the last stop ending while a start copies the running ones is no failure`() {
+        val ending = object : java.util.AbstractCollection<Int>() {
+            override val size = 1 // read first; the one stop is gone by the time it is taken
+            override fun iterator() = mutableListOf<Int>().iterator()
+        }
+        assertEquals(emptyList<Int>(), SiloPlayback.snapshot(ending))
     }
 
     @Test

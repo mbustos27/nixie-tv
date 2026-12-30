@@ -72,7 +72,10 @@ class SiloPlayback(
     private val scope: CoroutineScope,
     /** Each position Silo took from the player (videos only), for the title's Watch Next row. */
     private val onProgress: (WatchNextProgress) -> Unit = {},
-    /** A play ended (Silo took its stop, or ended it): the title's rows read it again. */
+    /**
+     * A play ended (its stop was answered or failed, or Silo ended it): the title's rows read it again. TV 1.5.4: for a
+     * title played to its end once the watched mark was answered too, or the rows would read the state before it.
+     */
     private val onStopped: (UUID) -> Unit = {},
 ) {
     internal var now: () -> Long = System::currentTimeMillis
@@ -339,7 +342,7 @@ class SiloPlayback(
     private suspend fun stopsFirst(silo: SiloSession) {
         plays.values.filter { it.silo.key == silo.key && it.unowned && carried.get() !== it }
             .forEach { launchStop(it, null, watched = false) }
-        val running = stopJobs[silo.key]?.toList().orEmpty()
+        val running = stopJobs[silo.key]?.let(::snapshot).orEmpty()
         if (running.isEmpty()) return
         Log.i(TAG, "A start waits for ${running.size} stop(s) of this account")
         withTimeoutOrNull(stopBudgetMs) { running.joinAll() }
@@ -797,11 +800,15 @@ class SiloPlayback(
         }
         play.end(SiloPlayEnd.Stopped)
         forget(play)
-        if (!told) return
-        tellEnd(play)
+        if (!told) return tellEnd(play) // the samples before it may have moved the title all the same
+        if (!watched) tellEnd(play)
         val at = body.position
         if (at != null && !watched) onProgress(WatchNextProgress(play.itemId, (at * 1000).roundToLong(), final = true))
-        if (watched) markWatched(play)
+        if (watched) {
+            markWatched(play)
+            play.tellEnd()
+            onStopped(play.itemId) // also when Silo had ended the play, which was told before the mark
+        }
     }
 
     private suspend fun markWatched(play: SiloPlay) {
@@ -1123,6 +1130,12 @@ class SiloPlayback(
         private fun JsonObject.string(name: String): String? = (this[name] as? JsonPrimitive)?.takeIf {
             it.isString
         }?.content
+
+        /**
+         * TV 1.5.4: a copy of a set other threads change. Not Kotlin's toList(): it reads the size first and takes the
+         * one item of a set of one, so a stop that ended in between failed the start with a NoSuchElementException.
+         */
+        internal fun <T> snapshot(items: Collection<T>): List<T> = ArrayList(items)
 
         private fun newAttempt() = "nixie-" + hex()
 
