@@ -6,4 +6,6 @@
     <string name="nixie_seasons_unread">Las temporadas no se pudieron cargar ahora mismo.</string>
     <string name="nixie_episodes_unread">Estos episodios no se pudieron cargar ahora mismo.</string>
     <string name="nixie_subtitles_refused">El servidor no pudo dar estos subtítulos. Nixie reproduce sin ellos.</string>
+    <!-- Titles above a letter jump; nixie_library_rest is for those below. -->
+    <string name="nixie_library_above">Los títulos de arriba no se cargaron.</string>
 </resources>

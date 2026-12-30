@@ -6,4 +6,6 @@
     <string name="nixie_seasons_unread">The seasons couldn\'t be loaded just now.</string>
     <string name="nixie_episodes_unread">These episodes couldn\'t be loaded just now.</string>
     <string name="nixie_subtitles_refused">The server couldn\'t give these subtitles. Nixie is playing without them.</string>
+    <!-- Titles above a letter jump; nixie_library_rest is for those below. -->
+    <string name="nixie_library_above">The titles above didn\'t load.</string>
 </resources>

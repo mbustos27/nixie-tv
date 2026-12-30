@@ -225,8 +225,13 @@ fun nixieWaitWords(until: Long): String {
 
 /** The error's words: what didn't load (the page, or with titles there its rest), then why, when it is known. */
 @Composable
-fun nixieStopWords(state: LibraryState, stopped: NixieLibraryStop? = state.nixieStop): String {
-    val what = stringResource(if (state.items.isEmpty()) R.string.library_error else R.string.nixie_library_rest)
+fun nixieStopWords(
+    state: LibraryState,
+    stopped: NixieLibraryStop? = state.nixieStop,
+    what: String = stringResource(
+        if (state.items.isEmpty()) R.string.library_error else R.string.nixie_library_rest,
+    ),
+): String {
     val stop = stopped ?: return what
     val why = when (stop.why) {
         NixieLibraryStop.Why.Refused -> stringResource(R.string.nixie_library_refused)
@@ -260,7 +265,8 @@ fun NixieLibraryNotice(
         state.failed && !errorShown -> nixieStopWords(state)
 
         // TV 1.5.5
-        state.nixieAbove != null -> nixieStopWords(state, state.nixieAbove)
+        state.nixieAbove != null ->
+            nixieStopWords(state, state.nixieAbove, what = stringResource(R.string.nixie_library_above))
 
         else -> return
     }
