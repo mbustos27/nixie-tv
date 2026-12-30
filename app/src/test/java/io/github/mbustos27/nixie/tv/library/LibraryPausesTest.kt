@@ -46,6 +46,9 @@ class LibraryPausesTest {
     @After
     fun tearDown() = Dispatchers.resetMain()
 
+    /** Longer than a page waits by itself (NixieLibraryPauses.WAIT_MOST_MS). */
+    private val longPause = 200
+
     private fun pause(seconds: Int) = SiloError(SiloFailure.Busy, 429, retryAfterMs = seconds * 1_000L)
 
     private fun opened(): LibraryViewModel = bed.model(dispatcher).also {
@@ -187,6 +190,57 @@ class LibraryPausesTest {
         scheduler.runCurrent()
         assertTrue("above: ${model.state.value.offset}", model.state.value.offset < from)
         assertNull(model.state.value.nixieAbove)
+    }
+
+    @Test
+    fun `the notice above stays as long as nothing is asked there, though the list below goes on`() {
+        val model = jumped()
+        bed.failures += IOException("away")
+        model.loadBefore(7)
+        scheduler.runCurrent()
+        val before = model.state.value.items.size
+        model.loadMore()
+        scheduler.runCurrent()
+        assertTrue("the list below goes on", model.state.value.items.size > before)
+        assertEquals("still said", Why.Unreachable, model.state.value.nixieAbove?.why)
+        scheduler.advanceTimeBy(3_100)
+        assertNull("and gone once it is asked again", model.state.value.nixieAbove)
+    }
+
+    @Test
+    fun `a pause too long to wait out above holds the titles below too, which come once it is over`() {
+        val model = jumped()
+        val before = model.state.value.items.size
+        bed.asked.clear()
+        bed.failures += pause(longPause)
+        model.loadBefore(7)
+        scheduler.runCurrent()
+        assertEquals(Why.Paused, model.state.value.nixieAbove?.why)
+        model.loadMore()
+        scheduler.advanceTimeBy(longPause * 1_000L - 1_000)
+        assertEquals("nothing is asked in the pause", 1, bed.asked.size)
+        scheduler.advanceTimeBy(5_000)
+        assertEquals(2, bed.asked.size)
+        assertTrue(model.state.value.items.size > before)
+        assertNull(model.state.value.nixieAbove)
+    }
+
+    @Test
+    fun `a pause too long to wait out below holds the titles above too`() {
+        val model = jumped()
+        val from = model.state.value.offset
+        bed.asked.clear()
+        bed.failures += pause(longPause)
+        model.loadMore()
+        scheduler.runCurrent()
+        assertTrue(model.state.value.failed)
+        model.loadBefore(7)
+        scheduler.runCurrent()
+        assertEquals("nothing is asked in the pause", 1, bed.asked.size)
+        scheduler.advanceTimeBy(longPause * 1_000L + 5_000)
+        model.loadBefore(7)
+        scheduler.runCurrent()
+        assertTrue(model.state.value.offset < from)
     }
 
     // TV 1.5.5 (parity with desktop 1.23.11)

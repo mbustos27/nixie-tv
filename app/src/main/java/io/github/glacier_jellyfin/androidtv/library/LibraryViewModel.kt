@@ -294,6 +294,7 @@ class LibraryViewModel @Inject constructor(
     fun loadMore() {
         val current = _state.value
         if (current.inFolders || current.loading || current.failed || current.complete) return
+        if (serverList.hold.pausedFor(::loadMore)) return // Nixie (TV 1.5.5)
         loadUpTo(current.offset + current.items.size + PAGE_SIZE - 1)
     }
 
@@ -307,7 +308,7 @@ class LibraryViewModel @Inject constructor(
     fun loadBefore(columns: Int) {
         val current = _state.value
         if (current.offset == 0 || current.loading || loadJob?.isActive == true) return
-        if (serverList.aboveHeld) return // Nixie (TV 1.5.5)
+        if (serverList.hold.held) return // Nixie (TV 1.5.5)
         val query = current.query
         loadJob = viewModelScope.launch {
             _state.update { it.copy(loading = true, nixieAbove = null) }
@@ -341,6 +342,7 @@ class LibraryViewModel @Inject constructor(
     fun retry() {
         val current = _state.value
         pauses.asked()
+        serverList.hold.end() // Nixie (TV 1.5.5)
         if (!current.failed || current.items.isEmpty() || current.inFolders) return reload()
         _state.update { it.copy(failed = false, nixieStop = null) }
         loadUpTo(current.offset + current.items.size + PAGE_SIZE - 1)
@@ -694,7 +696,6 @@ class LibraryViewModel @Inject constructor(
                 anchor = null, // Nixie (TV-S13)
                 rowPhase = 0,
                 nixieStop = null, // Nixie (TV 1.5.4)
-                nixieAbove = null, // Nixie (TV 1.5.5)
                 nixieWaitUntil = null,
             )
         }
@@ -782,7 +783,7 @@ class LibraryViewModel @Inject constructor(
         loadJob?.let { if (it.isActive) return it }
         val query = current.query
         return viewModelScope.launch {
-            _state.update { it.copy(loading = true, failed = false, nixieAbove = null) } // Nixie (TV 1.5.5)
+            _state.update { it.copy(loading = true, failed = false) }
             try {
                 while (true) {
                     val state = _state.value
@@ -827,6 +828,7 @@ class LibraryViewModel @Inject constructor(
             } catch (e: Exception) {
                 Log.w(TAG, "Loading library failed", e)
                 _state.update { it.copy(loading = false, failed = true, nixieStop = pauses.stopFor(e)) } // Nixie
+                serverList.hold.stopped(e) // Nixie (TV 1.5.5)
             }
         }.also { loadJob = it }
     }

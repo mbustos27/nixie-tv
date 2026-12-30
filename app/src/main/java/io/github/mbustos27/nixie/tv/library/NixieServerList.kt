@@ -12,7 +12,6 @@ import io.github.glacier_jellyfin.androidtv.library.LibraryState
 import io.github.mbustos27.nixie.tv.data.library.NixieLibraryPaging
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -39,6 +38,9 @@ class NixieServerList(
 ) {
     private var countJob: Job? = null
 
+    /** TV 1.5.5: when the list asks for no more titles by itself. */
+    val hold = NixieLibraryHold(scope, state)
+
     /** Once [firstScreen] is done (its first row drawn), a list from the server is counted, for the header and the end. */
     fun countAfter(firstScreen: Job?) {
         countJob?.cancel()
@@ -58,6 +60,7 @@ class NixieServerList(
     fun cancel() {
         countJob?.cancel()
         placeJob?.cancel()
+        hold.end()
     }
 
     private var placeJob: Job? = null
@@ -69,10 +72,14 @@ class NixieServerList(
      */
     private suspend fun landOn(letter: Char): Boolean? {
         val query = state.value.query
-        state.update { it.copy(loading = true, failed = false, nixieAbove = null) }
+        hold.end()
+        state.update { it.copy(loading = true, failed = false) }
         val read = runSuspendCatching {
             pauses.page(pageSize) { size -> repository.page(query, 0, size, fromLetter = letter) }
-        }.onFailure { Log.w(TAG, "Loading library failed", it) }
+        }.onFailure {
+            Log.w(TAG, "Loading library failed", it)
+            hold.stopped(it)
+        }
         val page = read.getOrNull()
         state.update {
             when {
@@ -194,12 +201,16 @@ class NixieServerList(
      */
     suspend fun loadFrom(start: Int, fromServer: Boolean): Boolean {
         val before = state.value
-        state.update { it.copy(loading = true, failed = false, nixieAbove = null) }
+        hold.end()
+        state.update { it.copy(loading = true, failed = false) }
         val read = runSuspendCatching {
             pauses.page(pageSize) { size ->
                 repository.page(before.query, start, size, fromServer, before.total, overlap = false)
             }
-        }.onFailure { Log.w(TAG, "Loading library failed", it) }
+        }.onFailure {
+            Log.w(TAG, "Loading library failed", it)
+            hold.stopped(it)
+        }
         val page = read.getOrNull()
         state.update {
             when {
@@ -238,11 +249,6 @@ class NixieServerList(
     private fun holds(index: Int): Boolean =
         state.value.let { it.anchor == null && index >= it.offset && index < it.offset + it.items.size }
 
-    // TV 1.5.5: the titles above a jump's letter that didn't load: how long they aren't asked for again
-    private var aboveHold: Job? = null
-
-    val aboveHeld: Boolean get() = aboveHold?.isActive == true
-
     /** TV 1.5.5: the page of titles before [current]'s first one, and where it starts; [columns]: the grid's. */
     suspend fun before(current: LibraryState, columns: Int): Pair<Int, LibraryPage> = pauses.page(pageSize) { size ->
         val start = rowStartBefore(current, size, columns)
@@ -251,10 +257,10 @@ class NixieServerList(
 
     /**
      * TV 1.5.5: they didn't load ([error]): the list below goes on, and the next card focused up there asks again, after
-     * a moment or the server's pause.
+     * a moment or the server's pause. The page says so as long.
      */
     fun aboveFailed(error: Throwable) {
-        aboveHold = scope.launch { delay(NixieLibraryPauses.aboveHoldMs(error)) }
+        hold.start(error)
         state.update { it.copy(loading = false, nixieAbove = pauses.stopFor(error)) }
     }
 

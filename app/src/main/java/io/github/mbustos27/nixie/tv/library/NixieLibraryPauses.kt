@@ -151,10 +151,10 @@ class NixieLibraryPauses(
         private const val TOO_MANY_REQUESTS = 429
         private const val SERVER_ERROR = 500
 
-        /** TV 1.5.5: how long the titles above a jump's letter aren't asked for again after [error]. */
-        fun aboveHoldMs(error: Throwable): Long = maxOf(pauseOf(error) ?: 0, ABOVE_HOLD_MS)
+        /** TV 1.5.5: how long no more titles are asked for by themselves after [error]. */
+        fun holdMs(error: Throwable): Long = maxOf(pauseOf(error)?.plus(MARGIN_MS) ?: 0, HOLD_MS)
 
-        private const val ABOVE_HOLD_MS = 3_000L
+        private const val HOLD_MS = 3_000L
 
         /** How long the server asked to wait (ms); null when [error] is no pause, or it named no time. */
         fun pauseOf(error: Throwable): Long? = when (error) {
