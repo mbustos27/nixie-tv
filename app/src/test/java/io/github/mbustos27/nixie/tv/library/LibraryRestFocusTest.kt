@@ -10,6 +10,8 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -22,6 +24,8 @@ import io.github.mbustos27.nixie.tv.silo.SiloFailure
 import io.mockk.unmockkAll
 import kotlinx.coroutines.Dispatchers
 import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -40,6 +44,32 @@ class LibraryRestFocusTest {
 
     @After
     fun tearDown() = unmockkAll()
+
+    @Test
+    fun `while an empty list waits out a pause the remote reaches the filters, and a new list can be asked for`() {
+        bed.failures += SiloError(SiloFailure.Busy, 429, retryAfterMs = 90_000)
+        val model = bed.model(Dispatchers.Unconfined)
+        compose.setContent {
+            CompositionLocalProvider(LocalInputModeManager provides DpadMode) {
+                GlacierTheme { LibraryScreen(onNavigate = {}, viewModel = model) }
+            }
+        }
+        // the spinner never comes to rest: the clock is moved by hand
+        compose.mainClock.autoAdvance = false
+        compose.mainClock.advanceTimeBy(FRAMES_MS)
+        assertTrue(model.state.value.items.isEmpty() && model.state.value.nixieWaitUntil != null)
+        repeat(MOST_KEYS) {
+            if (compose.onAllNodes(isFocused() and hasText(UNWATCHED)).fetchSemanticsNodes().isEmpty()) {
+                compose.onRoot().performKeyInput { pressKey(if (it == 0) Key.DirectionDown else Key.DirectionRight) }
+                compose.mainClock.advanceTimeBy(FRAMES_MS)
+            }
+        }
+        compose.onNode(isFocused() and hasText(UNWATCHED)).assertExists()
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        compose.mainClock.advanceTimeBy(FRAMES_MS)
+        assertTrue(model.state.value.query.unwatchedOnly)
+        assertEquals("the new list, without the old one's wait", 70, model.state.value.items.size)
+    }
 
     private fun press(key: Key) {
         compose.onRoot().performKeyInput { pressKey(key) }
@@ -77,6 +107,9 @@ class LibraryRestFocusTest {
     }
 
     private companion object {
+        const val UNWATCHED = "Unwatched"
+        const val FRAMES_MS = 500L
+        const val MOST_KEYS = 6
         const val COLUMNS = 7
         const val ROWS = 10
         const val LAST = 69

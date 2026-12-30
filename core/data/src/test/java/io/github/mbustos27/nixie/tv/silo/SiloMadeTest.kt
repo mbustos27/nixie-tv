@@ -14,6 +14,7 @@ import java.time.temporal.ChronoUnit
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -342,6 +343,51 @@ class SiloMadeTest {
         runBlocking { SiloMade.settle() }
         limited = true
         assertEquals(3, tile("acclaimed").childCount)
+    }
+
+    /** An age limit a test turns on and off: with it, no R film. */
+    private inner class Switched(@Volatile var on: Boolean) : SiloAgeLimit {
+        override suspend fun hidden() = if (on) SiloAgeLimit.Hidden(13, blockUnrated = false) else null
+
+        override suspend fun screen(items: List<MediaItem>) =
+            if (on) items.filter { it.officialRating != "R" } else items
+    }
+
+    @Test
+    fun `TV 1_5_4 - reads that fail while the age limit changes make the lineup again, not a failure`() {
+        repeat(4) { fake.titles += film(it, rating = 8.0, critics = 90).copy(rating = if (it == 0) "R" else "G") }
+        val limit = Switched(on = true).also { browse.age = it }
+        fake.routes["GET /api/v2/catalog"] = { _ ->
+            if (fake.count("/api/v2/history") == 1) {
+                limit.on = false
+                throw SiloError(SiloFailure.Busy, 503, null)
+            }
+            null
+        }
+        assertEquals(4, tile("acclaimed").childCount)
+        assertEquals("made twice", 2, fake.count("/api/v2/history"))
+    }
+
+    @Test
+    fun `TV 1_5_4 - a page already waiting while the age limit changes gets the lineup of the limit now`() {
+        repeat(4) { fake.titles += film(it, rating = 8.0, critics = 90).copy(rating = if (it == 0) "R" else "G") }
+        val limit = Switched(on = false).also { browse.age = it }
+        val reading = CountDownLatch(1)
+        val go = CountDownLatch(1)
+        val answer = fake.routes.getValue("GET /api/v2/history")
+        fake.routes["GET /api/v2/history"] = { seen ->
+            reading.countDown()
+            go.await(10, TimeUnit.SECONDS)
+            answer(seen)
+        }
+        val tiles = runBlocking {
+            val waiting = async(Dispatchers.IO) { browse.page(silo, tab, 0, 70, null).items }
+            reading.await(10, TimeUnit.SECONDS)
+            limit.on = true
+            go.countDown()
+            waiting.await()
+        }
+        assertEquals(3, tiles.single { it.title == "acclaimed" }.childCount)
     }
 
     @Test

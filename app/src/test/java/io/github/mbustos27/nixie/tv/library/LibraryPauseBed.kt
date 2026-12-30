@@ -29,6 +29,9 @@ import kotlinx.coroutines.flow.flowOf
 internal class LibraryPauseBed {
     val failures = ArrayDeque<Exception>()
 
+    /** A title marked watched, or its playback ended. */
+    val played = MutableSharedFlow<UUID>(extraBufferCapacity = 8)
+
     /** Where each page asked for started. */
     val asked = mutableListOf<Int>()
 
@@ -53,7 +56,7 @@ internal class LibraryPauseBed {
         val sessions = mockk<SessionManager>(relaxed = true)
         every { sessions.session } returns MutableStateFlow(null)
         val details = mockk<DetailRepository>(relaxed = true)
-        every { details.playedChanged } returns MutableSharedFlow()
+        every { details.playedChanged } returns played
         val playback = mockk<PlaybackRepository>(relaxed = true)
         every { playback.stopped } returns MutableSharedFlow()
         val home = mockk<HomeRepository>(relaxed = true)

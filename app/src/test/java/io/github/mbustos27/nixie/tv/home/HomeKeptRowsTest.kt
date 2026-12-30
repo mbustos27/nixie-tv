@@ -30,6 +30,7 @@ import io.mockk.mockk
 import io.mockk.unmockkAll
 import java.io.IOException
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -63,6 +64,9 @@ class HomeKeptRowsTest {
     private val scheduler = TestCoroutineScheduler()
     private val server = StoredServer("s1", "Den", "https://jf.example.org", "10.11.0", 0)
     private val user = StoredUser("s1", "u1", "Ana", null, "token", lastUsedAt = 0)
+    private val other = StoredUser("s1", "u2", "Ben", null, "token-2", lastUsedAt = 0)
+    private val session = MutableStateFlow<Session?>(Session(server, user, mockk(relaxed = true), "install"))
+    private val writes = CopyOnWriteArrayList<String>()
     private val films = (1..3).map(::film)
     private val positions = films.associate { it.id to 6_000L }.toMutableMap()
     private val played = MutableSharedFlow<UUID>(extraBufferCapacity = 8)
@@ -126,6 +130,17 @@ class HomeKeptRowsTest {
     }
 
     @Test
+    fun `a removal settled after another profile signed in is kept for the profile whose row it is`() {
+        val model = home()
+        writes.clear()
+        model.nixieAskRemove(films[0])
+        model.nixieConfirmRemove()
+        session.value = Session(server, other, mockk(relaxed = true), "install")
+        settle { writes.isNotEmpty() }
+        assertEquals(setOf(SavedHome.key(user)), writes.toSet())
+    }
+
+    @Test
     fun `marked watched on a title's page, the next episode comes in and the title goes`() {
         val model = home()
         positions[films[0].id] = 0
@@ -151,14 +166,13 @@ class HomeKeptRowsTest {
             coEvery { views() } returns HomeViews(emptyList())
             every { liveTv } returns MutableStateFlow(false)
         }
-        val session = MutableStateFlow<Session?>(Session(server, user, mockk(relaxed = true), "install"))
         val profile = mockk<SettingsRepository>(relaxed = true) {
             every { settings } returns MutableStateFlow(ProfileSettings())
             coEvery { current() } returns ProfileSettings()
         }
         return HomeViewModel(
             repository = repository,
-            sessions = mockk<SessionManager>(relaxed = true) { every { this@mockk.session } returns session },
+            sessions = mockk<SessionManager>(relaxed = true).also { every { it.session } returns session },
             settings = profile,
             parental = mockk(relaxed = true),
             ageFilter = mockk(relaxed = true),
@@ -173,11 +187,14 @@ class HomeKeptRowsTest {
             nixieWatchNext = mockk(relaxed = true),
             nixieSaved = mockk<SavedHome>(relaxed = true) {
                 every { read(any()) } answers { kept }
-                every { write(any(), any()) } answers { kept = secondArg() }
+                every { write(any(), any()) } answers {
+                    writes += firstArg<String>()
+                    kept = secondArg()
+                }
             },
             nixieStartLine = mockk(relaxed = true),
             nixieAccounts = mockk<AccountRepository>(relaxed = true) {
-                coEvery { current() } returns AccountState(servers = listOf(server), users = listOf(user))
+                coEvery { current() } returns AccountState(servers = listOf(server), users = listOf(user, other))
             },
         )
     }

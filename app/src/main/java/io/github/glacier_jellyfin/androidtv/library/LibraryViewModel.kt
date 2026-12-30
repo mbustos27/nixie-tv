@@ -262,6 +262,7 @@ class LibraryViewModel @Inject constructor(
      */
     private fun refresh() {
         val current = _state.value
+        if (pauses.after(loadJob, viewModelScope, ::refresh)) return // Nixie (TV 1.5.4)
         // Nixie (TV-S13): a jump's page whose place is not known yet is not asked again in place.
         if (current.items.isEmpty() || loadJob?.isActive == true || current.anchor != null) return
         val query = current.query

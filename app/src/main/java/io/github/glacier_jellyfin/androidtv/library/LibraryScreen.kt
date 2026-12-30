@@ -145,6 +145,7 @@ import io.github.mbustos27.nixie.tv.library.nixieHoldDown
 import io.github.mbustos27.nixie.tv.library.nixieListEnd
 import io.github.mbustos27.nixie.tv.library.nixieRowEnd
 import io.github.mbustos27.nixie.tv.library.nixieStopWords
+import io.github.mbustos27.nixie.tv.library.nixieWaitFocus
 import io.github.mbustos27.nixie.tv.library.nixieWaitWords
 import io.github.mbustos27.nixie.tv.library.rememberGridArtSizes
 import io.github.mbustos27.nixie.tv.library.rememberHeldDown
@@ -488,8 +489,9 @@ fun LibraryScreen(
 
     // The first load covers the page: the remote must not reach the toolbar or the navigation behind it.
     Box(
-        Modifier.fillMaxSize().blockKeysWhile(
-            !state.failed && state.loading && state.items.isEmpty() && folder == null,
+        // Nixie (TV 1.5.4): not while the server's pause is waited out (minutes, maybe): the tabs and filters work.
+        Modifier.fillMaxSize().nixieWaitFocus(state, activeChip, sortButtonFocus).blockKeysWhile(
+            !state.failed && state.loading && state.items.isEmpty() && folder == null && state.nixieWaitUntil == null,
             takeFocus = true,
             // Nixie (TV 1.5.0): Back went up to the bar while the titles load: its entries work.
             pass = if (nixieBar && nixieArrived) NixieBarKeys else emptySet(),

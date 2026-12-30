@@ -6,6 +6,7 @@ package io.github.mbustos27.nixie.tv.silo
 
 import io.github.glacier_jellyfin.androidtv.core.data.media.ItemKind
 import io.github.glacier_jellyfin.androidtv.core.data.media.MediaItem
+import io.github.glacier_jellyfin.androidtv.core.jellyfin.runSuspendCatching
 import io.github.glacier_jellyfin.androidtv.core.log.Log
 import io.github.mbustos27.nixie.tv.data.NixieHoliday
 import java.time.Instant
@@ -318,7 +319,10 @@ object SiloMade {
             good()?.let { return it }
             makings[key]?.takeIf { it.isActive } ?: behind.async {
                 val same = SameLimit(limit, limitNow, screen)
-                make(reader, same::screen).takeIf { !same.changed }?.also {
+                // a making that failed says nothing once the limit changed: made again too
+                val lineup = runSuspendCatching { make(reader, same::screen) }
+                    .getOrElse { if (same.changed || limitNow() != limit) null else throw it }
+                lineup?.takeIf { !same.changed }?.also {
                     if (lineups.size >= OWNERS_KEPT) lineups.clear()
                     lineups.keys.removeAll { kept -> kept.startsWith(reader.owner + "\n") }
                     lineups[key] = it

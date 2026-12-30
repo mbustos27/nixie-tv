@@ -8,10 +8,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
@@ -28,9 +34,12 @@ import io.github.mbustos27.nixie.tv.silo.SiloFailure
 import java.io.IOException
 import java.time.Instant
 import java.time.ZoneId
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import org.jellyfin.sdk.api.client.exception.InvalidStatusException
 
 /** Why a library's list stopped short. [until]: when the server's pause ends ([Why.Paused]), else null. */
@@ -84,6 +93,26 @@ class NixieLibraryPauses(
         } finally {
             state.update { if (it.nixieWaitUntil == until) it.copy(nixieWaitUntil = null) else it }
         }
+    }
+
+    private var after: Job? = null
+
+    /**
+     * While [load] waits out a pause: [again] once it is in, instead of not at all (a wait may take minutes); a load that
+     * a newer list ended is not followed. False when it doesn't wait.
+     */
+    fun after(
+        load: Job?,
+        scope: CoroutineScope,
+        again: () -> Unit,
+    ): Boolean {
+        if (load?.isActive != true || state.value.nixieWaitUntil == null) return false
+        after?.cancel()
+        after = scope.launch {
+            load.join()
+            if (!load.isCancelled) again()
+        }
+        return true
     }
 
     /** What the page says of a load that ended with [error]. */
@@ -144,6 +173,22 @@ class NixieLibraryPauses(
             else -> NixieLibraryStop.Why.Other
         }
     }
+}
+
+/**
+ * While a list with no titles yet waits out a pause, the page's tabs and filters take keys: the focus goes to the first of
+ * [controls] that is there, unless the page has it already.
+ */
+@Composable
+fun Modifier.nixieWaitFocus(state: LibraryState, vararg controls: FocusRequester): Modifier {
+    var held by remember { mutableStateOf(false) }
+    val waiting = state.items.isEmpty() && state.nixieWaitUntil != null
+    LaunchedEffect(waiting) {
+        if (!waiting) return@LaunchedEffect
+        withFrameNanos { } // the loader, which held the focus, has let go of it
+        if (!held) nixieFocusFirst(*controls)
+    }
+    return onFocusChanged { held = it.hasFocus }
 }
 
 /** What a list that waits until [until] says: a moment, or the time in the TV's 12- or 24-hour setting. */

@@ -37,7 +37,7 @@ class LibraryRestGate {
         nextPages(null)
         SiloFake.signIn()
         Themes.wear(Gate.theme)
-        Pages.fromBar(MOVIES, MOVIES)
+        Pages.fromBar(MOVIE, MOVIES)
 
         // A pause of 20 s: the list says that it waits, then goes on without a key.
         nextPages("status:429;retry-after=20;count=1")
@@ -79,6 +79,7 @@ class LibraryRestGate {
     }
 
     private companion object {
+        const val MOVIE = "Movie" // the library's own entry in the top bar
         const val MOVIES = "Movies"
         const val NEXT_PAGE = "^/api/v2/catalog\\?"
         const val WAIT = "asked Nixie to wait"

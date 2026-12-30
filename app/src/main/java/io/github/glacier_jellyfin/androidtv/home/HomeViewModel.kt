@@ -328,7 +328,7 @@ class HomeViewModel @Inject constructor(
                     nixieUpNextAnswer = p.content.upNext
                     nixieUpNextHidesAsked = hidesAsked
                 }
-                nixieDraw(p)
+                nixieDraw(p, savedKey)
                 // Both rows in: Home is settled (the top bar's libraries may still come, after them).
                 if (p.settled && !p.failed && !_state.value.nixieSettled) _state.update { it.copy(nixieSettled = true) }
                 // Nixie (TV 1.5): the page is saved without waiting for the For you rows, and again with them
@@ -379,13 +379,19 @@ class HomeViewModel @Inject constructor(
      * only, so Home opened again (the app started anew) showed the card until the server's answer.
      */
     private fun nixieKeepShown() {
-        val session = sessions.session.value ?: return
-        viewModelScope.launch {
-            val key = nixieSavedKey(session.server.id, session.user.userId)
-            val page = nixieKept(_state.value.content ?: return@launch)
-            viewModelScope.launch(nixieSaver) { nixieSaved.write(key, page) }
-        }
+        val key = nixieRowsKey?.takeIf { sessions.session.value != null } ?: return
+        val page = nixieKept(_state.value.content ?: return)
+        viewModelScope.launch(nixieSaver) { nixieSaved.write(key, page) }
     }
+
+    // Nixie (TV 1.5.4): the rows drawn are kept under [savedKey] from now
+    private fun nixieDraw(p: HomeProgress, savedKey: String) {
+        nixieDraw(p)
+        if (!p.failed) nixieRowsKey = savedKey
+    }
+
+    /** Nixie (TV 1.5.4): the saved page's key of the rows on screen: theirs, whoever is signed in by now. */
+    private var nixieRowsKey: String? = null
 
     /**
      * Nixie (tv-1.0-fixes): nobody is signed in. The owner's TV log: after the signed-in profile's server was removed,
@@ -466,6 +472,7 @@ class HomeViewModel @Inject constructor(
                 nixieUpNextIn = page.upNextKnown,
             )
         }
+        nixieRowsKey = key // Nixie (TV 1.5.4)
         nixieStartLine.step("Home: drawn from what was saved", nixieTimes.sinceBegan())
     }
 

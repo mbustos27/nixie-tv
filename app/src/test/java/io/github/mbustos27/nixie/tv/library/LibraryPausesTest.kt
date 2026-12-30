@@ -118,6 +118,20 @@ class LibraryPausesTest {
     }
 
     @Test
+    fun `a title watched while the list waits is read again once the waiting page is in`() {
+        val model = opened()
+        bed.failures += pause(60)
+        model.loadMore()
+        scheduler.runCurrent()
+        bed.played.tryEmit(LibraryPauseBed.film(3).id)
+        scheduler.runCurrent()
+        assertEquals("nothing is asked during the pause", listOf(70), bed.asked)
+        scheduler.advanceTimeBy(61_000)
+        assertEquals("the page, then what is loaded again in place", listOf(70, 70, 0), bed.asked)
+        assertEquals(140, model.state.value.items.size)
+    }
+
+    @Test
     fun `a new list ends the old one's wait`() {
         val model = opened()
         bed.failures += pause(60)
