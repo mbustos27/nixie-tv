@@ -168,6 +168,23 @@ class PictureSubtitlesPlaybackTest {
         assertEquals("a pick of the viewer's: in full", listOf(false, true, true), server.asked.map { it.burnsOnly() })
     }
 
+    // The 1.5.4 review, A: the last episode's file could not play as it was, so its subtitle came apart from it.
+    @Test
+    fun `a burn-in for a file the TV can't play as it is is not the next episode's`() {
+        val inside = film.copy(subtitles = film.subtitles.dropLast(1) + FakeSubtitle("idx"))
+        val server = FakePlaybackServer(inside.copy(container = "asf"))
+        val playback = server.repository(DEVICE, mode = 1920 to 1080, ui = 1920 to 1080)
+        val first = playback.episode(kept = true)
+        assertTrue("burned in", server.asked.last().burnsOnly())
+        assertEquals(4, first.subtitleIndex)
+        server.asked.clear()
+        server.title = inside
+        val next = playback.episode(kept = true)
+        assertEquals("the usual ask, once", listOf(false), server.asked.map { it.burnsOnly() })
+        assertEquals(PlaybackMethod.DirectPlay, next.method)
+        assertEquals(SubtitleDelivery.Embedded, next.subtitles.single { it.track.index == 4 }.delivery)
+    }
+
     @Test
     fun `one the server refused to burn in is not asked for as a burn-in at the next episode`() {
         val server = FakePlaybackServer(

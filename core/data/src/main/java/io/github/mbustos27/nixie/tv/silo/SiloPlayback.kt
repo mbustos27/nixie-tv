@@ -212,6 +212,10 @@ class SiloPlayback(
             (play.neverOriginal || qualityFor(capOf(ask), play.plan) != SiloPlay.AUTO)
     }
 
+    /** TV 1.5.4: no quality brings [source]'s own picture subtitle back: only a burn-in shows it. */
+    fun onlyBurnedIn(source: PlaybackSource): Boolean =
+        play(source)?.let { it.burnPictures || it.neverOriginal } == true
+
     /** TV 1.5.4: [source] was opened with a burn-in ask: its next replans may go straight to one ([burnsPictures]). */
     fun askedBurned(source: PlaybackSource) {
         play(source)?.askedBurned = true
@@ -232,8 +236,11 @@ class SiloPlayback(
         // no cap held it, and yet the file's picture or container did not play here: no replan brings the file
         val neverOriginal = play.offer.bandwidthCapKbps == null && play.plan.changesPicture()
         val again = stopIfFailed(play) { replan(play, ask, SiloReplans.TRACK) }
-        play.askedBurned = true
-        play.neverOriginal = neverOriginal
+        // the answer's own play: a new one when Silo had ended the session
+        play(again)?.let {
+            it.askedBurned = true
+            it.neverOriginal = neverOriginal
+        }
         Log.i(
             TAG,
             if (again.subtitleNotShown) {

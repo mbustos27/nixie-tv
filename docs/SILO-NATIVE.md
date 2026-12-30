@@ -246,8 +246,8 @@ Desktop 1.11's rules (fluentfin-mpv `docs\SILO-PLAYBACK.md`), as the TV has them
   playing without it, and the player says so. On a real Silo a PGS of the file was found by `stream_index`; not yet
   seen on one: what Silo answers to the burn-in ask.
   TV 1.5.4: the player waits for a track list with the subtitle until it is ready and a second more before it counts
-  as not there. A burn-in that worked, or was refused, is remembered for the show's next episode (`PictureAsks`, until
-  the app ends), which then asks once; a pick of the viewer's is always asked in full. A replan of a play whose picture
+  as not there. A burn-in that was the only way (not one a lower quality needed), or was refused, is remembered for
+  the show's next episode (`PictureAsks`, until the app ends), which then asks once; a pick of the viewer's is always asked in full. A replan of a play whose picture
   subtitle was burned in goes straight to a burn-in while the file can't come back (`burnsPictures`).
 - **Replans:** the player's `reopen` carries the session over (`carryOver`), and the next open of the title is
   `playback/{id}/replan`: `seek_reanchor` (a seek outside the plan's window, or a link about to run out),
