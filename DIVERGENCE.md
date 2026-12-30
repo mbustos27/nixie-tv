@@ -1118,3 +1118,10 @@ Nixie's own: `detail/UnreadSeasons.kt` (what a show's page couldn't read, its Tr
 |---|---|---|
 | `app/.../detail/DetailViewModel.kt` | `nixieMark` holds a refresh back while a mark is sent; the page follows a mark of its own title made on another page of it; `nixieSeasonsUnread` and `nixieEpisodesUnread` with `nixieReadAgain`; a refused season mark says why | A read from before the mark brought Resume back; a refused season list left the page with no words and a Play that did nothing |
 | `app/.../detail/DetailScreen.kt` | The error also shows for a page whose details came and whose titles didn't; `UnreadSeasons` where the seasons or episodes would be; no Play when a show has nothing known to play | As above |
+| `app/.../home/HomeViewModel.kt`, `HomeScreen.kt` | `nixieReturned`, asked when Home is on screen again: a row whose last read failed, or a Home that couldn't load, is read again (`nixieMissed`) | "This row couldn't be loaded just now." stayed until another load of Home |
+| `app/.../library/LibraryViewModel.kt` | `LibraryState.nixieAbove` and `nixieAboveHold`: titles above a jump's letter that didn't load are asked for again, and never stop the list below; `NixieLibraryPauses.page` gives each page's size, half from the second pause in a row | One failed read above blocked loading upward; a server that kept pausing was asked for as much each time |
+| `core/data/.../playback/PlaybackRepository.kt`, `app/.../player/PlayerViewModel.kt` | Subtitles Silo refuses for any reason of theirs: the title starts again without them, and the player says so (`nixieSubtitleRefused`) | Only "can't burn it in" was handled; another reason stopped the film on the failure card |
+
+A 404 or 410 that came as a web page is a proxy's, and no longer says that a title is gone (`isGone`,
+`NixieRetryAfter.saysGone`, `SiloError.webPage`; `SiloClientTest`, `ServerBusyTest`). Marking a whole collection, a 404
+is one member's, so `DetailViewModel` doesn't say that the collection is gone (`MarkFailedTest`).

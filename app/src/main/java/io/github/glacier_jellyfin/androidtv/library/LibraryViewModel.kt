@@ -111,6 +111,8 @@ data class LibraryState(
     /** Nixie (TV 1.5.4): why the list stopped, with [failed]; and until when it waits out a pause the server asked for. */
     val nixieStop: NixieLibraryStop? = null,
     val nixieWaitUntil: Long? = null,
+    /** Nixie (TV 1.5.5): why the titles above a jump's letter didn't load; the list below goes on. */
+    val nixieAbove: NixieLibraryStop? = null,
 ) {
     /** The music videos tab shows folders instead of the paged grid. */
     val inFolders: Boolean get() = query.scope == LibraryScope.MusicVideos && musicVideoView == MusicVideoView.Folders
@@ -304,17 +306,15 @@ class LibraryViewModel @Inject constructor(
     /** Called by the grid of [columns] when it gets near the start of what is loaded, after a jump: the titles before it. */
     fun loadBefore(columns: Int) {
         val current = _state.value
-        if (current.offset == 0 || current.loading || current.failed || loadJob?.isActive == true) return
+        if (current.offset == 0 || current.loading || loadJob?.isActive == true) return
+        if (serverList.aboveHeld) return // Nixie (TV 1.5.5)
         val query = current.query
         loadJob = viewModelScope.launch {
-            _state.update { it.copy(loading = true) }
+            _state.update { it.copy(loading = true, nixieAbove = null) }
             try {
                 // From the start of a row, so the rows already there stay as they are.
                 // Nixie (TV-S1): in the server's order too (after a jump by offset).
-                val start = serverList.rowStartBefore(current, PAGE_SIZE, columns)
-                val page = with(current) {
-                    pauses.page { repository.page(query, start, offset - start, serverOrder, total, false) } // Nixie
-                }
+                val (start, page) = serverList.before(current, columns) // Nixie
                 _state.update {
                     if (it.query != query || it.offset != current.offset) {
                         it.copy(loading = false)
@@ -332,7 +332,7 @@ class LibraryViewModel @Inject constructor(
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Loading library failed", e)
-                _state.update { it.copy(loading = false, failed = true, nixieStop = pauses.stopFor(e)) } // Nixie
+                serverList.aboveFailed(e) // Nixie (TV 1.5.5): not the list's own stop, which goes on below
             }
         }
     }
@@ -694,6 +694,7 @@ class LibraryViewModel @Inject constructor(
                 anchor = null, // Nixie (TV-S13)
                 rowPhase = 0,
                 nixieStop = null, // Nixie (TV 1.5.4)
+                nixieAbove = null, // Nixie (TV 1.5.5)
                 nixieWaitUntil = null,
             )
         }
@@ -781,7 +782,7 @@ class LibraryViewModel @Inject constructor(
         loadJob?.let { if (it.isActive) return it }
         val query = current.query
         return viewModelScope.launch {
-            _state.update { it.copy(loading = true, failed = false) }
+            _state.update { it.copy(loading = true, failed = false, nixieAbove = null) } // Nixie (TV 1.5.5)
             try {
                 while (true) {
                     val state = _state.value
@@ -789,16 +790,18 @@ class LibraryViewModel @Inject constructor(
                     if ((state.total != null && end >= state.total) || end > index) break
                     // Nixie (TV-S1): the first page may come straight from the server; the next ones then follow it.
                     // Nixie (TV 1.5.4): each through the pauses the server asks for.
-                    val page = pauses.page {
+                    // Nixie (TV 1.5.5): smaller after two in a row.
+                    val page = pauses.page(PAGE_SIZE) { size ->
                         if (end == 0) {
                             // Nixie (TV-S1): timed. Nixie (tv-home-two-rows): the Collections page's first screen only.
-                            timings.firstPage { repository.firstPage(query, limit = query.nixieFirstPage) }
+                            val limit = minOf(size, query.nixieFirstPage)
+                            timings.firstPage { repository.firstPage(query, limit = limit) }
                         } else {
                             // Nixie (TV-S13): a jump's page whose place is not known yet goes on from its letter.
-                            serverList.nextFromLetter(state) ?: repository.page(
+                            serverList.nextFromLetter(state, size) ?: repository.page(
                                 query,
                                 start = end,
-                                limit = PAGE_SIZE,
+                                limit = size,
                                 serverOrder = state.serverOrder,
                                 total = state.total,
                             )

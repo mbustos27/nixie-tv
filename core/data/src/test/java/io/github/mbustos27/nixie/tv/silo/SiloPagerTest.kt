@@ -189,6 +189,24 @@ class SiloPagerTest {
     }
 
     @Test
+    fun `TV 1_5_5 - from the second pause in a row its pages are half as large, sought anew`() = runBlocking {
+        titles(300)
+        val p = pager()
+        p.read(0, 100, withTotal = true, id)
+        var busy = 2
+        silo.routes["GET /api/v2/catalog"] = {
+            if (busy-- > 0) throw SiloError(SiloFailure.Busy, 429, retryAfterMs = 30_000)
+            null
+        }
+        repeat(2) { runCatching { p.read(100, 70, withTotal = true, id) } }
+        val read = p.read(100, 70, withTotal = true, id)
+        assertEquals((101..170).map { "movie-tmdb-$it" }, read.items)
+        val asked = catalogReads().drop(1)
+        assertEquals(listOf("100", "100", "50", "50"), asked.map { it.query["limit"] })
+        assertEquals("a cursor of the larger page is not sent", "100", asked[2].query["seek"])
+    }
+
+    @Test
     fun `a bulk pager reads 200 a page, and a page never asks for more than Silo gives`() = runBlocking {
         titles(450)
         val bulk = SiloPager(silo::get, query, 1000) { clock }

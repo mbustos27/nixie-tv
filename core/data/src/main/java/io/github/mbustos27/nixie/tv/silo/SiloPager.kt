@@ -28,7 +28,7 @@ data class SiloRange<T>(
  * TV 1.1 (A): offset ranges served from Silo's cursor pages (`GET /api/v2/catalog`), a port of desktop Nixie 1.11's
  * `SiloPager` (fluentfin-mpv `ui\FluentFin.Core\Services\SiloPager.cs`) with its review's fixes. Silo pages by cursor
  * only, and a cursor is signed over the whole query, its `limit` too (not `cursor`, `seek` or `skip_total`), so a pager
- * reads one [query] in fixed pages of [size] ([SCREEN_PAGE] for a grid, [BULK_PAGE] for bulk reads):
+ * reads one [query] in pages of one [size] ([SCREEN_PAGE] for a grid, [BULK_PAGE] for bulk reads):
  * - **In order:** each page's `next_cursor` is kept under the offset it starts at, so the next range goes on from there.
  * - **A jump** (an offset no cursor starts at) sends the query's `window_cursor` back as `cursor=` with `seek=` the offset
  *   (Silo has no `window_cursor` parameter: a 422), or `seek=` alone before any window is known.
@@ -53,7 +53,11 @@ class SiloPager(
     /** Milliseconds of a clock that only goes forward; tests set their own. */
     private val now: () -> Long = { System.nanoTime() / NANOS_PER_MS },
 ) {
-    val size: Int = size.coerceIn(1, BULK_PAGE)
+    /** The page's titles. TV 1.5.5: halved (to [LEAST_PAGE]) by Silo's second pause in a row, as desktop's pages. */
+    var size: Int = size.coerceIn(1, BULK_PAGE)
+        private set
+
+    private var pauses = 0
 
     /** The catalog's total for the query, when an answer said it; null before. */
     var total: Int? = null
@@ -122,12 +126,14 @@ class SiloPager(
             val root = try {
                 pageAt(offset, withTotal && total == null)
             } catch (e: SiloError) {
+                if (e.failure == SiloFailure.Busy) paused()
                 if (e.code != INVALID_CURSOR || restarted) throw e
                 restarted = true
                 restarts++
                 forget()
                 continue
             }
+            pauses = 0
             val page = (root["items"] as? JsonArray)?.toList().orEmpty()
             val paging = root["page"] as? JsonObject
             val next = paging?.text("next_cursor")?.takeIf { it.isNotEmpty() }
@@ -153,6 +159,13 @@ class SiloPager(
             end = page.isEmpty() || (!hasMore && used >= page.size)
         }
         SiloRange(items, total, totalExact, end, taken)
+    }
+
+    // a cursor is signed over its page's size: with another one the next page is sought
+    private fun paused() {
+        if (++pauses < 2 || size <= LEAST_PAGE) return
+        size = maxOf(LEAST_PAGE, size / 2)
+        forget()
     }
 
     // page[from..], at most [want] of them, mapped (a null is left out but counted); how many were used
@@ -239,6 +252,9 @@ class SiloPager(
     companion object {
         /** A screen's page (a grid's; Moonfin reads 100 too). */
         const val SCREEN_PAGE = 100
+
+        /** The least a page is halved to (desktop's MinPageSize). */
+        const val LEAST_PAGE = 50
 
         /** A bulk read's page: the most Silo gives. */
         const val BULK_PAGE = 200

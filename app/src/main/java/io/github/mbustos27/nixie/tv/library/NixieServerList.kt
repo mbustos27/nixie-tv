@@ -12,6 +12,7 @@ import io.github.glacier_jellyfin.androidtv.library.LibraryState
 import io.github.mbustos27.nixie.tv.data.library.NixieLibraryPaging
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -68,9 +69,10 @@ class NixieServerList(
      */
     private suspend fun landOn(letter: Char): Boolean? {
         val query = state.value.query
-        state.update { it.copy(loading = true, failed = false) }
-        val read = runSuspendCatching { pauses.page { repository.page(query, 0, pageSize, fromLetter = letter) } }
-            .onFailure { Log.w(TAG, "Loading library failed", it) }
+        state.update { it.copy(loading = true, failed = false, nixieAbove = null) }
+        val read = runSuspendCatching {
+            pauses.page(pageSize) { size -> repository.page(query, 0, size, fromLetter = letter) }
+        }.onFailure { Log.w(TAG, "Loading library failed", it) }
         val page = read.getOrNull()
         state.update {
             when {
@@ -192,9 +194,11 @@ class NixieServerList(
      */
     suspend fun loadFrom(start: Int, fromServer: Boolean): Boolean {
         val before = state.value
-        state.update { it.copy(loading = true, failed = false) }
+        state.update { it.copy(loading = true, failed = false, nixieAbove = null) }
         val read = runSuspendCatching {
-            pauses.page { repository.page(before.query, start, pageSize, fromServer, before.total, overlap = false) }
+            pauses.page(pageSize) { size ->
+                repository.page(before.query, start, size, fromServer, before.total, overlap = false)
+            }
         }.onFailure { Log.w(TAG, "Loading library failed", it) }
         val page = read.getOrNull()
         state.update {
@@ -221,22 +225,45 @@ class NixieServerList(
         return page != null
     }
 
-    /** TV-S13: the next page of a jump's list whose place is not known yet, from its letter; null for any other list. */
-    suspend fun nextFromLetter(current: LibraryState): LibraryPage? {
+    /**
+     * TV-S13: the next page ([size] titles) of a jump's list whose place is not known yet, from its letter; null for any
+     * other list.
+     */
+    suspend fun nextFromLetter(current: LibraryState, size: Int): LibraryPage? {
         val letter = current.anchor ?: return null
-        return repository.page(current.query, current.items.size, pageSize, fromLetter = letter)
+        return repository.page(current.query, current.items.size, size, fromLetter = letter)
     }
 
     /** Whether the list holds position [index] now (a jump there needs no page); TV-S13: not before its place is known. */
     private fun holds(index: Int): Boolean =
         state.value.let { it.anchor == null && index >= it.offset && index < it.offset + it.items.size }
 
+    // TV 1.5.5: the titles above a jump's letter that didn't load: how long they aren't asked for again
+    private var aboveHold: Job? = null
+
+    val aboveHeld: Boolean get() = aboveHold?.isActive == true
+
+    /** TV 1.5.5: the page of titles before [current]'s first one, and where it starts; [columns]: the grid's. */
+    suspend fun before(current: LibraryState, columns: Int): Pair<Int, LibraryPage> = pauses.page(pageSize) { size ->
+        val start = rowStartBefore(current, size, columns)
+        start to with(current) { repository.page(query, start, offset - start, serverOrder, total, overlap = false) }
+    }
+
+    /**
+     * TV 1.5.5: they didn't load ([error]): the list below goes on, and the next card focused up there asks again, after
+     * a moment or the server's pause.
+     */
+    fun aboveFailed(error: Throwable) {
+        aboveHold = scope.launch { delay(NixieLibraryPauses.aboveHoldMs(error)) }
+        state.update { it.copy(loading = false, nixieAbove = pauses.stopFor(error)) }
+    }
+
     /**
      * Where the titles before [current]'s first one start, [limit] back at most, at the start of a row of [columns]: in
      * the server's order rows go from the top (no groups by title), or from a jump's letter (TV-S13: its phase); in the
      * app's, the index says.
      */
-    suspend fun rowStartBefore(
+    private suspend fun rowStartBefore(
         current: LibraryState,
         limit: Int,
         columns: Int,

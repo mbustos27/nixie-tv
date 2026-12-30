@@ -35,8 +35,12 @@ internal class LibraryPauseBed {
     /** Where each page asked for started. */
     val asked = mutableListOf<Int>()
 
+    /** How many titles each page was asked for. */
+    val limits = mutableListOf<Int>()
+
     private fun answer(start: Int, limit: Int): LibraryPage {
         asked += start
+        limits += limit
         failures.removeFirstOrNull()?.let { throw it }
         return LibraryPage((start until minOf(start + limit, TOTAL)).map(::film), TOTAL, serverOrder = true)
     }
@@ -47,6 +51,10 @@ internal class LibraryPauseBed {
         coEvery { repository.page(any(), any(), any(), any(), any(), any()) } answers {
             answer(secondArg(), thirdArg())
         }
+        // a jump goes by the index: to the 141st title
+        coEvery { repository.indexReady(any()) } returns true
+        coEvery { repository.indexOfLetter(any(), any()) } returns 140
+        coEvery { repository.rowStart(any(), any(), any()) } answers { secondArg() }
         coEvery { repository.availableLetters(any(), any()) } returns emptySet()
         coEvery { repository.knownLetters(any()) } returns emptySet()
         every { repository.progress } returns MutableStateFlow(null)

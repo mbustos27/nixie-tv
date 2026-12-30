@@ -27,6 +27,7 @@ import io.github.glacier_jellyfin.androidtv.core.designsystem.GlacierShapes
 import io.github.glacier_jellyfin.androidtv.core.designsystem.GlacierText
 import io.github.glacier_jellyfin.androidtv.core.log.Log
 import io.github.glacier_jellyfin.androidtv.library.LibraryState
+import io.github.mbustos27.nixie.tv.data.isGone
 import io.github.mbustos27.nixie.tv.jellyfin.NixieRetryAfter
 import io.github.mbustos27.nixie.tv.play.NixieClock
 import io.github.mbustos27.nixie.tv.silo.SiloError
@@ -60,23 +61,31 @@ class NixieLibraryPauses(
 ) {
     private var asked = false
 
+    // TV 1.5.5: the last page came smaller than asked, after pauses in a row: the next one starts that small
+    private var least = false
+
     /** The person asked for the list again: the next page waits longer, once. */
     fun asked() {
         asked = true
     }
 
-    /** [read]'s page, the server's pauses waited out; throws what [read] threw once waiting is over. */
+    /**
+     * [read]'s page of [size] titles, the server's pauses waited out; throws what [read] threw once waiting is over.
+     * TV 1.5.5 (parity with desktop 1.23.11): from the second pause in a row on the page is asked half as large, and so
+     * are the next ones until one comes with no pause.
+     */
     @Suppress("TooGenericExceptionCaught") // whatever failed is thrown on, unless it is a pause
-    suspend fun <T> page(read: suspend () -> T): T {
+    suspend fun <T> page(size: Int, read: suspend (Int) -> T): T {
         var most = if (asked) ASKED_WAIT_MOST_MS else WAIT_MOST_MS
         asked = false
         var pauses = 0
         while (true) {
             try {
-                return read()
+                return read(if (least) size / 2 else size).also { if (pauses == 0) least = false }
             } catch (e: Exception) {
-                val wait = pauseOf(e)
-                if (wait == null || wait > most || ++pauses > PAUSES_MOST) throw e
+                val wait = pauseOf(e) ?: throw e
+                if (++pauses > 1) least = true
+                if (wait > most || pauses > PAUSES_MOST) throw e
                 Log.i(TAG, "The server asked to wait ${wait / SECOND_MS} s for a page; waiting")
                 waitOut(wait)
                 most = WAIT_MOST_MS
@@ -142,6 +151,11 @@ class NixieLibraryPauses(
         private const val TOO_MANY_REQUESTS = 429
         private const val SERVER_ERROR = 500
 
+        /** TV 1.5.5: how long the titles above a jump's letter aren't asked for again after [error]. */
+        fun aboveHoldMs(error: Throwable): Long = maxOf(pauseOf(error) ?: 0, ABOVE_HOLD_MS)
+
+        private const val ABOVE_HOLD_MS = 3_000L
+
         /** How long the server asked to wait (ms); null when [error] is no pause, or it named no time. */
         fun pauseOf(error: Throwable): Long? = when (error) {
             is SiloError -> error.retryAfterMs?.takeIf { error.failure == SiloFailure.Busy }
@@ -154,10 +168,10 @@ class NixieLibraryPauses(
                 SiloFailure.Busy -> NixieLibraryStop.Why.Busy
                 SiloFailure.Refused -> NixieLibraryStop.Why.Refused
                 SiloFailure.UpgradeRequired -> NixieLibraryStop.Why.Outdated
-                else -> byStatus(error.status)
+                else -> answered(error, error.status)
             }
 
-            is InvalidStatusException -> byStatus(error.status)
+            is InvalidStatusException -> answered(error, error.status)
 
             else -> when {
                 NixieRetryAfter.of(error) != null -> NixieLibraryStop.Why.Busy
@@ -166,12 +180,15 @@ class NixieLibraryPauses(
             }
         }
 
-        private fun byStatus(status: Int) = when {
-            status == UNAUTHORIZED || status == FORBIDDEN -> NixieLibraryStop.Why.Refused
-            status == NOT_FOUND || status == GONE -> NixieLibraryStop.Why.Gone
+        // TV 1.5.5: a 404 or 410 that isn't the server's own (isGone) is a proxy's web page
+        private fun answered(error: Throwable, status: Int) = when {
+            isGone(error) -> NixieLibraryStop.Why.Gone
+            status in REFUSALS -> NixieLibraryStop.Why.Refused
             status == TOO_MANY_REQUESTS || status >= SERVER_ERROR -> NixieLibraryStop.Why.Busy
             else -> NixieLibraryStop.Why.Other
         }
+
+        private val REFUSALS = setOf(UNAUTHORIZED, FORBIDDEN, NOT_FOUND, GONE)
     }
 }
 
@@ -208,9 +225,9 @@ fun nixieWaitWords(until: Long): String {
 
 /** The error's words: what didn't load (the page, or with titles there its rest), then why, when it is known. */
 @Composable
-fun nixieStopWords(state: LibraryState): String {
+fun nixieStopWords(state: LibraryState, stopped: NixieLibraryStop? = state.nixieStop): String {
     val what = stringResource(if (state.items.isEmpty()) R.string.library_error else R.string.nixie_library_rest)
-    val stop = state.nixieStop ?: return what
+    val stop = stopped ?: return what
     val why = when (stop.why) {
         NixieLibraryStop.Why.Refused -> stringResource(R.string.nixie_library_refused)
         NixieLibraryStop.Why.Busy -> stringResource(R.string.nixie_library_busy)
@@ -239,7 +256,12 @@ fun NixieLibraryNotice(
     }
     val words = when {
         state.nixieWaitUntil != null -> nixieWaitWords(state.nixieWaitUntil)
+
         state.failed && !errorShown -> nixieStopWords(state)
+
+        // TV 1.5.5
+        state.nixieAbove != null -> nixieStopWords(state, state.nixieAbove)
+
         else -> return
     }
     val shape = RoundedCornerShape(GlacierShapes.RadiusMd)

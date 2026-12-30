@@ -156,12 +156,62 @@ class LibraryPausesTest {
         assertEquals(70, model.state.value.items.size)
     }
 
+    // TV 1.5.5 (finding E of 1.5.4): after a jump, the titles above it that didn't load.
+
+    private fun jumped(): LibraryViewModel = opened().also { model ->
+        model.jumpToLetter('F', 7)
+        scheduler.runCurrent()
+        assertTrue("the list starts further down: ${model.state.value.offset}", model.state.value.offset > 0)
+        scheduler.advanceTimeBy(60_000)
+    }
+
+    @Test
+    fun `titles above that didn't load are asked for again, and never stop the list below`() {
+        val model = jumped()
+        bed.asked.clear()
+        val from = model.state.value.offset
+        bed.failures += IOException("away")
+        model.loadBefore(7)
+        scheduler.runCurrent()
+        val failed = model.state.value
+        assertEquals(Why.Unreachable, failed.nixieAbove?.why)
+        assertFalse("the list itself goes on", failed.failed)
+        assertEquals(from, failed.offset)
+
+        model.loadBefore(7)
+        scheduler.runCurrent()
+        assertEquals("not with every key", 1, bed.asked.size)
+
+        scheduler.advanceTimeBy(3_100)
+        model.loadBefore(7)
+        scheduler.runCurrent()
+        assertTrue("above: ${model.state.value.offset}", model.state.value.offset < from)
+        assertNull(model.state.value.nixieAbove)
+    }
+
+    // TV 1.5.5 (parity with desktop 1.23.11)
+    @Test
+    fun `from the second pause in a row a page is asked half as large, and full again once one comes at once`() {
+        val model = opened()
+        repeat(2) { bed.failures += pause(30) }
+        model.loadMore()
+        scheduler.advanceTimeBy(62_000)
+        assertEquals("the page's two halves", listOf(70, 70, 35, 35), bed.limits.takeLast(4))
+        assertEquals(140, model.state.value.items.size)
+        model.loadMore()
+        scheduler.advanceTimeBy(1_000)
+        assertEquals(70, bed.limits.last())
+        assertEquals(210, model.state.value.items.size)
+    }
+
     @Test
     fun `the reason is the server's`() {
         fun why(e: Throwable) = NixieLibraryPauses.whyOf(e)
         assertEquals(Why.Refused, why(SiloError(SiloFailure.Refused, 401)))
         assertEquals(Why.Refused, why(InvalidStatusException(403)))
         assertEquals(Why.Gone, why(SiloError(SiloFailure.Other, 404)))
+        // TV 1.5.5: a proxy's web page says nothing about the list
+        assertEquals(Why.Refused, why(SiloError(SiloFailure.Other, 404, webPage = true)))
         assertEquals(Why.Busy, why(InvalidStatusException(500)))
         assertEquals(Why.Busy, why(ServerBusyException(503, null)))
         assertEquals(Why.Unreachable, why(SiloError(SiloFailure.Unreachable)))
