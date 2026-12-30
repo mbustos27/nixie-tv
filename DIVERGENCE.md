@@ -1108,3 +1108,13 @@ the notice over the grid), `res/values*/nixie_tv154_strings.xml`. Tests: `Librar
 | `app/.../library/LibraryScreen.kt` | The error says why (`nixieStopWords`), its button is "Load the rest" with titles there and leaves the focus on the last one (`nixieRest`); the loader and `NixieLibraryNotice` say how long the list waits | The page never said why it stopped |
 | `app/.../detail/DetailViewModel.kt`, `CollectionDetail.kt`, `core/data/.../media/DetailRepository.kt` (`nixieOnSilo`) | No Favorite on a Silo collection (`nixieCollectionHeart`); a collection's Watched that failed puts its titles back before they are read again | Silo keeps no favorite for a collection, so it always failed as "couldn't reach the server"; the titles stayed marked when the read after it failed too |
 | `app/.../home/HomeViewModel.kt`, `HomeScreen.kt` | `HomeState.nixieUnread`: a row whose read failed with nothing known of it says so, and is kept as unread (`SavedHomePage.upNextKnown`); `nixieKeepShown` saves the page after a removal, a hide or their Undo | A failed row was shown and kept as an empty one; a removed card was back on the next start until the server answered |
+
+### TV 1.5.5: the desktop's 1.24.1 fixes the TV needed
+
+Nixie's own: `detail/UnreadSeasons.kt` (what a show's page couldn't read, its Try again and the focus),
+`res/values*/nixie_tv155_strings.xml`. Tests: `TitlePageReadsTest`, `MarkFailedTest`.
+
+| File | Change | Why |
+|---|---|---|
+| `app/.../detail/DetailViewModel.kt` | `nixieMark` holds a refresh back while a mark is sent; the page follows a mark of its own title made on another page of it; `nixieSeasonsUnread` and `nixieEpisodesUnread` with `nixieReadAgain`; a refused season mark says why | A read from before the mark brought Resume back; a refused season list left the page with no words and a Play that did nothing |
+| `app/.../detail/DetailScreen.kt` | The error also shows for a page whose details came and whose titles didn't; `UnreadSeasons` where the seasons or episodes would be; no Play when a show has nothing known to play | As above |

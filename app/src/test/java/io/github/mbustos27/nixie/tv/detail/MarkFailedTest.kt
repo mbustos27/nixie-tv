@@ -12,6 +12,7 @@ import io.github.glacier_jellyfin.androidtv.core.data.media.ItemDetails
 import io.github.glacier_jellyfin.androidtv.core.data.media.ItemKind
 import io.github.glacier_jellyfin.androidtv.core.data.media.MediaItem
 import io.github.glacier_jellyfin.androidtv.core.data.media.MusicRepository
+import io.github.glacier_jellyfin.androidtv.core.data.media.Season
 import io.github.glacier_jellyfin.androidtv.core.data.media.TrackSelections
 import io.github.glacier_jellyfin.androidtv.core.data.media.Trailers
 import io.github.glacier_jellyfin.androidtv.core.data.playback.PlaybackRepository
@@ -138,6 +139,20 @@ class MarkFailedTest {
         settle(ms = 200)
         assertEquals(listOf(false), model.state.value.collectionItems.map { it.played })
         assertEquals(listOf<UiEvent>(UiEvent.Toast(R.string.nixie_mark_refused)), events)
+    }
+
+    @Test
+    fun `TV 1_5_5 - a season's Watched the server refused goes back and says so`() {
+        val season = Season(UUID(7, 3), 1, "Season 1", 2)
+        val model = model(item = film.copy(kind = ItemKind.Series)) { repository, error ->
+            coEvery { repository.seasons(filmId) } returns listOf(season)
+            coEvery { repository.setPlayed(season.id, true) } throws error
+        }
+        settle { model.state.value.seasons.isNotEmpty() }
+        model.toggleSeasonPlayed(season)
+        settle { events.isNotEmpty() }
+        assertEquals(listOf<UiEvent>(UiEvent.Toast(R.string.nixie_mark_refused)), events)
+        assertEquals(listOf(season), model.state.value.seasons)
     }
 
     @Test

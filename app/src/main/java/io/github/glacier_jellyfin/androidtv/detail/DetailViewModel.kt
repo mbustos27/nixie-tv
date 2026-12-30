@@ -66,6 +66,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
 
 enum class TrackKind { Audio, Subtitles, Version }
 
@@ -101,6 +102,10 @@ data class DetailState(
     val playlistVideos: List<MediaItem> = emptyList(),
     /** The title stays locked (PIN dialog dismissed, or hidden for this profile): leave the page. */
     val leave: Boolean = false,
+    /** Nixie (TV 1.5.5): the show's seasons couldn't be read; its page says so and offers Try again. */
+    val nixieSeasonsUnread: Boolean = false,
+    /** Nixie (TV 1.5.5): [season]'s episodes couldn't be read, and none of them are listed. */
+    val nixieEpisodesUnread: Boolean = false,
 ) {
     val item: MediaItem? get() = details?.item
 }
@@ -181,7 +186,10 @@ class DetailViewModel @Inject constructor(
         viewModelScope.launch { playback.stopped.collect(::refresh) }
         // Something else marked watched or not (a movie of this collection, an episode of this show):
         // the page follows. This page's own item it already shows as changed.
-        viewModelScope.launch { repository.playedChanged.collect { id -> if (id != itemId) refresh(id) } }
+        // Nixie (TV 1.5.5): unless it was marked on another page of it.
+        viewModelScope.launch {
+            repository.playedChanged.collect { id -> if (id != itemId || nixieMarks == 0) refresh(id) }
+        }
     }
 
     fun load() {
@@ -289,6 +297,27 @@ class DetailViewModel @Inject constructor(
 
     private var refreshJob: Job? = null
 
+    /** Nixie (TV 1.5.5): marks of this page the server hasn't answered, and the title of a refresh they hold back. */
+    private var nixieMarks = 0
+    private var nixieRefreshOf: UUID? = null
+
+    /**
+     * Nixie (TV 1.5.5): sends a mark of this page. A refresh under way may have read the title before the mark, and
+     * brought its Resume back: it is ended, and read again once the server has answered, as one asked for meanwhile.
+     */
+    private suspend fun nixieMark(send: suspend () -> Unit): Result<Unit> {
+        val running = refreshJob?.isActive == true
+        if (running) refreshJob?.cancel() else if (nixieMarks == 0) nixieRefreshOf = null
+        nixieMarks++
+        try {
+            // the yield: this mark's own playedChanged comes in before the page counts it as answered
+            return runSuspendCatching { send() }.also { yield() }
+        } finally {
+            nixieMarks--
+            nixieRefreshOf?.takeIf { nixieMarks == 0 }?.let(::refresh)
+        }
+    }
+
     /**
      * After playback of [stoppedId] stopped: watched state, resume point, episodes and next episode follow,
      * quietly, without the loading state. A show's pages move to the episode that was playing
@@ -296,6 +325,8 @@ class DetailViewModel @Inject constructor(
      */
     private fun refresh(stoppedId: UUID) {
         if (_state.value.details == null) return
+        nixieRefreshOf = stoppedId
+        if (nixieMarks > 0) return // Nixie (TV 1.5.5): once the mark is answered (nixieMark)
         refreshJob?.cancel()
         refreshJob = viewModelScope.launch {
             try {
@@ -315,9 +346,11 @@ class DetailViewModel @Inject constructor(
                     ItemKind.Series -> {
                         val seasons = repository.seasons(details.item.id)
                         val next = runSuspendCatching { repository.nextEpisode(details.item.id) }.getOrNull()
-                        _state.update { it.copy(seasons = seasons, nextEpisode = next) }
+                        _state.update { it.copy(seasons = seasons, nextEpisode = next, nixieSeasonsUnread = false) }
                         val season = seasons.firstOrNull { it.id == target?.seasonId }
                             ?: seasons.firstOrNull { it.id == _state.value.season?.id }
+                            // Nixie (TV 1.5.5): the seasons weren't read before
+                            ?: nixieFirstSeason(details.item.id, seasons)
                         season?.let { selectSeason(it, details.item.id, focusId = target?.item?.id) }
                     }
 
@@ -370,25 +403,55 @@ class DetailViewModel @Inject constructor(
 
     /** Design: open a show on the first season with something unwatched. Specials (season 0) only when there is nothing else. */
     private suspend fun loadSeries(details: ItemDetails) {
-        val seasons = repository.seasons(details.item.id)
-        val regular = seasons.filter { it.number != 0 }.ifEmpty { seasons }
-        val season = seasons.firstOrNull { it.id == routeSeasonId }
-            // Nixie (episode trail): the season by its number; of two with one number, the episode's.
-            ?: nixieLanding.seasonOf(seasons) { nixieEpisodesOf(details.item.id, it) }
-            ?: regular.firstOrNull { (it.unwatchedCount ?: 0) > 0 } ?: regular.lastOrNull()
+        // Nixie (TV 1.5.5): seasons that can't be read are said on the page; the rest of it still loads.
+        val read = runSuspendCatching { repository.seasons(details.item.id) }
+            .onFailure { Log.w(TAG, "Loading the seasons failed", it) }
+        val seasons = read.getOrDefault(emptyList())
+        val season = nixieFirstSeason(details.item.id, seasons)
         val next = runSuspendCatching { repository.nextEpisode(details.item.id) }.getOrNull()
-        _state.update { it.copy(seasons = seasons, nextEpisode = next) }
+        _state.update { it.copy(seasons = seasons, nextEpisode = next, nixieSeasonsUnread = read.isFailure) }
         // Nixie (episode trail): the row lands on the episode the trail came from.
         season?.let { selectSeason(it, details.item.id, focusId = nixieLanding.episodeId) }
+    }
+
+    /** The season a show's page opens on (Glacier's rule, see [loadSeries]). */
+    private suspend fun nixieFirstSeason(seriesId: UUID, seasons: List<Season>): Season? {
+        val regular = seasons.filter { it.number != 0 }.ifEmpty { seasons }
+        return seasons.firstOrNull { it.id == routeSeasonId }
+            // Nixie (episode trail): the season by its number; of two with one number, the episode's.
+            ?: nixieLanding.seasonOf(seasons) { nixieEpisodesOf(seriesId, it) }
+            ?: regular.firstOrNull { (it.unwatchedCount ?: 0) > 0 } ?: regular.lastOrNull()
+    }
+
+    private var nixieAgain: Job? = null
+
+    /** Nixie (TV 1.5.5): Try again under a show's (or an episode's) buttons: the seasons, or the listed season. */
+    fun nixieReadAgain() {
+        if (nixieAgain?.isActive == true) return
+        val state = _state.value
+        val details = state.details ?: return
+        val seriesId = if (details.item.kind == ItemKind.Series) details.item.id else details.seriesId ?: return
+        nixieAgain = viewModelScope.launch {
+            val season = state.season
+            if (state.nixieSeasonsUnread) {
+                loadSeries(details)
+            } else if (season != null) {
+                selectSeason(season, seriesId, focusId = details.item.id)
+            }
+        }
     }
 
     private suspend fun loadSeasonOf(details: ItemDetails) {
         val seriesId = details.seriesId ?: return
         val seasonId = details.seasonId ?: return
-        val episodes = repository.episodes(seriesId, seasonId)
+        // Nixie (TV 1.5.5): episodes that can't be read are said on the page; it still has the show's seasons.
+        val read = runSuspendCatching { repository.episodes(seriesId, seasonId) }
+            .onFailure { Log.w(TAG, "Loading the episode's season failed", it) }
         _state.update { state ->
+            val episodes = read.getOrElse { state.nixieListed(seasonId) }
             state.copy(
                 episodes = episodes,
+                nixieEpisodesUnread = read.isFailure && episodes.isEmpty(),
                 season = Season(seasonId, details.item.seasonNumber, "", null),
                 focusEpisode = episodes.indexOfFirst { it.id == details.item.id }.coerceAtLeast(0),
             )
@@ -500,14 +563,27 @@ class DetailViewModel @Inject constructor(
         seriesId: UUID,
         focusId: UUID? = null,
     ) {
+        // Nixie (TV 1.5.5): a read that fails keeps this season's episodes already listed, and says so with none.
+        val listed = _state.value.nixieListed(season.id)
         _state.update { it.copy(season = season) }
-        val episodes = runSuspendCatching { repository.episodes(seriesId, season.id) }
+        val read = runSuspendCatching { repository.episodes(seriesId, season.id) }
             .onFailure { Log.w(TAG, "Loading episodes failed", it) }
-            .getOrDefault(emptyList())
+        val episodes = read.getOrDefault(listed)
         val focus = episodes.indexOfFirst { it.id == focusId }.takeIf { it >= 0 }
             ?: episodes.indexOfFirst { !it.played }.takeIf { it >= 0 } ?: 0
-        _state.update { if (it.season?.id == season.id) it.copy(episodes = episodes, focusEpisode = focus) else it }
+        val unread = read.isFailure && episodes.isEmpty()
+        _state.update {
+            if (it.season?.id == season.id) {
+                it.copy(episodes = episodes, focusEpisode = focus, nixieEpisodesUnread = unread)
+            } else {
+                it
+            }
+        }
     }
+
+    /** Nixie (TV 1.5.5): the episodes listed, when they are [seasonId]'s. */
+    private fun DetailState.nixieListed(seasonId: UUID): List<MediaItem> =
+        if (season?.id == seasonId) episodes else emptyList()
 
     /** The episode of show [seriesId] to show after [stoppedId] played: it, or the next one once watched to the end. */
     private suspend fun episodeAfter(stoppedId: UUID, seriesId: UUID?): ItemDetails? {
@@ -732,7 +808,7 @@ class DetailViewModel @Inject constructor(
         viewModelScope.launch {
             // Nixie: what the episodes were at, for the Undo.
             val nixieBefore = if (item.kind == ItemKind.Series && played) nixieWatched.snapshot(item.id) else null
-            runSuspendCatching { repository.setPlayed(item.id, played) }
+            nixieMark { repository.setPlayed(item.id, played) } // Nixie (TV 1.5.5): and no older read after it
                 .onSuccess {
                     toast(
                         when {
@@ -810,8 +886,12 @@ class DetailViewModel @Inject constructor(
             .onFailure { Log.w(TAG, "Reloading the seasons failed", it) }
             .getOrNull()
         val next = runSuspendCatching { repository.nextEpisode(seriesId) }.getOrNull()
-        _state.update { it.copy(seasons = seasons ?: it.seasons, nextEpisode = next) }
-        val listed = _state.value.season ?: return
+        _state.update {
+            // Nixie (TV 1.5.5): seasons that weren't read before are there now
+            val unread = it.nixieSeasonsUnread && seasons == null
+            it.copy(seasons = seasons ?: it.seasons, nextEpisode = next, nixieSeasonsUnread = unread)
+        }
+        val listed = _state.value.season ?: nixieFirstSeason(seriesId, seasons.orEmpty()) ?: return
         selectSeason(seasons?.firstOrNull { it.id == listed.id } ?: listed, seriesId)
     }
 
@@ -835,7 +915,7 @@ class DetailViewModel @Inject constructor(
         viewModelScope.launch {
             // Nixie: what the episodes were at, for the Undo.
             val nixieBefore = if (played) nixieWatched.snapshot(season.id) else null
-            runSuspendCatching { repository.setPlayed(season.id, played) }
+            nixieMark { repository.setPlayed(season.id, played) } // Nixie (TV 1.5.5)
                 .onSuccess {
                     toast(if (played) R.string.marked_watched else R.string.marked_unwatched)
                     nixieOfferUndo(season.id, nixieBefore, R.string.nixie_season_marked_watched_undo) // Nixie
@@ -848,6 +928,7 @@ class DetailViewModel @Inject constructor(
                     Log.w(TAG, "Marking the season failed", it)
                     updateItem { show }
                     restoreSeasonsAndEpisodes(before)
+                    toast(MarkFailed.message(it)) // Nixie (TV 1.5.5): the season went back without a word
                 }
         }
     }

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Nixie contributors -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- TV 1.5.5: a show's page whose seasons or episodes the server didn't give. -->
+<resources>
+    <string name="nixie_seasons_unread">Die Staffeln konnten gerade nicht geladen werden.</string>
+    <string name="nixie_episodes_unread">Diese Folgen konnten gerade nicht geladen werden.</string>
+</resources>

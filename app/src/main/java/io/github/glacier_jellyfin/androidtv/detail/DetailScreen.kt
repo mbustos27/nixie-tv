@@ -118,10 +118,13 @@ import io.github.mbustos27.nixie.tv.detail.CardReturn
 import io.github.mbustos27.nixie.tv.detail.EpisodeTrail
 import io.github.mbustos27.nixie.tv.detail.EpisodeTrailLine
 import io.github.mbustos27.nixie.tv.detail.NIXIE_LAND_ON_SEASON
+import io.github.mbustos27.nixie.tv.detail.UnreadSeasons
 import io.github.mbustos27.nixie.tv.detail.cardReturn
 import io.github.mbustos27.nixie.tv.detail.cardReturnPage
 import io.github.mbustos27.nixie.tv.detail.rememberCardReturn
+import io.github.mbustos27.nixie.tv.detail.nixieNoPlay
 import io.github.mbustos27.nixie.tv.detail.rememberEpisodeTrailFocus
+import io.github.mbustos27.nixie.tv.detail.rememberUnreadFocus
 import io.github.mbustos27.nixie.tv.detail.trailHintFrom
 import io.github.mbustos27.nixie.tv.play.playLabelText
 import io.github.mbustos27.nixie.tv.play.rememberEndsAtClock
@@ -177,7 +180,9 @@ fun DetailScreen(
         Box(Modifier.fillMaxSize().focusRequester(pageFocus).focusRestorer()) {
             CompositionLocalProvider(LocalMiniPlayerFocus provides miniFocus.takeIf { nowPlaying != null }) {
                 when {
-                    details == null && state.failed -> ErrorState(onRetry = viewModel::load)
+                    // Nixie (TV 1.5.5): also a page whose titles, songs or next episode's own page didn't load: the page
+                    // before it stayed, with a Play that did nothing (or played another episode than the one picked).
+                    state.failed -> ErrorState(onRetry = viewModel::load)
 
                     details == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         SpinningDiamond(110)
@@ -249,6 +254,7 @@ private fun MediaDetail(
     // episode's season lands on that episode's card.
     val cardReturn = rememberCardReturn(landOn = viewModel.nixieLandOn)
     NixieTrailerWarmup(details) // Nixie (TV-S9): the YouTube trailer's player made ahead once the page is drawn
+    val nixieUnread = rememberUnreadFocus(state, playFocus) // Nixie (TV 1.5.5)
 
     // Nixie (tv-fix-b): a key pressed on the page drops a return still waiting for its card.
     Box(Modifier.fillMaxSize().background(ImagePageGround).cardReturnPage(cardReturn)) {
@@ -291,7 +297,7 @@ private fun MediaDetail(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
-                            PlayButtons(state, item, viewModel, playFocus)
+                            if (!state.nixieNoPlay) PlayButtons(state, item, viewModel, playFocus) // Nixie (TV 1.5.5)
                             ActionButton(
                                 onClick = viewModel::toggleFavorite,
                                 icon = if (item.isFavorite) GlacierIcons.HeartFilled else GlacierIcons.Heart,
@@ -339,7 +345,11 @@ private fun MediaDetail(
                         }
                     }
                 }
-                if (item.kind == ItemKind.Series && state.seasons.isNotEmpty()) {
+                // Nixie (TV 1.5.5): seasons that couldn't be read, where they would be
+                if (item.kind == ItemKind.Series && state.nixieSeasonsUnread) {
+                    item(key = "unread") { UnreadSeasons(state, nixieUnread, onAgain = viewModel::nixieReadAgain) }
+                }
+                if (item.kind == ItemKind.Series && state.seasons.isNotEmpty() && !state.nixieSeasonsUnread) {
                     item(key = "seasons") {
                         // Nixie (TV 1.4.2): a show opened from an episode's trail lands on that season's chip.
                         SeasonChips(
@@ -351,6 +361,7 @@ private fun MediaDetail(
                         )
                     }
                     item(key = "episodes") {
+                        UnreadSeasons(state, nixieUnread, onAgain = viewModel::nixieReadAgain) // Nixie (TV 1.5.5)
                         EpisodeRow(
                             episodes = state.episodes,
                             focusIndex = state.focusEpisode,
@@ -437,6 +448,7 @@ private fun EpisodeDetail(
     // Nixie (episode trail): the crumb's show and season are one press each (EpisodeTrailLine), one Up from Play.
     val nixieTrail = remember(details, state.season) { EpisodeTrail.of(details, lookedAt = state.season) }
     val nixieTrailFocus = rememberEpisodeTrailFocus()
+    val nixieUnread = rememberUnreadFocus(state, playFocus) // Nixie (TV 1.5.5)
 
     Box(Modifier.fillMaxSize().background(ImagePageGround)) {
         ScrollingBackdrop(episode.backdropUrl, EPISODE_BACKDROP, listState, episode = true) // Nixie (TV 1.4.2)
@@ -543,7 +555,7 @@ private fun EpisodeDetail(
                 }
                 // Nixie (TV 1.1.1, F3): the show's season chips above the row, which lists the chosen season's episodes.
                 val seasonChips = state.seasons.size > 1
-                if (state.episodes.size > 1 || seasonChips) {
+                if (state.episodes.size > 1 || seasonChips || state.nixieEpisodesUnread) { // Nixie (TV 1.5.5)
                     item(key = "more") {
                         Text(
                             stringResource(
@@ -565,6 +577,7 @@ private fun EpisodeDetail(
                                 top = 18,
                             )
                         }
+                        UnreadSeasons(state, nixieUnread, onAgain = viewModel::nixieReadAgain) // Nixie (TV 1.5.5)
                         EpisodeRow(
                             episodes = state.episodes,
                             focusIndex = state.focusEpisode,
