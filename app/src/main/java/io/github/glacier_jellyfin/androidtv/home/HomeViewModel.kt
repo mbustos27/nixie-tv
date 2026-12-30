@@ -682,13 +682,15 @@ class HomeViewModel @Inject constructor(
                 HideFailure.Gone -> R.string.nixie_hide_not_hidden_gone // TV 1.5.4
             }
 
-            is HideNotice.NotShownAgain -> when (notice.why) {
-                HideFailure.Refused, HideFailure.Gone -> R.string.nixie_hide_not_back_refused
-                HideFailure.Busy -> R.string.nixie_hide_not_back_busy
-                HideFailure.Unreachable -> R.string.nixie_hide_not_back_unreachable
-                HideFailure.Problem -> R.string.nixie_hide_not_back_problem
-                HideFailure.NotSent -> R.string.nixie_hide_not_back_not_sent
-            }
+            is HideNotice.NotShownAgain -> nixieNotBackWords(notice.why)
+        }
+
+        private fun nixieNotBackWords(why: HideFailure): Int = when (why) {
+            HideFailure.Refused, HideFailure.Gone -> R.string.nixie_hide_not_back_refused
+            HideFailure.Busy -> R.string.nixie_hide_not_back_busy
+            HideFailure.Unreachable -> R.string.nixie_hide_not_back_unreachable
+            HideFailure.Problem -> R.string.nixie_hide_not_back_problem
+            HideFailure.NotSent -> R.string.nixie_hide_not_back_not_sent
         }
         const val NIXIE_RELOAD_DELAY_MS = 2_000L // Nixie
         const val NIXIE_RELOAD_GAP_MS = 10_000L // Nixie

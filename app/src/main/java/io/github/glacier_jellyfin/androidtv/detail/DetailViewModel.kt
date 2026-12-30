@@ -888,7 +888,9 @@ class DetailViewModel @Inject constructor(
                     Log.w(TAG, "Marking the collection failed", it)
                     // Nixie (TV 1.5.4): as they were, then as the server has them (some may have been taken): with a
                     // reload that failed too, the titles stayed marked.
-                    _state.update { state -> state.copy(collectionItems = MarkFailed.putBack(state.collectionItems, items)) }
+                    _state.update { state ->
+                        state.copy(collectionItems = MarkFailed.putBack(state.collectionItems, items))
+                    }
                     toast(MarkFailed.message(it)) // Nixie (TV 1.2.0)
                 }
             val details = _state.value.details ?: return@launch

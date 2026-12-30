@@ -41,7 +41,9 @@ internal class LibraryPauseBed {
     fun model(dispatcher: CoroutineDispatcher): LibraryViewModel {
         val repository = mockk<LibraryRepository>(relaxed = true)
         coEvery { repository.firstPage(any(), any()) } answers { answer(0, secondArg()) }
-        coEvery { repository.page(any(), any(), any(), any(), any(), any()) } answers { answer(secondArg(), thirdArg()) }
+        coEvery { repository.page(any(), any(), any(), any(), any(), any()) } answers {
+            answer(secondArg(), thirdArg())
+        }
         coEvery { repository.availableLetters(any(), any()) } returns emptySet()
         coEvery { repository.knownLetters(any()) } returns emptySet()
         every { repository.progress } returns MutableStateFlow(null)
