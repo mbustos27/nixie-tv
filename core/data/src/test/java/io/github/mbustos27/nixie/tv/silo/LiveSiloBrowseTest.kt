@@ -227,7 +227,7 @@ class LiveSiloBrowseTest {
                 }
                 assertEquals("categories Silo refuses", emptyList<String>(), refused.map { it.id })
                 val began = System.nanoTime()
-                val made = SiloMade.lineup(reader, null) { it }
+                val made = SiloMade.lineup(reader, { null }) { it }
                 val took = (System.nanoTime() - began) / 1_000_000
                 say("made: ${made.size} (${made.map { it.childCount }} titles) in $took ms")
                 made.forEach { tile ->

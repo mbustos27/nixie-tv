@@ -315,6 +315,36 @@ class SiloMadeTest {
     }
 
     @Test
+    fun `a lineup made while the age limit was lifted isn't kept for the profile with the limit`() {
+        repeat(4) { fake.titles += film(it, rating = 8.0, critics = 90).copy(rating = if (it == 0) "R" else "G") }
+        var limited = true
+        browse.age = object : SiloAgeLimit {
+            override suspend fun hidden() = if (limited) SiloAgeLimit.Hidden(13, blockUnrated = false) else null
+
+            override suspend fun screen(items: List<MediaItem>) =
+                if (limited) items.filter { it.officialRating != "R" } else items
+        }
+        val reading = CountDownLatch(1)
+        val go = CountDownLatch(1)
+        val answer = fake.routes.getValue("GET /api/v2/history")
+        fake.routes["GET /api/v2/history"] = { seen ->
+            reading.countDown()
+            go.await(10, TimeUnit.SECONDS)
+            answer(seen)
+        }
+        runBlocking {
+            val left = launch(Dispatchers.IO) { browse.page(silo, tab, 0, 70, null) }
+            reading.await(10, TimeUnit.SECONDS)
+            left.cancelAndJoin()
+        }
+        limited = false // another profile, with no limit, while the first one's collections are still being made
+        go.countDown()
+        assertEquals(4, tile("acclaimed").childCount)
+        limited = true
+        assertEquals(3, tile("acclaimed").childCount)
+    }
+
+    @Test
     fun `everything unread is a failure, a smaller history page is taken`() {
         repeat(3) { fake.titles += film(it, rating = 8.0, critics = 90) }
         fake.routes["GET /api/v2/catalog"] = { throw SiloError(SiloFailure.Other, 503, null) }

@@ -779,7 +779,7 @@ class SiloBrowse(ageFilter: AgeFilter? = null) {
     ): List<MediaItem> {
         // Made by Nixie: a list of its own order, kept for the day by SiloMade
         if (SiloCatalogQuery.shape(query) == SiloCatalogQuery.Shape.Made) {
-            return SiloMade.lineup(reader, age?.hidden(), ::screen)
+            return SiloMade.lineup(reader, { age?.hidden() }, ::screen)
         }
         val key = localKey(reader.owner, query) + "\n" + age?.hidden() // TV 1.2 (queue 1): kept per age limit too
         val most = if (fresh) LOCAL_FRESH_MS else SiloPager.KEPT_FOR_MS

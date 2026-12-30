@@ -203,7 +203,7 @@ object SiloMade {
     private val lineups = ConcurrentHashMap<String, Lineup>()
     private val ids: MutableSet<UUID> = ConcurrentHashMap.newKeySet()
     private val making = Mutex()
-    private val makings = ConcurrentHashMap<String, Deferred<Lineup>>()
+    private val makings = ConcurrentHashMap<String, Deferred<Lineup?>>()
     private val facing = Mutex()
 
     /** Where a lineup is made: leaving the tab doesn't throw away what the server already answered. */
@@ -223,13 +223,13 @@ object SiloMade {
 
     // ---- the hooks' entry points
 
-    /** Today's collections for the reader's profile, in their order. */
+    /** Today's collections for the reader's profile, in their order; [limitNow] is the age limit [screen] goes by. */
     internal suspend fun lineup(
         reader: SiloCatalogReader,
-        limit: Any?,
+        limitNow: suspend () -> Any?,
         screen: suspend (List<MediaItem>) -> List<MediaItem>,
     ): List<MediaItem> {
-        val lineup = today(reader, limit, screen)
+        val lineup = today(reader, limitNow, screen)
         freshFaces(reader, lineup)
         return lineup.made.map { tile(reader, it.key, it.name, it.items, lineup.faces[it.key]) }
     }
@@ -304,23 +304,47 @@ object SiloMade {
 
     private suspend fun today(
         reader: SiloCatalogReader,
-        limit: Any?,
+        limitNow: suspend () -> Any?,
         screen: suspend (List<MediaItem>) -> List<MediaItem>,
     ): Lineup {
+        val limit = limitNow()
         val key = "${reader.owner}\n$limit"
         fun good() = lineups[key]?.takeIf { it.day == date() && it.goodUntil > now() }
         good()?.let { return it }
         val made = making.withLock {
             good()?.let { return it }
             makings[key]?.takeIf { it.isActive } ?: behind.async {
-                make(reader, screen).also {
+                val same = SameLimit(limit, limitNow, screen)
+                make(reader, same::screen).takeIf { !same.changed }?.also {
                     if (lineups.size >= OWNERS_KEPT) lineups.clear()
                     lineups.keys.removeAll { kept -> kept.startsWith(reader.owner + "\n") }
                     lineups[key] = it
                 }
             }.also { makings[key] = it }
         }
-        return made.await()
+        // null: the limit changed meanwhile, so it is made again under the one now
+        return made.await() ?: today(reader, limitNow, screen)
+    }
+
+    /**
+     * The age limit a making began with. A making goes on when its page is left, and [by] screens by whoever is signed in
+     * at that moment: under another limit it lets nothing through, and what was made is not kept.
+     */
+    private class SameLimit(
+        private val limit: Any?,
+        private val limitNow: suspend () -> Any?,
+        private val by: suspend (List<MediaItem>) -> List<MediaItem>,
+    ) {
+        @Volatile
+        var changed = false
+            private set
+
+        suspend fun screen(items: List<MediaItem>): List<MediaItem> {
+            if (limitNow() != limit) changed = true
+            val shown = if (changed) emptyList() else by(items)
+            if (limitNow() != limit) changed = true
+            return if (changed) emptyList() else shown
+        }
     }
 
     private suspend fun make(reader: SiloCatalogReader, screen: suspend (List<MediaItem>) -> List<MediaItem>): Lineup =
