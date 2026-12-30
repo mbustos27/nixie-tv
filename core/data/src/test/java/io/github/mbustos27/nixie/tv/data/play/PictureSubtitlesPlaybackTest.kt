@@ -11,6 +11,7 @@ import io.github.glacier_jellyfin.androidtv.core.data.settings.MaxBitrate
 import io.github.glacier_jellyfin.androidtv.core.jellyfin.playback.DeviceCapabilities
 import io.github.glacier_jellyfin.androidtv.core.jellyfin.playback.HdrType
 import io.github.glacier_jellyfin.androidtv.core.jellyfin.playback.VideoCodecSupport
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.jellyfin.sdk.model.api.PlaybackInfoDto
 import org.jellyfin.sdk.model.api.SubtitleDeliveryMethod
@@ -185,15 +186,16 @@ class PictureSubtitlesPlaybackTest {
     // TV 1.5.4 (the 1.5.2 review): the second ask measured the link again beside the first one's measurement.
     @Test
     fun `the ask for a burn-in shares the link measurement of the ask it follows`() {
-        fun tests(subtitle: Int?): Int = FakeLink(bitsPerSecond = 200_000_000, firstByteMs = 700).use { link ->
+        FakeLink(bitsPerSecond = 200_000_000, firstByteMs = 700).use { link ->
             val server = FakePlaybackServer(film, link.address)
             runBlocking {
                 server.repository(DEVICE, 1920 to 1080, 1920 to 1080, maxBitrate = MaxBitrate.Auto)
-                    .open(FakePlaybackServer.ITEM, 0, null, subtitle)
+                    .open(FakePlaybackServer.ITEM, 0, null, 4)
+                delay(500) // a second measurement would have asked by now
             }
-            link.tests.get()
+            assertTrue("both asks were made", server.asked.size > 1)
+            assertEquals(1, link.measurements.get())
         }
-        assertEquals(tests(subtitle = null), tests(subtitle = 4))
     }
 
     private fun PlaybackInfoDto.methods(): Set<SubtitleDeliveryMethod> =
