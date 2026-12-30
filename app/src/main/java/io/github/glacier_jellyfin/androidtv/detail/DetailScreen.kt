@@ -121,8 +121,8 @@ import io.github.mbustos27.nixie.tv.detail.NIXIE_LAND_ON_SEASON
 import io.github.mbustos27.nixie.tv.detail.UnreadSeasons
 import io.github.mbustos27.nixie.tv.detail.cardReturn
 import io.github.mbustos27.nixie.tv.detail.cardReturnPage
-import io.github.mbustos27.nixie.tv.detail.rememberCardReturn
 import io.github.mbustos27.nixie.tv.detail.nixieNoPlay
+import io.github.mbustos27.nixie.tv.detail.rememberCardReturn
 import io.github.mbustos27.nixie.tv.detail.rememberEpisodeTrailFocus
 import io.github.mbustos27.nixie.tv.detail.rememberUnreadFocus
 import io.github.mbustos27.nixie.tv.detail.trailHintFrom

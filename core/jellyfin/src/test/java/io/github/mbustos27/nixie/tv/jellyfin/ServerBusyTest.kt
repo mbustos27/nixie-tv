@@ -25,6 +25,7 @@ import org.jellyfin.sdk.model.ClientInfo
 import org.jellyfin.sdk.model.DeviceInfo
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -135,6 +136,21 @@ class ServerBusyTest {
         client.newCall(okhttp3.Request.Builder().url("http://t.invalid/").build()).execute().close()
         assertEquals(9, NixieRetryAfter.of(InvalidStatusException(429))?.seconds)
         assertNull("another status is not the one noted", NixieRetryAfter.of(InvalidStatusException(503))?.seconds)
+    }
+
+    /** TV 1.5.5: a 404 a proxy wrote (a web page) says nothing about a title; the server's own does. */
+    @Test
+    fun `a title's 404 is the server's word, unless it came as a web page`() {
+        val gone = InvalidStatusException(404)
+        assertTrue(NixieRetryAfter.saysGone(gone))
+        assertTrue(NixieRetryAfter.saysGone(InvalidStatusException(410)))
+        assertFalse(NixieRetryAfter.saysGone(InvalidStatusException(403)))
+        NixieRetryAfter.note(404, mapOf("content-type" to listOf("text/html; charset=utf-8")))
+        assertFalse(NixieRetryAfter.saysGone(gone))
+        assertTrue("not noted for this one", NixieRetryAfter.saysGone(InvalidStatusException(410)))
+        assertTrue("long after", NixieRetryAfter.saysGone(gone, now = System.currentTimeMillis() + 60_000))
+        NixieRetryAfter.note(404, mapOf("Content-Type" to listOf("application/json")))
+        assertTrue(NixieRetryAfter.saysGone(gone))
     }
 
     @Test

@@ -30,6 +30,8 @@ object NixieRetryAfter {
 
     private const val TOO_MANY = 429
     private const val UNAVAILABLE = 503
+    private const val NOT_FOUND = 404
+    private const val GONE = 410
 
     private class Noted(
         val status: Int,
@@ -40,15 +42,36 @@ object NixieRetryAfter {
     @Volatile
     private var last: Noted? = null
 
-    /** Called with every answer: remembers the `Retry-After` of a 429 or 503. */
+    /** TV 1.5.5: the last 404 or 410 that came in as a web page. */
+    @Volatile
+    private var page: Noted? = null
+
+    /**
+     * TV 1.5.5 (parity with desktop 1.24.1): whether [e], thrown for a title's own request, says that the server no
+     * longer has it: its 404 or 410, but not a web page's, which a proxy in front of the server wrote.
+     */
+    fun saysGone(e: InvalidStatusException, now: Long = System.currentTimeMillis()): Boolean =
+        (e.status == NOT_FOUND || e.status == GONE) &&
+            page?.takeIf { it.status == e.status && now - it.at <= FRESH_MS } == null
+
+    /** TV 1.5.5: the answer is a web page (HTML), not the server's own. */
+    fun isWebPage(response: Response): Boolean =
+        response.header("Content-Type").orEmpty().contains("html", ignoreCase = true)
+
+    /** Called with every answer: remembers the `Retry-After` of a 429 or 503, and a 404 or 410 that is a web page. */
     fun note(
         status: Int,
         headers: Map<String, List<String>>,
         now: Long = System.currentTimeMillis(),
     ) {
+        fun header(name: String) =
+            headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value?.firstOrNull()
+        if (status == NOT_FOUND || status == GONE) {
+            val html = header("Content-Type").orEmpty().contains("html", ignoreCase = true)
+            page = if (html) Noted(status, null, now) else null // TV 1.5.5
+        }
         if (status != TOO_MANY && status != UNAVAILABLE) return
-        val raw = headers.entries.firstOrNull { it.key.equals("Retry-After", ignoreCase = true) }?.value?.firstOrNull()
-        last = Noted(status, parse(raw), now)
+        last = Noted(status, parse(header("Retry-After")), now)
     }
 
     /** Whole seconds from a `Retry-After` of seconds (the date form is not used by Silo and counts as unknown). */
@@ -69,6 +92,7 @@ object NixieRetryAfter {
     /** Forgets what was noted (tests). */
     fun clear() {
         last = null
+        page = null
     }
 }
 

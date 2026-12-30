@@ -86,6 +86,16 @@ class MarkFailedTest {
         assertEquals("gone, not refused", MarkFailed.Why.Gone, MarkFailed.why(InvalidStatusException(404)))
         assertEquals(MarkFailed.Why.Gone, MarkFailed.why(SiloError(SiloFailure.Other, 404)))
         assertEquals(
+            "TV 1.5.5: a proxy's web page",
+            MarkFailed.Why.Refused,
+            MarkFailed.why(SiloError(SiloFailure.Other, 404, webPage = true)),
+        )
+        assertEquals(
+            "TV 1.5.5: a title of a collection is gone, not the collection",
+            R.string.nixie_mark_refused,
+            MarkFailed.message(InvalidStatusException(404), own = false),
+        )
+        assertEquals(
             "nothing was sent: not a server that couldn't be reached",
             MarkFailed.Why.Refused,
             MarkFailed.why(SiloError(SiloFailure.Other, 0, code = "not_named")),

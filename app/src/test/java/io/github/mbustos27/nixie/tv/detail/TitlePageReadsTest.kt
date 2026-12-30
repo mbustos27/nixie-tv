@@ -115,7 +115,9 @@ class TitlePageReadsTest {
         coEvery { repository.details(showId) } answers {
             given("details", page(item(showId, ItemKind.Series, "Harbor Lights")))
         }
-        episodes.forEach { episode -> coEvery { repository.details(episode.id) } answers { given("d$episode", page(episode)) } }
+        episodes.forEach { episode ->
+            coEvery { repository.details(episode.id) } answers { given("d$episode", page(episode)) }
+        }
         coEvery { repository.similar(any()) } returns emptyList()
         coEvery { repository.seasons(showId) } answers { given("seasons", listOf(season1)) }
         coEvery { repository.episodes(showId, season1.id) } answers { given("episodes", episodes) }

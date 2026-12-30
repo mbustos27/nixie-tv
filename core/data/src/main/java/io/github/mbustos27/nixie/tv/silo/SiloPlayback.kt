@@ -972,7 +972,7 @@ class SiloPlayback(
         val read = try {
             silo.get("/api/v2/playback/capabilities").siloAs(SiloPlayCaps.serializer())
         } catch (e: SiloError) {
-            throw refusalOf(e)
+            throw if (e.status == NOT_FOUND) e else refusalOf(e) // TV 1.5.5: a 404 here isn't the title's
         }
         Log.i(
             TAG,
@@ -1035,8 +1035,12 @@ class SiloPlayback(
     /** A refusal of the request itself, in the words' kinds where it has one; otherwise as it came. */
     private fun refusalOf(e: SiloError): Exception = when {
         e.failure == SiloFailure.Busy -> SiloPlayRefused(SiloRefusal.Busy, "busy", e.retryAfterMs, e)
+
         e.status == FORBIDDEN -> SiloPlayRefused(SiloRefusal.TitleNotAllowed, e.code ?: "forbidden", cause = e)
-        e.status == NOT_FOUND -> SiloPlayRefused(SiloRefusal.NoFile, e.code ?: "not_found", cause = e)
+
+        // TV 1.5.5: a proxy's web page says nothing about the file
+        e.status == NOT_FOUND && !e.webPage -> SiloPlayRefused(SiloRefusal.NoFile, e.code ?: "not_found", cause = e)
+
         else -> e
     }
 

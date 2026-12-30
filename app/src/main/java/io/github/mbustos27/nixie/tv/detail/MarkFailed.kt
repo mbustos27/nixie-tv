@@ -4,6 +4,7 @@ package io.github.mbustos27.nixie.tv.detail
 
 import io.github.glacier_jellyfin.androidtv.R
 import io.github.glacier_jellyfin.androidtv.core.data.media.MediaItem
+import io.github.mbustos27.nixie.tv.data.isGone
 import io.github.mbustos27.nixie.tv.jellyfin.ServerBusyException
 import io.github.mbustos27.nixie.tv.silo.SiloError
 import io.github.mbustos27.nixie.tv.silo.SiloFailure
@@ -25,12 +26,14 @@ object MarkFailed {
     fun why(error: Throwable): Why = when (error) {
         is ServerBusyException -> Why.Busy
 
-        is InvalidStatusException -> byStatus(error.status)
+        is InvalidStatusException -> if (isGone(error)) Why.Gone else byStatus(error.status)
 
-        is SiloError -> when (error.failure) {
-            SiloFailure.Unreachable -> Why.Unreachable
-            SiloFailure.Busy -> Why.Busy
-            else -> if (error.code == NOT_NAMED) Why.Refused else byStatus(error.status)
+        is SiloError -> when {
+            error.failure == SiloFailure.Unreachable -> Why.Unreachable
+            error.failure == SiloFailure.Busy -> Why.Busy
+            error.code == NOT_NAMED -> Why.Refused
+            isGone(error) -> Why.Gone
+            else -> byStatus(error.status)
         }
 
         else -> if (error is IOException || error.cause is IOException) Why.Unreachable else Why.Refused
@@ -39,18 +42,20 @@ object MarkFailed {
     /** The server answered with [status]; none (0) means it wasn't reached. */
     private fun byStatus(status: Int): Why = when {
         status == TOO_MANY_REQUESTS || status >= SERVER_ERROR -> Why.Busy
-        status == NOT_FOUND || status == GONE -> Why.Gone
         status >= CLIENT_ERROR -> Why.Refused
         status == 0 -> Why.Unreachable
         else -> Why.Refused
     }
 
-    /** The page's notice for a Watched (or Heard) or Favorite change that failed with [error]. */
-    fun message(error: Throwable): Int = when (why(error)) {
+    /**
+     * The page's notice for a Watched (or Heard) or Favorite change that failed with [error]. TV 1.5.5: a collection
+     * whose titles are marked one by one ([own] false) isn't gone for one of them that is.
+     */
+    fun message(error: Throwable, own: Boolean = true): Int = when (why(error)) {
         Why.Refused -> R.string.nixie_mark_refused
         Why.Busy -> R.string.nixie_mark_busy
         Why.Unreachable -> R.string.nixie_mark_unreachable
-        Why.Gone -> R.string.nixie_mark_gone
+        Why.Gone -> if (own) R.string.nixie_mark_gone else R.string.nixie_mark_refused
     }
 
     /**
@@ -64,8 +69,7 @@ object MarkFailed {
 
     /** SiloHome's own code for a title it can't ask Silo about. */
     private const val NOT_NAMED = "not_named"
-    private const val NOT_FOUND = 404
-    private const val GONE = 410
+
     private const val CLIENT_ERROR = 400
     private const val TOO_MANY_REQUESTS = 429
     private const val SERVER_ERROR = 500

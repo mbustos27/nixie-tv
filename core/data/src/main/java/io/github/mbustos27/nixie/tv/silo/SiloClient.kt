@@ -6,6 +6,7 @@
 package io.github.mbustos27.nixie.tv.silo
 
 import io.github.mbustos27.nixie.tv.jellyfin.HeaderText
+import io.github.mbustos27.nixie.tv.jellyfin.NixieRetryAfter
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.time.ZonedDateTime
@@ -98,6 +99,8 @@ class SiloError(
     val retryAfterMs: Long? = null,
     cause: Throwable? = null,
     code: String? = null,
+    /** TV 1.5.5: the answer was a web page, so a proxy's and not Silo's: a 404 then says nothing about the title. */
+    val webPage: Boolean = false,
 ) : Exception("Silo's API answered $status ($failure${(code ?: problem?.code)?.let { ", $it" }.orEmpty()})", cause) {
     /** The problem's identifier (`session_expired`, `client_upgrade_required`, ...), or this app's own (`no_session`). */
     val code: String? = code ?: problem?.code
@@ -275,10 +278,15 @@ class SiloClient(
                     SiloUpgrade.raise()
                     throw SiloError(SiloFailure.UpgradeRequired, status, problem)
                 }
-                throw SiloError(SiloFailure.Other, status, problem)
+                throw SiloError(SiloFailure.Other, status, problem, webPage = NixieRetryAfter.isWebPage(response))
             }
 
-            !response.isSuccessful -> throw SiloError(SiloFailure.Other, status, problemOf(response))
+            !response.isSuccessful -> throw SiloError(
+                SiloFailure.Other,
+                status,
+                problemOf(response),
+                webPage = NixieRetryAfter.isWebPage(response),
+            )
         }
         val text = try {
             response.body.string()

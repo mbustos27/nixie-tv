@@ -4,6 +4,7 @@ package io.github.mbustos27.nixie.tv.data
 
 import io.github.glacier_jellyfin.androidtv.core.data.media.MediaItem
 import io.github.glacier_jellyfin.androidtv.core.jellyfin.runSuspendCatching
+import io.github.mbustos27.nixie.tv.jellyfin.NixieRetryAfter
 import io.github.mbustos27.nixie.tv.silo.SiloError
 import java.time.LocalDateTime
 import java.util.UUID
@@ -65,12 +66,15 @@ enum class RemovalNotice {
     Gone,
 }
 
-/** TV 1.5.4: whether [error] says that the server no longer has the title (404 or 410), rather than that it refused. */
-internal fun isGone(error: Throwable): Boolean = when (error) {
-    is SiloError -> error.status
-    is InvalidStatusException -> error.status
-    else -> 0
-} in GONE_ANSWERS
+/**
+ * TV 1.5.4: whether [error], the answer to a title's own request, says that the server no longer has it (404 or 410),
+ * rather than that it refused. TV 1.5.5: never a proxy's web page.
+ */
+fun isGone(error: Throwable): Boolean = when (error) {
+    is SiloError -> error.status in GONE_ANSWERS && !error.webPage
+    is InvalidStatusException -> NixieRetryAfter.saysGone(error)
+    else -> false
+}
 
 private val GONE_ANSWERS = setOf(404, 410)
 

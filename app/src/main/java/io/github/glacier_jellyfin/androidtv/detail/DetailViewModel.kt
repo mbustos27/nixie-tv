@@ -307,7 +307,8 @@ class DetailViewModel @Inject constructor(
      */
     private suspend fun nixieMark(send: suspend () -> Unit): Result<Unit> {
         val running = refreshJob?.isActive == true
-        if (running) refreshJob?.cancel() else if (nixieMarks == 0) nixieRefreshOf = null
+        if (running) refreshJob?.cancel()
+        if (!running && nixieMarks == 0) nixieRefreshOf = null
         nixieMarks++
         try {
             // the yield: this mark's own playedChanged comes in before the page counts it as answered
@@ -972,7 +973,8 @@ class DetailViewModel @Inject constructor(
                     _state.update { state ->
                         state.copy(collectionItems = MarkFailed.putBack(state.collectionItems, items))
                     }
-                    toast(MarkFailed.message(it)) // Nixie (TV 1.2.0)
+                    // Nixie (TV 1.2.0); TV 1.5.5: one title of it that is gone is not the collection
+                    toast(MarkFailed.message(it, own = !mixed && !repository.nixieOnSilo))
                 }
             val details = _state.value.details ?: return@launch
             runSuspendCatching {

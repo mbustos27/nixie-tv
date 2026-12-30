@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.mbustos27.nixie.tv.silo
 
+import io.github.mbustos27.nixie.tv.data.isGone
 import java.io.FilterInputStream
 import java.io.InputStream
 import java.net.InetAddress
@@ -131,6 +132,19 @@ class SiloClientTest {
         assertFalse("no body in the message", e.message!!.contains("\"d\""))
         assertEquals("x", SiloProblem.codeOf("urn:silo:problem:x"))
         assertNull(SiloProblem.codeOf("about:blank"))
+    }
+
+    @Test
+    fun `TV 1_5_5 - a 404 that is a proxy's web page is told from Silo's own`() {
+        silo.routes["GET /api/v2/x"] = { FakeSilo.problem(404, "not_found") }
+        val own = failure { client().send("GET", "/api/v2/x", "t") }
+        assertFalse(own.webPage)
+        assertTrue(isGone(own))
+        silo.routes["GET /api/v2/x"] =
+            { FakeSilo.Answer(404, "<html>nothing here</html>", mapOf("Content-Type" to "text/html")) }
+        val page = failure { client().send("GET", "/api/v2/x", "t") }
+        assertTrue(page.webPage)
+        assertFalse(isGone(page))
     }
 
     @Test
