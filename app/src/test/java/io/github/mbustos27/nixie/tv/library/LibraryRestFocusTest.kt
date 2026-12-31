@@ -3,20 +3,33 @@
 package io.github.mbustos27.nixie.tv.library
 
 import android.app.Application
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.glacier_jellyfin.androidtv.core.designsystem.GlacierTheme
 import io.github.glacier_jellyfin.androidtv.library.LibraryScreen
 import io.github.mbustos27.nixie.tv.silo.SiloError
@@ -127,6 +140,31 @@ class LibraryRestFocusTest {
     }
 
     @Test
+    fun `the next page keeps the focus while the library fades out`() {
+        val model = bed.model(Dispatchers.Unconfined)
+        val entry = Entry()
+        val next = FocusRequester()
+        compose.setContent {
+            CompositionLocalProvider(LocalInputModeManager provides DpadMode, LocalLifecycleOwner provides entry) {
+                GlacierTheme {
+                    LibraryScreen(onNavigate = {}, viewModel = model)
+                    Box(Modifier.size(10.dp).testTag(NEXT_PAGE).focusRequester(next).focusable())
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText(LibraryPauseBed.name(0)).assertIsFocused()
+        // as the navigation does it: the page left is no longer resumed, and still on screen
+        compose.runOnIdle {
+            entry.lifecycle.currentState = Lifecycle.State.STARTED
+            next.requestFocus()
+        }
+        compose.mainClock.advanceTimeBy(FRAMES_MS)
+        compose.waitForIdle()
+        compose.onNodeWithTag(NEXT_PAGE).assertIsFocused()
+    }
+
+    @Test
     fun `a title's focus is lost when nothing on the page took it, not on its way to the rail or the bar`() {
         val focus = NixieTitleFocus()
         focus.on(5)
@@ -149,6 +187,11 @@ class LibraryRestFocusTest {
         assertFalse(focus.wanted)
     }
 
+    /** A page's place in the navigation. */
+    private class Entry : LifecycleOwner {
+        override val lifecycle = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED }
+    }
+
     private object DpadMode : InputModeManager {
         override val inputMode: InputMode = InputMode.Keyboard
 
@@ -157,6 +200,7 @@ class LibraryRestFocusTest {
 
     private companion object {
         const val UNWATCHED = "Unwatched"
+        const val NEXT_PAGE = "next page"
 
         /** Where the bed's jump lands. */
         const val JUMPED = 140

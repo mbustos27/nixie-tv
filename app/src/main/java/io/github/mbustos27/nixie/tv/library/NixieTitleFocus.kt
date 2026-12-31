@@ -9,6 +9,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -69,7 +71,8 @@ class NixieTitleFocus {
 
 /**
  * A focused title that went with its list, or lost the focus to nothing: [focusAt] puts the focus where it was in the
- * list, unless something else does ([taken]: a jump, on its letter; a menu that opened).
+ * list, unless something else does ([taken]: a jump, on its letter; a menu that opened), or the page is on its way out:
+ * it is still there while the next page fades in, and that page has the focus.
  */
 @Composable
 fun NixieLostTitle(
@@ -78,10 +81,11 @@ fun NixieLostTitle(
     focusAt: suspend (Int) -> Unit,
 ) {
     val lost = focus.lost
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lost) {
         if (lost == null) return@LaunchedEffect
         repeat(JUMP_FRAMES) { withFrameNanos { } } // a jump says where it lands just after its titles are there
-        if (taken()) return@LaunchedEffect
+        if (taken() || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@LaunchedEffect
         focusAt(lost)
         focus.settled()
     }
